@@ -1,0 +1,350 @@
+{
+  "id": "fusion-us",
+  "title": "Metroid Fusion",
+  "code": "AMTE",
+  "revision": 0,
+  "sha1": "ca33f4348c2c05dd330d37b97e2c5a69531dfe87",
+  "crc32": "6c75479c",
+  "kind": "metroid",
+  "gameplay_mode": 1,
+  "gameplay_submode": 2,
+  "map_mode": 3,
+  "source": {
+    "url": "https://github.com/biosp4rk/mf-zm-info",
+    "revision": "2a0bc87ab1dcc1d61adb9c5f3ac7329ddb42939c"
+  },
+  "fields": {
+    "mode": {
+      "address": "0x03000bde",
+      "size": 2,
+      "signed": true,
+      "symbol": "gMainGameMode",
+      "source_location": "include/globals.h:80",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "submode": {
+      "address": "0x03000be0",
+      "size": 2,
+      "signed": true,
+      "symbol": "gSubGameMode1",
+      "source_location": "include/globals.h:81",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "area": {
+      "address": "0x0300002c",
+      "size": 1,
+      "signed": false,
+      "symbol": "gCurrentArea",
+      "source_location": "include/structs/connection.h:110",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "room": {
+      "address": "0x0300002d",
+      "size": 1,
+      "signed": false,
+      "symbol": "gCurrentRoom",
+      "source_location": "include/structs/connection.h:113",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "energy": {
+      "address": "0x03001310",
+      "size": 2,
+      "signed": false,
+      "symbol": "gEquipment.currentEnergy",
+      "source_location": "include/structs/samus.h:42",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "max_energy": {
+      "address": "0x03001312",
+      "size": 2,
+      "signed": false,
+      "symbol": "gEquipment.maxEnergy",
+      "source_location": "include/structs/samus.h:42",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "missiles": {
+      "address": "0x03001314",
+      "size": 2,
+      "signed": false,
+      "symbol": "gEquipment.currentMissiles",
+      "source_location": "include/structs/samus.h:42",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "max_missiles": {
+      "address": "0x03001316",
+      "size": 2,
+      "signed": false,
+      "symbol": "gEquipment.maxMissiles",
+      "source_location": "include/structs/samus.h:42",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "power_bombs": {
+      "address": "0x03001318",
+      "size": 1,
+      "signed": false,
+      "symbol": "gEquipment.currentPowerBombs",
+      "source_location": "include/structs/samus.h:42",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "max_power_bombs": {
+      "address": "0x03001319",
+      "size": 1,
+      "signed": false,
+      "symbol": "gEquipment.maxPowerBombs",
+      "source_location": "include/structs/samus.h:42",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "x": {
+      "address": "0x0300125a",
+      "size": 2,
+      "signed": false,
+      "symbol": "gSamusData.xPosition",
+      "source_location": "include/structs/samus.h:7",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "y": {
+      "address": "0x0300125c",
+      "size": 2,
+      "signed": false,
+      "symbol": "gSamusData.yPosition",
+      "source_location": "include/structs/samus.h:7",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "hours": {
+      "address": "0x03000138",
+      "size": 1,
+      "signed": false,
+      "symbol": "gInGameTimer.hours",
+      "source_location": "include/structs/in_game_timer.h:6",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "minutes": {
+      "address": "0x03000139",
+      "size": 1,
+      "signed": false,
+      "symbol": "gInGameTimer.minutes",
+      "source_location": "include/structs/in_game_timer.h:6",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "seconds": {
+      "address": "0x0300013a",
+      "size": 1,
+      "signed": false,
+      "symbol": "gInGameTimer.seconds",
+      "source_location": "include/structs/in_game_timer.h:6",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "beamStatus": {
+      "address": "0x0300131a",
+      "size": 1,
+      "signed": false,
+      "symbol": "gEquipment.beamStatus",
+      "source_location": "include/structs/samus.h:42",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "weaponsStatus": {
+      "address": "0x0300131b",
+      "size": 1,
+      "signed": false,
+      "symbol": "gEquipment.weaponsStatus",
+      "source_location": "include/structs/samus.h:42",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "suitMiscStatus": {
+      "address": "0x0300131c",
+      "size": 1,
+      "signed": false,
+      "symbol": "gEquipment.suitMiscStatus",
+      "source_location": "include/structs/samus.h:42",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "securityHatchLevel": {
+      "address": "0x0300131d",
+      "size": 1,
+      "signed": false,
+      "symbol": "gEquipment.securityHatchLevel",
+      "source_location": "include/structs/samus.h:42",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "downloadedMaps": {
+      "address": "0x0300131e",
+      "size": 1,
+      "signed": false,
+      "symbol": "gEquipment.downloadedMaps",
+      "source_location": "include/structs/samus.h:42",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    },
+    "event": {
+      "address": "0x03000b87",
+      "size": 1,
+      "signed": false,
+      "symbol": "gEventCounter",
+      "source_location": "include/structs/event.h:49",
+      "validation": "documented; runtime observations tracked separately in reports/COMPANION_MAC_VALIDATION.md"
+    }
+  },
+  "enums": [
+    {
+      "name": "Area",
+      "vals": [
+        {
+          "name": "AREA_MAIN_DECK",
+          "val": 0
+        },
+        {
+          "name": "AREA_SECTOR_1",
+          "val": 1
+        },
+        {
+          "name": "AREA_SECTOR_2",
+          "val": 2
+        },
+        {
+          "name": "AREA_SECTOR_3",
+          "val": 3
+        },
+        {
+          "name": "AREA_SECTOR_4",
+          "val": 4
+        },
+        {
+          "name": "AREA_SECTOR_5",
+          "val": 5
+        },
+        {
+          "name": "AREA_SECTOR_6",
+          "val": 6
+        },
+        {
+          "name": "AREA_NORMAL_LAST",
+          "val": 6
+        },
+        {
+          "name": "AREA_NORMAL_COUNT",
+          "val": 7
+        },
+        {
+          "name": "AREA_TEST_1",
+          "val": 7
+        },
+        {
+          "name": "AREA_TEST_2",
+          "val": 8
+        },
+        {
+          "name": "AREA_TEST_3",
+          "val": 9
+        },
+        {
+          "name": "AREA_END",
+          "val": 10
+        }
+      ],
+      "loc": "include/constants/connection.h:4"
+    },
+    {
+      "name": "GameMode",
+      "vals": [
+        {
+          "name": "GAME_MODE_TITLE",
+          "val": 0
+        },
+        {
+          "name": "GAME_MODE_IN_GAME",
+          "val": 1
+        },
+        {
+          "name": "GAME_MODE_SOFT_RESET",
+          "val": 2
+        },
+        {
+          "name": "GAME_MODE_MAP_SCREEN",
+          "val": 3
+        },
+        {
+          "name": "GAME_MODE_CUTSCENE",
+          "val": 4
+        },
+        {
+          "name": "GAME_MODE_SA_X_CLOSE_UP",
+          "val": 5
+        },
+        {
+          "name": "GAME_MODE_ERASE_SRAM_MENU",
+          "val": 6
+        },
+        {
+          "name": "GAME_MODE_FILE_SELECT_OR_INTRO",
+          "val": 7
+        },
+        {
+          "name": "GAME_MODE_GAME_OVER",
+          "val": 8
+        },
+        {
+          "name": "GAME_MODE_ENDING",
+          "val": 9
+        },
+        {
+          "name": "GAME_MODE_DIED_FROM_SR388_COLLISION",
+          "val": 10
+        },
+        {
+          "name": "GAME_MODE_CREDITS",
+          "val": 11
+        },
+        {
+          "name": "GAME_MODE_DEMO",
+          "val": 12
+        },
+        {
+          "name": "GAME_MODE_UNKNOWN",
+          "val": 13
+        },
+        {
+          "name": "GAME_MODE_DEBUG",
+          "val": 14
+        },
+        {
+          "name": "GAME_MODE_COUNT",
+          "val": 15
+        }
+      ],
+      "loc": "include/globals.h:246"
+    },
+    {
+      "name": "SubGameMode",
+      "vals": [
+        {
+          "name": "SUB_GAME_MODE_DOOR_TRANSITION",
+          "val": 1
+        },
+        {
+          "name": "SUB_GAME_MODE_PLAYING",
+          "val": 2
+        },
+        {
+          "name": "SUB_GAME_MODE_LOADING_ROOM",
+          "val": 3
+        },
+        {
+          "name": "SUB_GAME_MODE_SA_X_ELEVATOR",
+          "val": 4
+        },
+        {
+          "name": "SUB_GAME_MODE_DYING",
+          "val": 5
+        },
+        {
+          "name": "SUB_GAME_MODE_NO_CLIP",
+          "val": 6
+        },
+        {
+          "name": "SUB_GAME_MODE_COUNT",
+          "val": 7
+        }
+      ],
+      "loc": "include/globals.h:271"
+    }
+  ]
+}

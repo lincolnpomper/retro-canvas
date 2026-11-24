@@ -1,0 +1,69 @@
+{
+  "$schema": "../component-layout.schema.json",
+  "profile": "yoshis-island",
+  "width": 320,
+  "height": 240,
+  "background-color": "#182D25",
+  "images": [],
+  "components": [
+    {
+      "name": "game.title",
+      "x": 16,
+      "y": 16
+    },
+    {
+      "name": "session.status",
+      "x": 16,
+      "y": 32
+    },
+    {
+      "name": "session.message",
+      "x": 16,
+      "y": 48
+    }
+  ],
+  "containers": [
+    {
+      "x": 24,
+      "y": 80,
+      "components": [
+        {
+          "name": "stars.label"
+        },
+        {
+          "name": "stars.value",
+          "x": 0,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "x": 120,
+      "y": 80,
+      "components": [
+        {
+          "name": "red_coins.label"
+        },
+        {
+          "name": "red_coins.value",
+          "x": 0,
+          "y": 12
+        }
+      ]
+    },
+    {
+      "x": 240,
+      "y": 80,
+      "components": [
+        {
+          "name": "flowers.label"
+        },
+        {
+          "name": "flowers.value",
+          "x": 0,
+          "y": 12
+        }
+      ]
+    }
+  ]
+}

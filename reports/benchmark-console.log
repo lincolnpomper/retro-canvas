@@ -1,0 +1,4 @@
+Could not open module param file '/sys/module/bifrost_kbase/parameters/large_page_conf'
+SDL video=wayland audio=pulseaudio sample_rate=48000 channels=2
+Controller: InputPlumber GameController
+Core audio rate changed to 65536 Hz; resampling to 48000 Hz

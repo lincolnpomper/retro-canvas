@@ -1,0 +1,55 @@
+{
+  "id": "yoshis-island",
+  "title": "Yoshi's Island",
+  "kind": "research_only",
+  "system": "snes",
+  "region": "USA",
+  "revision": "1.0",
+  "sha1": "c807f2856f44fb84326fac5b462340dcdd0471f8",
+  "crc32": "d138f224",
+  "source": {
+    "url": "https://github.com/brunovalads/yoshisisland-disassembly",
+    "revision": "fb79f7994fb19146de35c02fb98fee8af5877372",
+    "files": [
+      "disassembly/vars/ram_vars.asm"
+    ]
+  },
+  "fields": {
+    "mode": {
+      "address": "0x7e0118",
+      "size": 2,
+      "signed": false,
+      "symbol": "r_game_mode",
+      "validation": "Observed in RetroArch: map/transition/gameplay/death modes differ; complete lifecycle guard not validated."
+    },
+    "red_coins": {
+      "address": "0x7e03b4",
+      "size": 2,
+      "signed": false,
+      "symbol": "r_red_coins_amount",
+      "validation": "documented candidate; not gameplay validated"
+    },
+    "stars_raw": {
+      "address": "0x7e03b6",
+      "size": 2,
+      "signed": false,
+      "symbol": "r_stars_amount",
+      "validation": "Observed 109 while display showed 10; changes from collecting stars and rounding at other values remain unverified."
+    },
+    "flowers": {
+      "address": "0x7e03b8",
+      "size": 2,
+      "signed": false,
+      "symbol": "r_flowers_amount",
+      "validation": "documented candidate; not gameplay validated"
+    },
+    "lives": {
+      "address": "0x7e0379",
+      "size": 2,
+      "signed": false,
+      "symbol": "r_extra_lives",
+      "validation": "Observed 3 to 2 after death; display, other values and lifecycle not fully validated."
+    }
+  },
+  "notes": "Research only; no runtime interpreter. Gameplay observations and remaining validation are recorded in reports/YOSHIS_ISLAND_MEMORY_VALIDATION.md."
+}

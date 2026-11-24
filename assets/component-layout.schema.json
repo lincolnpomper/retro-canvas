@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Companion layout: canvas, components and containers",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "profile",
+    "width",
+    "height"
+  ],
+  "$defs": {
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]*$"
+        },
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 319,
+          "default": 0
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 239,
+          "default": 0
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "image"
+      ],
+      "properties": {
+        "image": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\.png$"
+        },
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 319,
+          "default": 0
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 239,
+          "default": 0
+        }
+      }
+    }
+  },
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "profile": {
+      "type": "string",
+      "minLength": 1
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 320
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 240
+    },
+    "background-color": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$"
+    },
+    "background-image": {
+      "type": "string",
+      "pattern": "\\.png$",
+      "description": "Relative PNG path inside the game package. Native dimensions must equal canvas dimensions; alpha blends over background-color."
+    },
+    "components": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/component"
+      }
+    },
+    "containers": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 319,
+            "default": 0
+          },
+          "y": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 239,
+            "default": 0
+          },
+          "components": {
+            "type": "array",
+            "maxItems": 256,
+            "items": {
+              "$ref": "#/$defs/component"
+            }
+          },
+          "images": {
+            "type": "array",
+            "maxItems": 256,
+            "items": {
+              "$ref": "#/$defs/image"
+            }
+          }
+        }
+      }
+    },
+    "images": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/image"
+      }
+    }
+  }
+}

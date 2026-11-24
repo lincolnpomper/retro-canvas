@@ -1,0 +1,14 @@
+build/
+runs/
+__pycache__/
+local/
+.DS_Store
+# Game-derived art and historical screenshots require review before publishing.
+assets/super-metroid/*.png
+reports/*.png
+reports/*.bmp
+temp/
+
+build-review/
+reports/**/*.png
+reports/**/*.bmp

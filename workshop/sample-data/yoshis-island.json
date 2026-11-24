@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "profile": "yoshis-island",
+  "title": "Yoshi's Island",
+  "values": {
+    "stars": 10,
+    "red_coins": 4,
+    "flowers": 1
+  },
+  "scenarios": {
+    "normal": {},
+    "full": {
+      "values": {
+        "stars": 30,
+        "red_coins": 20,
+        "flowers": 5
+      }
+    },
+    "paused": {
+      "state": "PAUSED"
+    },
+    "waiting": {
+      "state": "WAITING",
+      "error": "WAITING FOR GAMEPLAY"
+    },
+    "disconnected": {
+      "state": "DISCONNECTED",
+      "error": "RETROARCH UNAVAILABLE"
+    }
+  }
+}

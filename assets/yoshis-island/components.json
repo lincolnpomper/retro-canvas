@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "profile": "yoshis-island",
+  "components": {
+    "game.title": {
+      "type": "text",
+      "text": "{title}",
+      "color": "#8DE69D",
+      "visible": "always",
+      "description": "game.title"
+    },
+    "session.status": {
+      "type": "text",
+      "text": "{state}",
+      "color": "#EBF0F5",
+      "visible": "always",
+      "description": "session.status"
+    },
+    "session.message": {
+      "type": "text",
+      "text": "{error}",
+      "color": "#EBF0F5",
+      "visible": "empty",
+      "description": "session.message"
+    },
+    "stars.label": {
+      "type": "text",
+      "text": "STARS",
+      "color": "#C0D1B7",
+      "visible": "data",
+      "description": "stars.label"
+    },
+    "stars.value": {
+      "type": "text",
+      "text": "{stars}",
+      "color": "#EBF0F5",
+      "visible": "data",
+      "description": "Simulated only; not live validated"
+    },
+    "red_coins.label": {
+      "type": "text",
+      "text": "RED COINS",
+      "color": "#C0D1B7",
+      "visible": "data",
+      "description": "red_coins.label"
+    },
+    "red_coins.value": {
+      "type": "text",
+      "text": "{red_coins}",
+      "color": "#EBF0F5",
+      "visible": "data",
+      "description": "Simulated only; not live validated"
+    },
+    "flowers.label": {
+      "type": "text",
+      "text": "FLOWERS",
+      "color": "#C0D1B7",
+      "visible": "data",
+      "description": "flowers.label"
+    },
+    "flowers.value": {
+      "type": "text",
+      "text": "{flowers}",
+      "color": "#EBF0F5",
+      "visible": "data",
+      "description": "Simulated only; not live validated"
+    }
+  }
+}

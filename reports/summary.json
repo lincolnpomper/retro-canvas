@@ -1,0 +1,51 @@
+{
+  "benchmark": [
+    {
+      "frame_window": [
+        1900,
+        2650
+      ],
+      "panel": true,
+      "seconds": 11.184,
+      "frames": 668,
+      "emulation_percent": 100.0,
+      "core_ms_per_frame": 3.541,
+      "process_cpu_percent_one_core": 35.3
+    },
+    {
+      "frame_window": [
+        2800,
+        3500
+      ],
+      "panel": false,
+      "seconds": 11.05,
+      "frames": 660,
+      "emulation_percent": 100.0,
+      "core_ms_per_frame": 3.355,
+      "process_cpu_percent_one_core": 32.94
+    },
+    {
+      "frame_window": [
+        3700,
+        4450
+      ],
+      "panel": true,
+      "seconds": 12.056,
+      "frames": 720,
+      "emulation_percent": 99.99,
+      "core_ms_per_frame": 3.397,
+      "process_cpu_percent_one_core": 34.27
+    }
+  ],
+  "audio_resets": 0,
+  "peak_rss_mib": 48.58,
+  "audio_queue_bytes_min": 1480,
+  "audio_queue_bytes_max": 16620,
+  "layout_restored": true,
+  "missile_sequence": [
+    70,
+    69,
+    68,
+    67
+  ]
+}

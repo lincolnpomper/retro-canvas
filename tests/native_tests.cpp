@@ -1,0 +1,144 @@
+#include "companion.hpp"
+#include <iostream>
+#include <functional>
+#include <algorithm>
+using namespace companion;
+namespace {
+int checks=0;
+void check(bool value, const char* message) { ++checks; if (!value) throw std::runtime_error(message); }
+void rejects(const std::function<void()>& action) {
+    bool caught=false; try { action(); } catch (const ProtocolError&) { caught=true; }
+    check(caught,"malformed protocol accepted");
+}
+struct Fixture : Reader {
+    Json profile;
+    std::map<uint32_t,uint8_t> memory;
+    int polls=0, reads=0; bool changed=false, corrupt=false, fail=false, room_change=false, header_wrong=false;
+    std::string state="PLAYING", crc, identity_override;
+    explicit Fixture(Json p) : profile(std::move(p)), crc(profile.at("crc32")) {
+        if (profile.at("kind")=="super_mario_world") {
+            for (const auto& [key,field] : profile.at("fields").items()) set(key,0);
+            set("mode",20); set("lives_raw",4); set("timer_hundreds",3); set("coins",12);
+            set("mario_score_lo",1234); set("luigi_score_lo",5678);
+            return;
+        }
+        if (profile.contains("code")) {
+            std::string code=profile.at("code");
+            for (unsigned i=0;i<4;++i) memory[0x080000ac+i]=code[i];
+            memory[0x080000bc]=profile.at("revision").get<uint8_t>();
+            set("submode",profile.at("gameplay_submode"));
+        }
+        for (const auto* key : {"mode","area","room"}) set(key,0);
+        set("mode",profile.at("gameplay_mode"));
+        set("energy",499); set("max_energy",499); set("missiles",70); set("max_missiles",70);
+        set("power_bombs",10); set("max_power_bombs",10);
+        set("x",100); set("y",200); set("hours",1); set("minutes",23); set("seconds",45);
+    }
+    void set(const std::string& key, int value) {
+        const auto& field=profile.at("fields").at(key);
+        auto address=static_cast<uint32_t>(std::stoul(field.at("address").get<std::string>(),nullptr,0));
+        for (size_t i=0;i<field.at("size").get<size_t>();++i) memory[address+i]=static_cast<uint8_t>(uint32_t(value)>>(i*8));
+    }
+    Status status() override {
+        if (fail) throw ProtocolError("timeout");
+        bool snes=profile.value("system", "gba")=="snes";
+        return {state, !identity_override.empty() ? identity_override : changed && polls++ ? "other,content" : (snes ? (header_wrong ? "GBA,wrong" : "super_nes,game") : "GBA,Fusion"),crc};
+    }
+    Blocks regions(const Regions& ranges) override {
+        if (fail) throw ProtocolError("timeout");
+        if (room_change && ++reads==3) set(profile.at("kind")=="super_mario_world" ? "level" : "room",9);
+        Blocks blocks;
+        for (auto [address,size] : ranges) {
+            Bytes bytes;
+            for (size_t i=0;i<size;++i) bytes.push_back(memory[address+static_cast<uint32_t>(i)]);
+            if (header_wrong && address==0x080000a0) bytes[12]='X';
+            if (corrupt && !bytes.empty()) bytes.pop_back();
+            blocks[address]=std::move(bytes);
+        }
+        return blocks;
+    }
+};
+}
+int main() {
+ try {
+    auto status=UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion,crc32=6C75479C");
+    check(status.crc=="6c75479c" && status.state=="PLAYING","status decode");
+    check(UdpReader::parse_status("GET_STATUS CONTENTLESS").state=="CONTENTLESS","contentless");
+    rejects([] { UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion,crc32=xyz"); });
+    rejects([] { UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion"); });
+    check(UdpReader::parse_memory("READ_CORE_MEMORY 3001310 f3 01",0x03001310,2)==Bytes({0xf3,0x01}),"memory bytes");
+    rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 3001310 f3",0x03001310,2); });
+    rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 3001310 f3 01 00",0x03001310,2); });
+    rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 3001312 f3 01",0x03001310,2); });
+    rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 3001310 gg 01",0x03001310,2); });
+    rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 3001310 -1 no memory map defined",0x03001310,2); });
+    auto profiles=load_profiles(TEST_PROFILE_DIR);
+    check(profiles.size()==4,"only supported native profiles should load");
+    for (const auto& profile : profiles) {
+        if (profile.at("kind")=="super_mario_world") continue;
+        Fixture f(profile); auto sample=collect(f,profiles);
+        check(sample.state=="LIVE" && sample.values.at("energy")==499,"gameplay read");
+        f.set("missiles",67); check(collect(f,profiles).values.at("missiles")==67,"changed missiles");
+        f.set("mode",profile.at("map_mode")); check(collect(f,profiles).state=="MAP","map remains valid");
+        f.state="PAUSED"; check(collect(f,profiles).state=="PAUSED","pause retains values");
+        f.state="PLAYING"; f.set("mode",0); sample=collect(f,profiles);
+        check(sample.state=="WAITING" && sample.values.empty(),"menu clears values");
+        f.set("mode",profile.at("gameplay_mode")); f.set("energy",500); sample=collect(f,profiles);
+        check(sample.state=="WAITING" && sample.values.empty(),"invalid count clears values");
+        f.set("energy",499); f.changed=true; f.polls=0;
+        check(collect(f,profiles).values.empty(),"content swap invalidates sample");
+        f.changed=false; f.header_wrong=true; check(collect(f,profiles).values.empty(),"wrong header rejected");
+        f.header_wrong=false; f.corrupt=true;
+        check(collect(f,profiles).state=="DISCONNECTED","short block rejected");
+        f.corrupt=false; f.room_change=true; f.reads=0;
+        check(collect(f,profiles).values.empty(),"room transition rejected");
+        f.room_change=false; f.fail=true; sample=collect(f,profiles);
+        check(sample.state=="DISCONNECTED" && sample.values.empty(),"timeout clears values");
+        f.fail=false; f.crc="00000000"; check(collect(f,profiles).values.empty(),"unknown ROM rejected");
+    }
+    for (const auto& profile : profiles) if (profile.at("kind")=="super_metroid") {
+        Fixture f(profile); f.set("mode",0x2a);
+        check(collect(f,profiles).values.empty(),"attract-mode demo must not become live gameplay");
+        f.set("mode",8); f.set("supers",6); f.set("max_supers",5);
+        check(collect(f,profiles).values.empty(),"invalid SNES super missiles");
+        f.set("supers",5); f.set("reserve_energy",401); f.set("max_reserve_energy",400);
+        check(collect(f,profiles).values.empty(),"invalid reserve energy");
+    }
+    for (const auto& profile : profiles) if (profile.value("system", "gba")=="snes") {
+        Fixture f(profile);f.identity_override="Snes9x,game";
+        check(collect(f,profiles).state=="LIVE","ROCKNIX Snes9x identity with matching ROM");
+        f.identity_override="Snes9x-unverified,game";
+        check(collect(f,profiles).values.empty(),"unrecognized core identity rejected");
+        f.identity_override="Snes9x,game";f.crc="00000000";
+        check(collect(f,profiles).values.empty(),"Snes9x alias never bypasses ROM identity");
+    }
+    check(UdpReader::parse_memory("READ_CORE_RAM 9c2 63 00",0x9c2,2,"READ_CORE_RAM")==Bytes({99,0}),"SNES RAM response");
+    rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 9c2 63 00",0x9c2,2,"READ_CORE_RAM"); });
+    for (const auto& profile : profiles) if (profile.at("kind")=="super_mario_world") {
+        Fixture f(profile); auto sample=collect(f,profiles);
+        check(sample.state=="LIVE" && sample.values.at("lives")==5,"Mario lives are stored minus one");
+        check(sample.values.at("score")==1234 && sample.values.at("time")==300,"Mario score and timer decode");
+        f.set("character",1); check(collect(f,profiles).values.at("score")==5678,"Luigi uses own score");
+        f.set("pause",1); check(collect(f,profiles).state=="PAUSED","Mario in-game pause");
+        f.set("pause",0); f.state="PAUSED"; check(collect(f,profiles).state=="PAUSED","RetroArch pause for Mario"); f.state="PLAYING";
+        for (int mode : {0,7,14,19,22}) { f.set("mode",mode); check(collect(f,profiles).values.empty(),"Mario menus/demo/overworld clear data"); }
+        f.set("mode",20); f.set("intro",1); check(collect(f,profiles).values.empty(),"Mario intro rejected"); f.set("intro",0);
+        f.set("player_state",9); check(collect(f,profiles).values.empty(),"Mario dying rejected"); f.set("player_state",0);
+        for (const auto& [key,value] : Values{{"coins",100},{"lives_raw",255},{"timer_ones",10},{"powerup",4},{"item_box",5},{"character",2},{"pause",2},{"mario_score_hi",255}}) {
+            Fixture bad(profile); bad.set(key,static_cast<int>(value)); check(collect(bad,profiles).values.empty(),"invalid Mario HUD data rejected");
+        }
+        f.room_change=true; f.reads=0; check(collect(f,profiles).values.empty(),"Mario level transition rejected"); f.room_change=false;
+        f.changed=true; check(collect(f,profiles).values.empty(),"Mario content swap rejected"); f.changed=false;
+        f.header_wrong=true; check(collect(f,profiles).values.empty(),"Mario wrong core rejected"); f.header_wrong=false;
+        f.fail=true; check(collect(f,profiles).state=="DISCONNECTED","Mario disconnect clears values"); f.fail=false;
+        f.set("coins",13); check(collect(f,profiles).values.at("coins")==13,"Mario recovers with fresh values");
+    }
+    auto metroid=std::find_if(profiles.begin(),profiles.end(),[](const Json& p){return p.at("kind")=="metroid";});
+    Fixture signed_fixture(*metroid);
+    Json fields={{"signed",{{"address","0x02000000"},{"size",2},{"signed",true}}}};
+    signed_fixture.memory[0x02000000]=0xff; signed_fixture.memory[0x02000001]=0xff;
+    check(read_fields(signed_fixture,fields).at("signed")==-1,"signed little endian");
+    std::cout << checks << " native checks passed\n";
+    return 0;
+ } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
+}

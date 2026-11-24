@@ -1,0 +1,65 @@
+# Workshop and layout validation
+
+The Workshop displays simulated data and reloads layouts and PNGs when they are
+saved. It does not require a ROM or RetroArch.
+
+```sh
+./scripts/workshop.sh super-metroid low-energy --scale 2
+./scripts/workshop.sh super-mario-world --layout workshop/layouts/super-mario-world.json --scale 2
+./scripts/workshop.sh super-mario-world --sample-data /path/to/data.json
+```
+
+The production layout in `assets/` is the default. An alternate layout uses its
+`profile` to find the production catalog and PNGs when it has no local catalog.
+Background images can be beside the alternate layout or in the game package.
+Simulated data and scenarios are in `workshop/sample-data/`. The Workshop watches
+layout, catalog, PNGs and sample data; invalid edits retain the last valid scene.
+Save a correction to retry, or press F5. Esc closes the window. During gameplay,
+F5 reloads manually. Zoom accepts integer values from 1× to 6×.
+
+See the [component guide](../assets/COMPONENTS.md) for layout syntax, drawing
+order, native image dimensions, the 320×240 screen and scale examples. Game
+catalogs in `assets/<game>/components.md` list available components.
+
+## Start a design for a new game
+
+```sh
+python3 scripts/new-game.py my-game --title "My Game"
+./scripts/workshop.sh my-game
+./scripts/validate-layouts.sh assets/my-game/layout.json
+```
+
+The command creates a game asset directory, a minimal title component and layout,
+and simulated Workshop data, then registers the layout in `assets/index.json`.
+It refuses to overwrite an existing game or sample file. The `placeholder` value
+only lets the Workshop start; it is not a verified game field. No ROM identity,
+memory profile, emulator integration or live game support is generated. A
+developer must research and validate those before adding real components.
+
+## Validate layouts
+
+```sh
+./scripts/validate-layouts.sh
+./scripts/validate-layouts.sh workshop/layouts/super-mario-world.json
+./scripts/validate-layouts.sh --self-test
+./scripts/validate-layouts.sh --json > layout-validation.json
+python3 scripts/test_workshop_reload.py
+```
+
+The Python standard-library validator checks JSON, PNGs, positions, bounds and
+overlapping bounding boxes. Transparent padding counts; touching edges do not
+overlap. Container offsets apply to children, but containers and backgrounds do
+not collide. Mutually exclusive states do not conflict. Text bounds use the font,
+sample data and conservative field limits; image bounds use exact PNG sizes.
+Missing PNGs for unused components are allowed; missing selected PNGs are errors.
+Entries in `images` receive generated identifiers such as `__image_0` in
+validation output. Overlaps involving decorative images are allowed and reported;
+component-to-component overlaps remain errors unless explicitly allowed.
+
+The wrapper allows the intentional Mario `reserve.box`/`reserve.item` overlap.
+For another intentional overlap, use `--allow-overlap name1,name2` and review it.
+Exit codes: 0 pass, 1 bounds/overlap failure, 2 invalid input. The JSON output
+includes positions and intersections.
+
+A future GitHub workflow should run the self-test and validator on changes to
+assets, sample data or the validator, without ROMs or saves. It is not yet set up.

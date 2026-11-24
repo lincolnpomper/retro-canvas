@@ -1,0 +1,35 @@
+{
+  "$schema": "../../assets/component-layout.schema.json",
+  "profile": "super-mario-world",
+  "width": 320,
+  "height": 240,
+  "background-color": "#292Eb6",
+  "components": [
+    {
+      "name": "game.title",
+      "x": 8,
+      "y": 8
+    },
+    {
+      "name": "lives.value",
+      "x": 64,
+      "y": 40
+    }
+  ],
+  "containers": [
+    {
+      "x": 160,
+      "y": 128,
+      "components": [
+        {
+          "name": "reserve.box"
+        },
+        {
+          "name": "reserve.item",
+          "x": 4,
+          "y": 4
+        }
+      ]
+    }
+  ]
+}
