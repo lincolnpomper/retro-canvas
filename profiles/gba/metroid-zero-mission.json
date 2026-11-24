@@ -442,5 +442,12 @@
       ],
       "loc": "include/constants/samus.h:16"
     }
+  ],
+  "interpreter": "metroid-zero-mission.lua",
+  "guards": [
+    "mode",
+    "area",
+    "room",
+    "submode"
   ]
 }

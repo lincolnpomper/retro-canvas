@@ -33,6 +33,8 @@ class ConsoleDeployTests(unittest.TestCase):
                         names=tar.getnames()
                         self.assertIn('assets/'+('gba' if info['ext']=='gba' else 'snes')+'/'+info['package']+'/layout.json',names)
                         self.assertIn('profiles/'+('gba' if info['ext']=='gba' else 'snes')+'/'+info['profile']+'.json',names)
+                        system = 'gba' if info['ext']=='gba' else 'snes'
+                        self.assertIn('profiles/'+system+'/'+info['profile']+'.lua', names)
                         self.assertFalse(any(n.startswith(('workshop/','local/','tests/')) or n.endswith(('.srm','.gba','.sfc','.smc')) for n in names))
                         self.assertEqual(len([n for n in names if n.endswith('/layout.json')]),1)
                         self.assertNotIn(b'\r\n',tar.extractfile('scripts/test-console.sh').read())

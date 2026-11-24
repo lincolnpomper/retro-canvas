@@ -16,7 +16,7 @@ companion through the normal game selection flow remains to be implemented.
 
 ## Getting started on Mac
 
-Requirements: Xcode Command Line Tools, CMake, and SDL2 (`brew install cmake sdl2`).
+Requirements: Xcode Command Line Tools, CMake, SDL2, and Lua (`brew install cmake sdl2 lua`).
 To play, install RetroArch with mGBA for GBA or Snes9x for SNES and provide your
 own compatible ROM.
 
@@ -93,3 +93,5 @@ The runtime does not depend on the old Python package or include an emulator.
 Python is used for development and validation tools. Historical code and
 launchers were removed from the active tree and preserved in a verified local
 archive; ROMs, saves and retained sessions remain outside the checkout.
+
+Game-specific snapshot interpretation is described in [Profile interpreters](docs/PROFILE_INTERPRETERS.md).

@@ -8,7 +8,9 @@
 - Header SHA-256: `9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6`.
 - License SHA-256: `86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14`.
 
-SDL2 is an external dependency located by CMake. The native application does not
+SDL2 and Lua (5.4 or newer) are external dependencies located by CMake.
+The ROCKNIX build links Lua statically; profile scripts run without Lua standard
+libraries and receive only the memory values read by Retro Canvas. The native application does not
 include libmgba. External memory research sources are not compiled into the
 binary; see the memory-source documentation for their provenance.
 

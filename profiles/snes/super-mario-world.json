@@ -126,5 +126,14 @@
   "status_identities": [
     "super_nes",
     "Snes9x"
+  ],
+  "interpreter": "super-mario-world.lua",
+  "guards": [
+    "mode",
+    "level",
+    "character",
+    "pause",
+    "intro",
+    "player_state"
   ]
 }

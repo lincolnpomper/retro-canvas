@@ -68,5 +68,6 @@ struct Sample {
 
 std::vector<Json> load_profiles(const std::filesystem::path &);
 Values read_fields(Reader &, const Json &fields);
+Sample interpret_script(const std::string &, const Values &, const Status &);
 Sample collect(Reader &, const std::vector<Json> &);
 } // namespace companion

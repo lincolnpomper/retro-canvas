@@ -1,5 +1,6 @@
 #include "companion.hpp"
 #include <iostream>
+#include <fstream>
 #include <functional>
 #include <algorithm>
 using namespace companion;
@@ -96,6 +97,31 @@ int main() {
         check(sample.state=="DISCONNECTED" && sample.values.empty(),"timeout clears values");
         f.fail=false; f.crc="00000000"; check(collect(f,profiles).values.empty(),"unknown ROM rejected");
     }
+    for (const auto& profile : profiles) if (profile.at("kind") != "super_mario_world") {
+        Fixture f(profile);
+        const bool snes = profile.value("system", "gba") == "snes";
+        const int missile_limit = snes ? 230 : (profile.at("id") == "metroid-fusion" ? 255 : 999);
+        const int energy_limit = snes ? 1499 : 2099;
+        f.set("energy", energy_limit); f.set("max_energy", energy_limit);
+        f.set("missiles", missile_limit); f.set("max_missiles", missile_limit);
+        check(collect(f, profiles).state == "LIVE", "valid Metroid capacity boundaries accepted");
+        f.set("max_missiles", missile_limit + 1);
+        check(collect(f, profiles).values.empty(), "Metroid missile limit enforced");
+        f.set("max_missiles", missile_limit);
+        f.set("max_energy", energy_limit + 1);
+        check(collect(f, profiles).values.empty(), "Metroid energy limit enforced");
+        f.set("max_energy", energy_limit);
+        f.set("seconds", 60);
+        check(collect(f, profiles).values.empty(), "Metroid timer limit enforced");
+        f.set("seconds", 59); f.set("area", 7);
+        check(collect(f, profiles).values.empty(), "Metroid area limit enforced");
+        if (!snes) {
+            f.set("area", 0); f.set("submode", 1);
+            check(collect(f, profiles).values.empty(), "Metroid door transition clears sample");
+            f.set("mode", profile.at("map_mode"));
+            check(collect(f, profiles).state == "MAP", "Metroid map accepts its submode");
+        }
+    }
     for (const auto& profile : profiles) if (profile.at("kind")=="super_metroid") {
         Fixture f(profile); f.set("mode",0x2a);
         check(collect(f,profiles).values.empty(),"attract-mode demo must not become live gameplay");
@@ -126,6 +152,8 @@ int main() {
         f.set("pause",0); f.state="PAUSED"; sample=collect(f,profiles); check(sample.state=="PAUSED" && sample.values.at("dragon_coins")==7,"RetroArch pause retains Dragon Coins"); f.state="PLAYING";
         for (int mode : {0,7,14,19,22}) { f.set("mode",mode); check(collect(f,profiles).values.empty(),"Mario menus/demo/overworld clear data"); }
         f.set("mode",20); f.set("intro",1); check(collect(f,profiles).values.empty(),"Mario intro rejected"); f.set("intro",0);
+        f.set("player_state",1); sample=collect(f,profiles); check(sample.state=="LIVE" && sample.values.at("coins")==12,"shrinking after damage keeps live values");
+        f.set("player_state",2); sample=collect(f,profiles); check(sample.state=="LIVE" && sample.values.at("coins")==12,"growth keeps live values");
         f.set("player_state",9); check(collect(f,profiles).values.empty(),"Mario dying rejected"); f.set("player_state",0);
         for (const auto& [key,value] : Values{{"coins",100},{"lives_raw",255},{"timer_ones",10},{"powerup",4},{"item_box",5},{"character",2},{"pause",2},{"mario_score_hi",255}}) {
             Fixture bad(profile); bad.set(key,static_cast<int>(value)); check(collect(bad,profiles).values.empty(),"invalid Mario HUD data rejected");
@@ -136,6 +164,20 @@ int main() {
         f.fail=true; check(collect(f,profiles).state=="DISCONNECTED","Mario disconnect clears values"); f.fail=false;
         f.set("coins",13); check(collect(f,profiles).values.at("coins")==13,"Mario recovers with fresh values");
     }
+    // A broken or hostile profile must fail closed and remain bounded.
+    auto script_path = std::filesystem::temp_directory_path() / "retro-canvas-script-test.lua";
+    auto script_rejected = [&](const char *source) {
+        { std::ofstream out(script_path); out << source; }
+        bool rejected = false;
+        try { (void)interpret_script(script_path.string(), {}, {"PLAYING", "", ""}); }
+        catch (const Unavailable &) { rejected = true; }
+        check(rejected, "unsafe or invalid script accepted");
+    };
+    script_rejected("return function() while true do end end");
+    script_rejected("return function() return os.execute('true') end");
+    script_rejected("return function() return 'LIVE', {score = 'bad'} end");
+    script_rejected("return function() return 'BOGUS', {} end");
+    std::filesystem::remove(script_path);
     auto metroid=std::find_if(profiles.begin(),profiles.end(),[](const Json& p){return p.at("kind")=="metroid";});
     Fixture signed_fixture(*metroid);
     Json fields={{"signed",{{"address","0x02000000"},{"size",2},{"signed",true}}}};

@@ -346,5 +346,12 @@
       ],
       "loc": "include/globals.h:271"
     }
+  ],
+  "interpreter": "metroid-fusion.lua",
+  "guards": [
+    "mode",
+    "area",
+    "room",
+    "submode"
   ]
 }

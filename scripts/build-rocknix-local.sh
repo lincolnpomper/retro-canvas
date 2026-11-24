@@ -2,7 +2,7 @@
 # Linux ARM64 build. Uses docker cp so Docker Desktop file sharing is unnecessary.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-image="${ROCKNIX_BUILD_IMAGE:-retro-canvas-build:ubuntu24.04}"
+image="${ROCKNIX_BUILD_IMAGE:-retro-canvas-build:lua54-ubuntu24.04}"
 if ! docker image inspect "$image" >/dev/null 2>&1; then
   [ -z "${ROCKNIX_BUILD_IMAGE:-}" ] || { echo "Build image not found: $image" >&2; exit 1; }
   docker build --platform linux/arm64 -t "$image" tools/rocknix
@@ -18,7 +18,7 @@ cp CMakeLists.txt "$staging/"
 cp -R src third_party "$staging/"
 container=$(docker create --platform linux/arm64 --network none --entrypoint sh "$image" -c \
   'set -eu
-   cmake -S /companion-source -B /companion-build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+   cmake -S /companion-source -B /companion-build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DLUA_LIBRARY=/usr/lib/aarch64-linux-gnu/liblua5.4.a
    cmake --build /companion-build --target retro-canvas -j4')
 docker cp "$staging" "$container:/companion-source"
 docker start -a "$container"

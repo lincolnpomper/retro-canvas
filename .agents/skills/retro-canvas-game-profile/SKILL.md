@@ -16,8 +16,8 @@ not to commit or publish.
 - Inspect `profiles/`, `src/core/`, `src/layout/`, `assets/COMPONENTS.md`,
   `docs/MEMORY_SOURCES.md`, and `docs/WORKSHOP.md` for the current contracts.
   Read the matching `<profile-id>.validation.md` next to a profile when present.
-  A profile JSON alone does not make an arbitrary game supported: the runtime
-  filters game kinds and may need a game-specific interpreter.
+  A profile JSON alone does not make an arbitrary game supported: live profiles
+  require a validated Lua interpreter and sampling guards.
 - Prefer primary memory maps, disassemblies, symbols, and upstream core/protocol
   documentation. Record source URL, exact revision and relevant paths; review
   source licensing before incorporating material. Different games use different

@@ -6,7 +6,7 @@ namespace companion {
 struct WorkshopOptions {
     std::filesystem::path assets = "assets", layout, record, captures;
     std::filesystem::path sample_data = "workshop/sample-data", sample_file;
-    std::string profile = "metroid-fusion", scenario = "normal";
+    std::string profile, scenario = "normal";
     int scale = 1, seconds = 0, samples = 0;
     bool headless = false;
 };

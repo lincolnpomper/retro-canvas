@@ -38,7 +38,7 @@ int main(int argc, char **argv) {
         std::filesystem::path profiles = "profiles", record, captures, assets = "assets",
                               fixed_layout, validate_path, game_log, sample_file,
                               sample_data = "workshop/sample-data";
-        std::string workshop_profile = "metroid-fusion", scenario = "normal", initial_profile;
+        std::string workshop_profile, scenario = "normal", initial_profile;
         for (int i = 1; i < argc; ++i) {
             std::string arg = argv[i];
             auto next = [&]() -> std::string {

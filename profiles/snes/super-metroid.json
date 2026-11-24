@@ -179,5 +179,11 @@
   "status_identities": [
     "super_nes",
     "Snes9x"
+  ],
+  "interpreter": "super-metroid.lua",
+  "guards": [
+    "mode",
+    "area",
+    "room"
   ]
 }

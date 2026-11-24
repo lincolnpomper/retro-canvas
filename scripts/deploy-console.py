@@ -43,7 +43,7 @@ def build(image):
         shutil.copy2(ROOT/'CMakeLists.txt',source)
         for name in ('src','third_party'):shutil.copytree(ROOT/name,source/name)
         try:
-            command='set -eu\ncmake -S /companion-source -B /companion-build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF\ncmake --build /companion-build --target retro-canvas -j4'
+            command='set -eu\ncmake -S /companion-source -B /companion-build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DLUA_LIBRARY=/usr/lib/aarch64-linux-gnu/liblua5.4.a\ncmake --build /companion-build --target retro-canvas -j4'
             container=subprocess.check_output(['docker','create','--platform','linux/arm64','--network','none','--entrypoint','sh',image,'-c',command],text=True).strip()
             run(['docker','cp',str(source),container+':/companion-source'])
             run(['docker','start','-a',container])
@@ -62,6 +62,12 @@ def bundle(output,binary,game):
         archive.add(ROOT/'assets'/system/info['package'],arcname='assets/'+system+'/'+info['package'])
         archive.add(ROOT/'assets/shared',arcname='assets/shared')
         archive.add(ROOT/'profiles'/system/(info['profile']+'.json'),arcname='profiles/'+system+'/'+info['profile']+'.json')
+        profile=json.loads((ROOT/'profiles'/system/(info['profile']+'.json')).read_text())
+        if 'interpreter' in profile:
+            name=profile['interpreter']
+            if Path(name).name != name or not name.endswith('.lua'):
+                raise ValueError('Invalid interpreter filename')
+            archive.add(ROOT/'profiles'/system/name,arcname='profiles/'+system+'/'+name)
         import io
         script=(ROOT/'scripts/internal/test-console.sh').read_text(encoding='utf-8').encode('utf-8')
         member=tarfile.TarInfo('scripts/test-console.sh');member.size=len(script);member.mode=0o755
@@ -78,7 +84,7 @@ def main():
     parser.add_argument('--rom',help='ROM path ON THE CONSOLE; extracted file or ZIP containing the matching ROM')
     parser.add_argument('--save',help='Optional existing save path ON THE CONSOLE; always copied into a new test session')
     parser.add_argument('--binary',type=Path,help='Use an already-built Linux ARM64 executable instead of building')
-    parser.add_argument('--image',default='retro-canvas-build:ubuntu24.04',help='Docker build image; default can be built automatically')
+    parser.add_argument('--image',default='retro-canvas-build:lua54-ubuntu24.04',help='Docker build image; default can be built automatically')
     args=parser.parse_args()
     if not re.fullmatch(r'[A-Za-z0-9_@.:-]+',args.host) or args.host.startswith('-'):parser.error('Invalid SSH host')
     for tool in ('ssh','scp'):
