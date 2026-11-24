@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "default": "metroid-fusion/layout.json",
+  "default": "gba/metroid-fusion/layout.json",
   "profiles": {
-    "fusion-us": "metroid-fusion/layout.json",
-    "zero-mission-us": "metroid-zero-mission/layout.json",
-    "super-metroid": "super-metroid/layout.json",
-    "super-mario-world": "super-mario-world/layout.json",
-    "yoshis-island": "yoshis-island/layout.json"
+    "metroid-fusion": "gba/metroid-fusion/layout.json",
+    "metroid-zero-mission": "gba/metroid-zero-mission/layout.json",
+    "super-metroid": "snes/super-metroid/layout.json",
+    "super-mario-world": "snes/super-mario-world/layout.json",
+    "yoshis-island": "snes/yoshis-island/layout.json"
   }
 }

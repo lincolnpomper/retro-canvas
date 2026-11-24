@@ -1,5 +1,6 @@
 #include "panel.hpp"
 #include "game_scale.hpp"
+#include <stb/stb_image.h>
 #include <chrono>
 #include <fstream>
 #include <functional>
@@ -14,21 +15,30 @@ void reject(const std::function<void()>& action) {
 }
 void write(const std::filesystem::path& path,const Json& value) { std::ofstream(path)<<value.dump(2); }
 Color pixel(const std::filesystem::path& path,int x,int y,bool canvas_coordinates=true) {
-    auto* surface=SDL_LoadBMP(path.string().c_str());
-    if (!surface) throw std::runtime_error(SDL_GetError());
-    auto* converted=SDL_ConvertSurfaceFormat(surface,SDL_PIXELFORMAT_RGBA32,0); SDL_FreeSurface(surface);
-    if (!converted) throw std::runtime_error(SDL_GetError());
-    check(converted->w==ScreenWidth*(converted->w/ScreenWidth) && converted->h==ScreenHeight*(converted->w/ScreenWidth),"fixed 4:3 screen dimensions");
-    if (canvas_coordinates) {int scale=converted->w/ScreenWidth;x+=(ScreenWidth-64)/2*scale;y+=(ScreenHeight-64)/2*scale;}
-    auto* bytes=static_cast<uint8_t*>(converted->pixels)+converted->pitch*y+4*x;
-    Color result{bytes[0],bytes[1],bytes[2],bytes[3]}; SDL_FreeSurface(converted); return result;
+    int width=0,height=0,channels=0;
+    auto* pixels=stbi_load(path.string().c_str(),&width,&height,&channels,4);
+    if (!pixels) throw std::runtime_error("could not read PNG capture");
+    check(width==ScreenWidth*(width/ScreenWidth) && height==ScreenHeight*(width/ScreenWidth),"fixed 4:3 screen dimensions");
+    if (canvas_coordinates) {int scale=width/ScreenWidth;x+=(ScreenWidth-64)/2*scale;y+=(ScreenHeight-64)/2*scale;}
+    auto* bytes=pixels+4*(y*width+x);
+    Color result{bytes[0],bytes[1],bytes[2],bytes[3]}; stbi_image_free(pixels); return result;
 }
 }
 int main() {
     auto temp=std::filesystem::temp_directory_path()/("companion-layout-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     std::filesystem::create_directories(temp);
     try {
-        for (const auto* id : {"fusion-us","zero-mission-us","super-metroid","super-mario-world"}) {
+        {
+            auto samples = temp / "samples";
+            std::filesystem::create_directories(samples / "gba");
+            std::filesystem::create_directories(samples / "snes");
+            std::ofstream(samples / "gba" / "duplicate.json") << "{}";
+            check(sample_data_path(samples,"duplicate") == samples / "gba" / "duplicate.json", "system sample lookup");
+            std::ofstream(samples / "snes" / "duplicate.json") << "{}";
+            reject([&] { sample_data_path(samples,"duplicate"); });
+            reject([&] { sample_data_path(samples,"missing"); });
+        }
+        for (const auto* id : {"metroid-fusion","metroid-zero-mission","super-metroid","super-mario-world"}) {
             auto path=resolve_layout(TEST_ASSET_DIR,id); auto layout=load_layout(path);
             validate_sample_data(layout,sample_data_path(TEST_SAMPLE_DIR,id));
             check(layout.native_pixels && layout.height==ScreenHeight && layout.width==ScreenWidth,"native component canvas");
@@ -42,7 +52,7 @@ int main() {
         reject([&] { format_text("{missing}",sample); });
         reject([&] { format_text("{energy",sample); });
         reject([&] { format_text("{energy:invalid}",sample); });
-        auto file=temp/"layout.json"; auto capture=temp/"frame.bmp";
+        auto file=temp/"layout.json"; auto capture=temp/"frame.png";
         std::filesystem::copy_file(std::filesystem::path(TEST_FIXTURE_DIR)/"red.png",temp/"red.png");
         for (const auto* name : {"green.png","blue.png","yellow.png"}) std::filesystem::copy_file(std::filesystem::path(TEST_FIXTURE_DIR)/name,temp/name);
         Json render_catalog={{"version",1},{"profile","test"},{"components",{
@@ -100,14 +110,14 @@ int main() {
             for (int y=8;y<13;++y) for (int x=8;x<11;++x)
                 title_visible |= pixel(capture,x,y,false)!=expected;
             check(title_visible,"game title remains visible while waiting");
-            waiting.profile="fusion-us";
+            waiting.profile="metroid-fusion";
             panel.draw(waiting); panel.capture(capture);
-            expected=load_layout(resolve_layout(TEST_ASSET_DIR,"fusion-us")).background;
+            expected=load_layout(resolve_layout(TEST_ASSET_DIR,"metroid-fusion")).background;
             check(pixel(capture,0,0,false)==expected,"verified profile can select a different layout");
         }
         {
             Panel panel(TEST_ASSET_DIR);
-            for (const auto* id : {"fusion-us","super-metroid","zero-mission-us","super-mario-world"}) {
+            for (const auto* id : {"metroid-fusion","super-metroid","metroid-zero-mission","super-mario-world"}) {
                 auto path=resolve_layout(TEST_ASSET_DIR,id);
                 panel.draw(load_sample_data(sample_data_path(TEST_SAMPLE_DIR,id),"normal")); panel.capture(capture);
                 check(std::filesystem::file_size(capture)>0,"automatic per-profile layout selection");

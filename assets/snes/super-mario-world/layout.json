@@ -1,0 +1,105 @@
+{
+  "$schema": "../../component-layout.schema.json",
+  "profile": "super-mario-world",
+  "width": 320,
+  "height": 240,
+  "background-color": "#292Eb6",
+  "components": [
+    {
+      "name": "game.title",
+      "x": 8,
+      "y": 8
+    },
+    {
+      "name": "lives.value",
+      "x": 64,
+      "y": 40
+    },
+    {
+      "name": "coins.value",
+      "x": 64,
+      "y": 58
+    },
+    {
+      "name": "score.value",
+      "x": 64,
+      "y": 76
+    },
+    {
+      "name": "time.value",
+      "x": 64,
+      "y": 94
+    },
+    {
+      "name": "player.powerup.value",
+      "x": 64,
+      "y": 112
+    },
+    {
+      "name": "reserve.value",
+      "x": 64,
+      "y": 130
+    },
+    {
+      "name": "world.level.value",
+      "x": 64,
+      "y": 166
+    },
+    {
+      "name": "session.read_only",
+      "x": 8,
+      "y": 212
+    },
+    {
+      "name": "lives.label",
+      "x": 8,
+      "y": 40
+    },
+    {
+      "name": "coins.label",
+      "x": 8,
+      "y": 58
+    },
+    {
+      "name": "score.label",
+      "x": 8,
+      "y": 76
+    },
+    {
+      "name": "time.label",
+      "x": 8,
+      "y": 94
+    },
+    {
+      "name": "world.level.label",
+      "x": 8,
+      "y": 166
+    },
+    {
+      "name": "dragon_coins.label",
+      "x": 8,
+      "y": 148
+    },
+    {
+      "name": "dragon_coins.value",
+      "x": 64,
+      "y": 148
+    }
+  ],
+  "containers": [
+    {
+      "x": 160,
+      "y": 128,
+      "components": [
+        {
+          "name": "reserve.box"
+        },
+        {
+          "name": "reserve.item",
+          "x": 4,
+          "y": 4
+        }
+      ]
+    }
+  ]
+}

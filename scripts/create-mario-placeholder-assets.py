@@ -4,7 +4,7 @@ import struct
 import zlib
 from pathlib import Path
 
-OUTPUT = Path(__file__).resolve().parents[1] / 'assets/super-mario-world'
+OUTPUT = Path(__file__).resolve().parents[1] / 'assets/snes/super-mario-world'
 ITEMS = {
     'reserve-item-mushroom.png': (239, 83, 80, 255),
     'reserve-item-flower.png': (255, 159, 67, 255),

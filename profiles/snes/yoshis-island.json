@@ -51,5 +51,5 @@
       "validation": "Observed 3 to 2 after death; display, other values and lifecycle not fully validated."
     }
   },
-  "notes": "Research only; no runtime interpreter. Gameplay observations and remaining validation are recorded in reports/YOSHIS_ISLAND_MEMORY_VALIDATION.md."
+  "notes": "Research only; no runtime interpreter. Gameplay observations and remaining validation are recorded in profiles/snes/yoshis-island.validation.md."
 }

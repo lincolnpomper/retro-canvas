@@ -187,7 +187,7 @@ Sample collect(Reader &reader, const std::vector<Json> &profiles) {
         };
         if (values.at("max_energy") <= 0 || !count("energy", "max_energy", snes ? 1499 : 2099) ||
             !count("missiles", "max_missiles",
-                   snes ? 230 : (profile->at("id") == "fusion-us" ? 255 : 999)) ||
+                   snes ? 230 : (profile->at("id") == "metroid-fusion" ? 255 : 999)) ||
             !count("power_bombs", "max_power_bombs", snes ? 50 : 255) || values.at("minutes") < 0 ||
             values.at("minutes") >= 60 || values.at("seconds") < 0 || values.at("seconds") >= 60 ||
             values.at("area") < 0 || values.at("area") > 6 ||

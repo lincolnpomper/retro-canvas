@@ -306,7 +306,18 @@ std::filesystem::path sample_data_path(const std::filesystem::path &directory,
             return std::isalnum(c) || c == '-' || c == '_';
         }))
         throw std::runtime_error("invalid sample data profile");
-    return directory / (profile + ".json");
+    const auto name = profile + ".json";
+    std::vector<std::filesystem::path> matches;
+    if (std::filesystem::is_regular_file(directory / name))
+        matches.push_back(directory / name);
+    if (std::filesystem::is_directory(directory))
+        for (const auto &entry : std::filesystem::directory_iterator(directory))
+            if (entry.is_directory() && std::filesystem::is_regular_file(entry.path() / name))
+                matches.push_back(entry.path() / name);
+    if (matches.size() != 1)
+        throw std::runtime_error(matches.empty() ? "sample data not found: " + profile
+                                                 : "ambiguous sample data profile: " + profile);
+    return matches.front();
 }
 
 Sample load_sample_data(const std::filesystem::path &path, const std::string &scenario) {

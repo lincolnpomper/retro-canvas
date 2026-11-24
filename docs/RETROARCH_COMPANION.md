@@ -25,29 +25,29 @@ Install CMake, SDL2, RetroArch, matching cores and a compatible ROM. From the
 project root:
 
 ```sh
-./scripts/build-native-local.sh
+./scripts/build-macos.sh
 ctest --test-dir build/native --output-on-failure
-./scripts/dev-local.sh /path/to/game.gba --save /path/to/game.srm --game-scale 2
-./scripts/test-game.sh fusion
-./scripts/test-game.sh super-metroid --game-scale 2
-./scripts/test-game.sh mario-world
+./scripts/test-game-macos.sh /path/to/game.gba --save /path/to/game.srm --game-scale 2
+./scripts/test-game-macos.sh --help
 ```
 
-`test-game.sh` is a convenience launcher with local ROM/save paths; use
-`dev-local.sh` with your own paths. It selects a profile by SHA-1, starts separate
-RetroArch and companion windows, and copies ROM/save into `local/runs/sessions/native-*`.
-Successful sessions are removed on exit; errors and interruptions preserve them.
-Use `--keep-session` to keep progress, logs and captures, or `--export-save FILE`
+The launcher selects a profile by SHA-1, starts separate
+RetroArch and companion windows, and copies ROM/save into `~/Documents/Retro-Canvas/testing/session-*` (override with `RETRO_CANVAS_DATA_DIR`).
+Sessions are preserved by default; `--discard-session` removes a successful session.
+Use `--export-save FILE`
 to copy the resulting save to a new file without overwriting an existing one.
-The source save is checked and preserved. Capture commands use the latest active
-or retained session; use `--keep-session` to inspect captures after exiting.
+The source save is checked and preserved. Game and companion PNG captures are
+stored in the session `captures/` directory. Panel captures reflect actual
+renderer output pixels, so their dimensions can vary with window scale, display
+density and timing; game captures are native core frames. The logical panel
+canvas is 320×240. Capture commands use the latest active or retained session.
 `--export-save` requires a save file produced by the session; export failures
 preserve the session. Do not
 start with another RetroArch instance running. `RETROARCH` and `RETROARCH_CORE`
 can override executable/core paths; `--port` changes the UDP port.
 
-Use `./scripts/clean-runs.sh` to preview cleanup; add `--apply` to preserve
-saves and evidence before deleting eligible sessions. The script refuses cleanup
+Use `./scripts/clean-runs.sh` to preview saved sessions; `--apply` deletes them
+and their contents, including copied saves, without creating a backup. The script refuses cleanup
 while RetroArch or the companion is running. Progress does not return to the
 source save automatically.
 
@@ -59,7 +59,7 @@ With RetroArch network commands already enabled, connect directly:
 ```
 
 `--record NEW.jsonl` records samples and refuses an existing file; `--capture-dir`
-saves BMP captures. See [Workshop](WORKSHOP.md) for simulated layouts and
+saves PNG captures. See [Workshop](WORKSHOP.md) for simulated layouts and
 [console deployment](DEPLOY_CONSOLE.md) for the isolated test Port.
 
 ## Scope and next steps

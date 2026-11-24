@@ -115,6 +115,12 @@
       "size": 1,
       "signed": false,
       "symbol": "player_luigi_score_hi"
+    },
+    "dragon_coins": {
+      "address": "0x7e1422",
+      "size": 1,
+      "signed": false,
+      "symbol": "counter_yoshi_coins_to_display"
     }
   },
   "status_identities": [

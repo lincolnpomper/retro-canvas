@@ -64,29 +64,53 @@ def main():
                     raise AssertionError('Workshop did not update: ' + errors.read())
                 def revision(number):
                     e = wait(lambda e: e['workshop_revision'] == number and e['event'] != 'reload_rejected')
-                    image = captures / f'workshop-{number}.bmp'
+                    image = captures / f'workshop-{number}.png'
                     end = time.monotonic() + 2
                     while time.monotonic() < end:
                         if image.exists():
-                            data=image.read_bytes()
-                            if len(data)>=54 and len(data)>=struct.unpack_from('<I',data,2)[0]>54:
+                            data = image.read_bytes()
+                            if data.startswith(b'\x89PNG\r\n\x1a\n') and data.endswith(b'IEND\xaeB`\x82'):
                                 return e, image
                         time.sleep(.02)
-                    raise AssertionError('Missing rendered capture')
+                    raise AssertionError('Missing rendered PNG capture')
                 def pixel(path, x, y, canvas_width=64, canvas_height=64, centered=True):
                     data = path.read_bytes()
-                    offset = struct.unpack_from('<I', data, 10)[0]
-                    width, height = struct.unpack_from('<ii', data, 18)
-                    bpp = struct.unpack_from('<H', data, 28)[0]
-                    assert (width, abs(height)) == (320, 240)
+                    width, height, depth, color = struct.unpack_from('>IIBB', data, 16)
+                    assert (width, height, depth, color) == (320, 240, 8, 6)
                     if centered:
                         x += (320-canvas_width)//2
                         y += (240-canvas_height)//2
-                    assert bpp in (24, 32)
-                    row = abs(height)-1-y if height > 0 else y
-                    stride = ((width*bpp + 31)//32)*4
-                    b, g, r = data[offset+row*stride+x*(bpp//8):][:3]
-                    return r, g, b
+                    offset = 8
+                    compressed = bytearray()
+                    while offset < len(data):
+                        length = struct.unpack_from('>I', data, offset)[0]
+                        kind = data[offset+4:offset+8]
+                        if kind == b'IDAT': compressed.extend(data[offset+8:offset+8+length])
+                        offset += 12 + length
+                        if kind == b'IEND': break
+                    raw = zlib.decompress(compressed)
+                    stride = width*4
+                    previous = bytearray(stride)
+                    for row in range(y+1):
+                        base = row*(stride+1)
+                        filter_type = raw[base]
+                        current = bytearray(raw[base+1:base+1+stride])
+                        for i in range(stride):
+                            left = current[i-4] if i >= 4 else 0
+                            up = previous[i]
+                            upper_left = previous[i-4] if i >= 4 else 0
+                            if filter_type == 1: predictor = left
+                            elif filter_type == 2: predictor = up
+                            elif filter_type == 3: predictor = (left+up)//2
+                            elif filter_type == 4:
+                                p = left+up-upper_left
+                                distances = (abs(p-left), abs(p-up), abs(p-upper_left))
+                                predictor = (left,up,upper_left)[distances.index(min(distances))]
+                            elif filter_type == 0: predictor = 0
+                            else: raise AssertionError('Unsupported PNG filter')
+                            current[i] = (current[i]+predictor) & 255
+                        previous = current
+                    return tuple(previous[x*4:x*4+3])
                 _, image = revision(1)
                 assert pixel(image, 5, 5) == (0, 255, 0)
                 sample['values']['energy'] = 2

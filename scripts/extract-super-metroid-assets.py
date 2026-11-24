@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Crop exact HUD pixels from a native 256x224 RetroArch PNG (Pillow authoring dependency)."""
-import argparse,hashlib,json
+import argparse,hashlib,json,os
 from pathlib import Path
 from PIL import Image
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('screenshot',type=Path)
-parser.add_argument('--output',type=Path,default=Path('local/extracted-assets/super-metroid'))
+parser.add_argument('--output',type=Path,default=Path(os.environ.get('RETRO_CANVAS_DATA_DIR', Path.home() / 'Documents/Retro-Canvas/research')) / 'extracted-assets/super-metroid')
 a=parser.parse_args();im=Image.open(a.screenshot).convert('RGBA')
 if im.size!=(256,224):parser.error('Expected a native 256x224 core screenshot, without resize or 4:3 correction')
 a.output.mkdir(parents=True,exist_ok=True)

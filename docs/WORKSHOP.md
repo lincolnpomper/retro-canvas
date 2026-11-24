@@ -5,11 +5,13 @@ saved. It does not require a ROM or RetroArch.
 
 ```sh
 ./scripts/workshop.sh super-metroid low-energy --scale 2
-./scripts/workshop.sh super-mario-world --layout workshop/layouts/super-mario-world.json --scale 2
+./scripts/workshop.sh super-mario-world --layout /path/to/layouts-in-progress/snes/super-mario-world.json --scale 2
 ./scripts/workshop.sh super-mario-world --sample-data /path/to/data.json
 ```
 
-The production layout in `assets/` is the default. An alternate layout uses its
+The default layout in `assets/` is the current classic theme. Keep draft layouts
+in a `layouts-in-progress/` directory outside the checkout, and select one with
+`--layout FILE`. An alternate layout uses its
 `profile` to find the production catalog and PNGs when it has no local catalog.
 Background images can be beside the alternate layout or in the game package.
 Simulated data and scenarios are in `workshop/sample-data/`. The Workshop watches
@@ -19,18 +21,19 @@ F5 reloads manually. Zoom accepts integer values from 1× to 6×.
 
 See the [component guide](../assets/COMPONENTS.md) for layout syntax, drawing
 order, native image dimensions, the 320×240 screen and scale examples. Game
-catalogs in `assets/<game>/components.md` list available components.
+catalogs in `assets/<system>/<game>/components.md` list available components.
 
 ## Start a design for a new game
 
 ```sh
-python3 scripts/new-game.py my-game --title "My Game"
+python3 scripts/new-game.py my-game --system snes --title "My Game"
 ./scripts/workshop.sh my-game
-./scripts/validate-layouts.sh assets/my-game/layout.json
+./scripts/validate-layouts.sh assets/snes/my-game/layout.json
 ```
 
 The command creates a game asset directory, a minimal title component and layout,
-and simulated Workshop data, then registers the layout in `assets/index.json`.
+and simulated Workshop data, then registers the default layout in `assets/index.json`.
+The current scaffold creates the default layout; it does not create or manage drafts.
 It refuses to overwrite an existing game or sample file. The `placeholder` value
 only lets the Workshop start; it is not a verified game field. No ROM identity,
 memory profile, emulator integration or live game support is generated. A
@@ -40,7 +43,7 @@ developer must research and validate those before adding real components.
 
 ```sh
 ./scripts/validate-layouts.sh
-./scripts/validate-layouts.sh workshop/layouts/super-mario-world.json
+./scripts/validate-layouts.sh /path/to/layouts-in-progress/snes/super-mario-world.json
 ./scripts/validate-layouts.sh --self-test
 ./scripts/validate-layouts.sh --json > layout-validation.json
 python3 scripts/test_workshop_reload.py

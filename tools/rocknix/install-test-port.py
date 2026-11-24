@@ -16,7 +16,7 @@ def install(staging):
     request=json.loads((staging/'request.json').read_text())
     if os.uname().machine!='aarch64':raise ValueError('This test deployment requires Linux ARM64')
     game=request['game'];version=request['version']
-    if game not in ('fusion','super-metroid','mario-world') or not re.fullmatch('[a-f0-9]{32}',version):raise ValueError('Invalid deployment identifier')
+    if game not in ('metroid-fusion','super-metroid','mario-world') or not re.fullmatch('[a-f0-9]{32}',version):raise ValueError('Invalid deployment identifier')
     if any('\n' in str(v) or '\r' in str(v) for v in request.values()):raise ValueError('Paths cannot contain line breaks')
     archive=staging/'payload.tar.gz'
     if hashlib.sha256(archive.read_bytes()).hexdigest()!=request['archive_sha256']:raise ValueError('Payload checksum mismatch')
@@ -42,7 +42,7 @@ def install(staging):
         if save is not None and not Path(save).is_file():raise ValueError('Save not found: '+save)
         request['save']=save
         (destination/'launch.json').write_text(json.dumps(request,indent=2)+'\n')
-        layout=next((destination/'assets').glob('*/layout.json'))
+        layout=next((destination/'assets').glob('*/*/layout.json'))
         subprocess.run([str(binary),'--assets-dir',str(destination/'assets'),'--validate-layout',str(layout)],check=True,cwd=destination)
         current=base/'current'
         if current.exists() and not current.is_symlink():raise ValueError('Refusing to replace a non-symlink current directory')

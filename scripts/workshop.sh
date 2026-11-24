@@ -35,7 +35,7 @@ case "$scale" in
   1|2|3|4|5|6) ;;
   *) echo 'Workshop scale must be an integer from 1 to 6 (for example: --scale 3).' >&2; exit 2;;
 esac
-[ -x build/native/retro-canvas ] || ./scripts/build-native-local.sh
+[ -x build/native/retro-canvas ] || ./scripts/build-macos.sh
 args=(--workshop "$profile" --scenario "$scenario" --scale "$scale")
 if [ "${#extra[@]}" -gt 0 ]; then args+=("${extra[@]}"); fi
 exec ./build/native/retro-canvas "${args[@]}"

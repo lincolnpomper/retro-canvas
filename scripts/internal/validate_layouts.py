@@ -19,7 +19,7 @@ LIMITS = dict(energy=2099, max_energy=2099, missiles=999, max_missiles=999,
               supers=255, max_supers=255, power_bombs=255, max_power_bombs=255,
               reserve_energy=400, max_reserve_energy=400, area=255, room=65535,
               hours=999, minutes=59, seconds=59, lives=99, coins=99, score=999999,
-              time=999, powerup=3, item_box=4, level=255, equipped_items=65535,
+              time=999, dragon_coins=255, powerup=3, item_box=4, level=255, equipped_items=65535,
               equipped_beams=65535)
 
 
@@ -183,7 +183,11 @@ def boxes_for(layout_path, assets_dir=ROOT/'assets', sample_dir=ROOT/'workshop/s
         candidates = []
         if kind == 'text':
             if workshop is None:
-                workshop = read(sample_dir/(layout['profile']+'.json'))
+                name = layout['profile'] + '.json'
+                matches = ([sample_dir / name] if (sample_dir / name).is_file() else []) + sorted(p / name for p in sample_dir.iterdir() if p.is_dir() and (p / name).is_file())
+                if len(matches) != 1:
+                    raise ValueError(f"sample data missing or ambiguous: {layout['profile']}")
+                workshop = read(matches[0])
             w, h = text_size(definition['text'], workshop)
             candidates.append((w, h, conditions, 'shared/font.png'))
         elif kind == 'state_image':
@@ -320,7 +324,7 @@ def main():
         if len(names) != 2:
             parser.error('--allow-overlap expects two component names separated by comma')
         allowed.add(tuple(sorted(names)))
-    layouts = args.layouts or sorted((ROOT / 'assets').glob('*/layout.json'))
+    layouts = args.layouts or sorted(args.assets_dir.glob('*/*/layout.json'))
     if not layouts:
         parser.error('no layouts found')
     reports, exit_code = [], 0

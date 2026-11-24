@@ -1,14 +1,15 @@
 build/
 runs/
 __pycache__/
-local/
 .DS_Store
-# Game-derived art and historical screenshots require review before publishing.
-assets/super-metroid/*.png
-reports/*.png
-reports/*.bmp
+# Game-derived art requires review before publishing.
+assets/snes/super-metroid/*.png
 temp/
 
 build-review/
-reports/**/*.png
-reports/**/*.bmp
+
+# Local Workshop drafts, if created inside the checkout.
+layouts-in-progress/
+
+# Local IDE settings.
+.idea/

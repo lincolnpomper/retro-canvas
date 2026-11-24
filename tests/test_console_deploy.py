@@ -31,7 +31,7 @@ class ConsoleDeployTests(unittest.TestCase):
                     archive=folder/(game+'.tar.gz');deploy.bundle(archive,binary,game)
                     with tarfile.open(archive) as tar:
                         names=tar.getnames()
-                        self.assertIn('assets/'+info['package']+'/layout.json',names)
+                        self.assertIn('assets/'+('gba' if info['ext']=='gba' else 'snes')+'/'+info['package']+'/layout.json',names)
                         self.assertIn('profiles/'+('gba' if info['ext']=='gba' else 'snes')+'/'+info['profile']+'.json',names)
                         self.assertFalse(any(n.startswith(('workshop/','local/','tests/')) or n.endswith(('.srm','.gba','.sfc','.smc')) for n in names))
                         self.assertEqual(len([n for n in names if n.endswith('/layout.json')]),1)

@@ -4,7 +4,7 @@ Start with [COMPONENTS.md](COMPONENTS.md). Each game has its own `components.md`
 listing stable component names, PNG filenames and bindings.
 
 This directory contains production layouts, catalogs and PNGs. Simulated data
-is in `workshop/sample-data/`; optional development layouts are in `workshop/layouts/`.
+is in `workshop/sample-data/`; keep optional layouts in progress outside the checkout.
 Workshop uses production by default; `--layout FILE` selects another layout
 while reusing the production catalog/PNGs selected by its profile.
 
@@ -45,11 +45,11 @@ component collisions.
 ```sh
 ./scripts/validate-layouts.sh
 ./scripts/workshop.sh super-metroid low-energy
-./scripts/test-game.sh super-metroid --game-scale 2
+./scripts/test-game-macos.sh /path/to/game.sfc --save /path/to/game.srm --game-scale 2
 ```
 
 Workshop automatically reloads layouts, component definitions, PNGs and the
-selected scenario in `workshop/sample-data/<profile>.json` after saving. Invalid edits keep the last
+selected scenario in `workshop/sample-data/<system>/<profile>.json` after saving. Invalid edits keep the last
 valid scene, with an error in the title and terminal. F5 forces another reload.
 Workshop scenarios are simulated and need no ROM/emulator. See
 [the Workshop guide](../docs/WORKSHOP.md). Positioning-only JSON Schema: `component-layout.schema.json`.

@@ -12,10 +12,11 @@ SDL2 is an external dependency located by CMake. The native application does not
 include libmgba. External memory research sources are not compiled into the
 binary; see the memory-source documentation for their provenance.
 
-## stb_image (PNG)
+## stb_image and stb_image_write (PNG)
 
 - Source: https://github.com/nothings/stb
 - The original header and license are preserved in `stb/`.
 - The commit and SHA-256 hashes are recorded in `stb/source.json`.
-- Compiled with PNG support only and a limit of 4096 pixels per dimension.
+- The image decoder is compiled with PNG support only and a limit of 4096 pixels per dimension.
+- The writer is used for PNG captures.
 - Used by the renderer for local assets; it does not access the network.

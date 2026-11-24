@@ -3,8 +3,8 @@
 Profiles in `profiles/` record source URLs, revisions, ROM identities and memory
 fields. These are game- and revision-specific: identify the ROM by hash and
 validate addresses, core mapping, menus, transitions, pause and save states
-before enabling a profile. SNES currently targets NTSC/USA and GBA targets USA;
-PAL is outside the present scope. Symbols, structure offsets and bus addresses
+before enabling a profile. Current profiles target USA releases, including the combined Japan/USA Super
+Metroid ROM; other regions and revisions require separate validation. Symbols, structure offsets and bus addresses
 are distinct, and offsets from a reimplementation are not automatically valid
 RetroArch addresses. See [the generated GBA catalog](MEMORY_CATALOG.md).
 
@@ -56,7 +56,7 @@ The candidates are mode `7E0118`, lives `7E0379`, red coins `7E03B4`, star
 counter times ten `7E03B6`, and flowers `7E03B8`. An isolated macOS
 RetroArch/Snes9x session confirmed read-only WRAM access using bus address minus
 `7E0000` and observed a life lost and a displayed star value. See
-[the validation report](../reports/YOSHIS_ISLAND_MEMORY_VALIDATION.md) for
+[the validation summary](../profiles/snes/yoshis-island.validation.md) for
 exact observations and limits. Collecting red coins, flowers and stars, star
 rounding across values, lifecycle guards and game pause still require testing.
 Yoshi's Island also uses Super FX cartridge RAM; its mapping through the selected

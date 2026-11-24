@@ -5,12 +5,12 @@ This guide explains how to use the game component catalogs and build layouts.
 
 ## Start Here
 
-Each game has a folder under `assets/` with `components.md` (fields catalog),
+Each game has a folder under `assets/<system>/` with `components.md` (fields catalog),
 `components.json` (runtime bindings), `layout.json` (placement), and its PNGs.
-Workshop data and development layouts are in `workshop/`. They use the
-production catalogs and PNGs; see the [Workshop guide](../docs/WORKSHOP.md).
+Workshop sample data is in `workshop/`. Keep layouts in progress outside the
+checkout; they use the production catalogs and PNGs; see the [Workshop guide](../docs/WORKSHOP.md).
 To start a simulated-only package for a new game, use
-`python3 scripts/new-game.py my-game --title "My Game"`; live data requires
+`python3 scripts/new-game.py my-game --system snes --title "My Game"`; live data requires
 a separately implemented and validated game profile.
 
 ## Naming
@@ -32,6 +32,7 @@ Examples:
 - `ammo.super_missile.*` — separate super missiles when the game has them
 - `ammo.power_bomb.*` — power bombs
 - `lives.value`, `coins.value`, `score.value`, `time.value`
+- `dragon_coins.label`, `dragon_coins.value` — current-level Dragon Coins
 - `reserve.box` — container frame for a held/reserve item
 - `reserve.item` — automatically selected reserve-item PNG
 - `reserve.item.mushroom` — individual conditional variant
@@ -151,7 +152,7 @@ the console has not yet been verified.
 
 ## Retroarch
 
-- `./scripts/test-game.sh super-metroid --game-scale 2`
+- `./scripts/test-game-macos.sh /path/to/game.sfc --save /path/to/game.srm --game-scale 2`
 
 The launcher configures the same square-pixel integer scale for both windows.
 On the current macOS Vulkan/MoltenVK driver, framebuffer resize messages let

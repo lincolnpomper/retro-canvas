@@ -2,18 +2,19 @@
 
 This directory contains simulated data and layouts for use in the Workshop.
 
-- `sample-data/<profile>.json`: simulated game data and Workshop scenarios.
-- `layouts/`: alternative layouts in development. Each layout uses its `profile`
-  to select the production component catalog and PNGs from `assets/`.
+- `sample-data/<system>/<profile>.json`: simulated game data and Workshop scenarios.
+Draft layouts belong in a `layouts-in-progress/` directory outside the checkout.
+Each draft uses its `profile` to select the default component catalog and PNGs
+from `assets/`. The Workshop does not create or manage this directory.
 
 Run these commands from the project root:
 
 ```sh
 ./scripts/workshop.sh super-mario-world
-./scripts/workshop.sh super-mario-world --layout workshop/layouts/super-mario-world.json --scale 2
-./scripts/validate-layouts.sh workshop/layouts/super-mario-world.json
+./scripts/workshop.sh super-mario-world --layout /path/to/layouts-in-progress/snes/super-mario-world.json --scale 2
+./scripts/validate-layouts.sh /path/to/layouts-in-progress/snes/super-mario-world.json
 ```
 
-The first command uses the production layout. Workshop files can be versioned
-for development, but are not required when running the companion with a game.
+The first command uses the production layout. Sample data is versioned for development and is not required when running the
+companion with a game. Drafts are local and are not committed.
 Shared unit test scenarios are in `tests/fixtures/layout-scenarios.json`.

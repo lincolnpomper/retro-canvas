@@ -13,7 +13,7 @@ From the project root on macOS:
 
 ```sh
 python3 scripts/deploy-console.py --host root@CONSOLE_IP --game super-metroid
-python3 scripts/deploy-console.py --host root@CONSOLE_IP --game fusion
+python3 scripts/deploy-console.py --host root@CONSOLE_IP --game metroid-fusion
 python3 scripts/deploy-console.py --host root@CONSOLE_IP --game mario-world
 ```
 

@@ -15,6 +15,7 @@ not to commit or publish.
 
 - Inspect `profiles/`, `src/core/`, `src/layout/`, `assets/COMPONENTS.md`,
   `docs/MEMORY_SOURCES.md`, and `docs/WORKSHOP.md` for the current contracts.
+  Read the matching `<profile-id>.validation.md` next to a profile when present.
   A profile JSON alone does not make an arbitrary game supported: the runtime
   filters game kinds and may need a game-specific interpreter.
 - Prefer primary memory maps, disassemblies, symbols, and upstream core/protocol
@@ -22,7 +23,8 @@ not to commit or publish.
   source licensing before incorporating material. Different games use different
   formats, so do not assume one upstream repository or parser covers all games.
 - Before researching memory, check for a private location note at
-  `~/.codex/retro-canvas-references.md` and inspect relevant local references and
+  `~/.codex/retro-canvas-references.md` for local research and test-data paths;
+  inspect relevant local references and
   their manifest when present. Use the sources appropriate to the target game and
   revision throughout research; local copies do not replace fresh investigation
   or gameplay validation. If suitable references are missing, find and download
@@ -43,14 +45,15 @@ not to commit or publish.
 
 ## Build and verify
 
-- Use `scripts/new-game.py GAME_ID --title "Game Title"` when a new simulated
+- Use `scripts/new-game.py GAME_ID --system SYSTEM --title "Game Title"` when a new simulated
   design scaffold is useful. It does not discover memory, identify a ROM, or
   implement live support. Avoid creating a second scaffold if the game exists.
 - Make the requested game work end to end within the available evidence: profile
   identity, memory reads, game-specific decoding and state guards, named
   components, initial layout, simulated Workshop scenarios, and documentation.
   Keep the designer catalog useful without exposing memory addresses as layout
-  requirements. Reuse names for equivalent concepts; retain distinct names for
+  requirements. Keep layouts in progress outside the checkout; version only the
+  default game layout and shared sample data. Reuse names for equivalent concepts; retain distinct names for
   game-specific mechanics. Make unvalidated or simulated fields clear.
 - Test a small set of important, useful memory addresses in the running game,
   prioritizing fields a player or designer can use (for example health, lives,
@@ -64,7 +67,10 @@ not to commit or publish.
 - Check menus, gameplay, transitions, pause, disconnect, stale data, and relevant
   saves where feasible. Keep memory access read-only; preserve the user's ROM and
   original saves. Use the isolated test launcher and a disposable copy of any
-  save; retain evidence when appropriate.
+  save. Test sessions are preserved by default; use temporary evidence or discard
+  successful sessions when appropriate, report useful results in the console,
+  and update the concise
+  `<profile-id>.validation.md` next to the JSON profile with durable findings.
 - Do not ask the user for access to their computer screens to observe the game.
   Capture the isolated emulator's own framebuffer to a file and inspect that
   image instead. For a running local RetroArch session, use
@@ -73,7 +79,7 @@ not to commit or publish.
   port. Configure `screenshot_directory` inside the isolated session and
   `video_gpu_screenshot = "false"` for native core frames. Confirm a new PNG was
   actually written before inspecting it; a successful command only requests a
-  capture. Keep game screenshots under `local/`, outside the public package.
+  capture. Keep game screenshots in the session data directory outside the project and public package.
   For repeatable inputs use the project's replay tooling where practical. If
   capture is unavailable, investigate the session and report the blocker rather
   than requesting screen access or claiming visual verification.

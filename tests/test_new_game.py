@@ -24,13 +24,13 @@ class NewGameTest(unittest.TestCase):
             shutil.copy2(ROOT / 'scripts/internal/validate_layouts.py', root / 'scripts/internal/validate_layouts.py')
             shutil.copytree(ROOT / 'assets/shared', root / 'assets/shared')
             (root / 'assets/index.json').write_text(json.dumps({'version': 1, 'default': 'existing/layout.json', 'profiles': {}}))
-            cmd = [sys.executable, str(root / 'scripts/new-game.py'), 'example-game', '--title', 'Example Game']
+            cmd = [sys.executable, str(root / 'scripts/new-game.py'), 'example-game', '--system', 'gba', '--title', 'Example Game']
             result = subprocess.run(cmd, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('Simulated design only', result.stdout)
-            layout = root / 'assets/example-game/layout.json'
-            sample = root / 'workshop/sample-data/example-game.json'
-            self.assertEqual(json.loads((root / 'assets/index.json').read_text())['profiles']['example-game'], 'example-game/layout.json')
+            layout = root / 'assets/gba/example-game/layout.json'
+            sample = root / 'workshop/sample-data/gba/example-game.json'
+            self.assertEqual(json.loads((root / 'assets/index.json').read_text())['profiles']['example-game'], 'gba/example-game/layout.json')
             self.assertFalse((root / 'profiles/example-game.json').exists())
             validate = subprocess.run([sys.executable, str(root / 'scripts/internal/validate_layouts.py'), str(layout)], capture_output=True, text=True)
             self.assertEqual(validate.returncode, 0, validate.stderr + validate.stdout)
@@ -43,7 +43,7 @@ class NewGameTest(unittest.TestCase):
             before = layout.read_bytes()
             self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
             self.assertEqual(before, layout.read_bytes())
-            invalid = subprocess.run([sys.executable, str(root / 'scripts/new-game.py'), '../outside'], capture_output=True)
+            invalid = subprocess.run([sys.executable, str(root / 'scripts/new-game.py'), '../outside', '--system', 'gba'], capture_output=True)
             self.assertNotEqual(invalid.returncode, 0)
             self.assertFalse((root / 'outside').exists())
 

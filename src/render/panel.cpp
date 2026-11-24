@@ -1,5 +1,6 @@
 #include "panel.hpp"
 #include <stb/stb_image.h>
+#include <stb/stb_image_write.h>
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -260,15 +261,20 @@ void Panel::capture(const std::filesystem::path &path) {
         int width = 0, height = 0;
         SDL_GetRendererOutputSize(renderer_, &width, &height);
         SDL_Surface *surface =
-            SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, SDL_PIXELFORMAT_RGBA32);
         if (!surface)
             throw std::runtime_error(SDL_GetError());
-        bool ok = SDL_RenderReadPixels(renderer_, nullptr, surface->format->format, surface->pixels,
-                                       surface->pitch) == 0 &&
-                  SDL_SaveBMP(surface, path.string().c_str()) == 0;
+        if (SDL_RenderReadPixels(renderer_, nullptr, surface->format->format, surface->pixels,
+                                 surface->pitch) != 0) {
+            const std::string error = SDL_GetError();
+            SDL_FreeSurface(surface);
+            throw std::runtime_error(error);
+        }
+        const bool ok = stbi_write_png(path.string().c_str(), width, height, 4, surface->pixels,
+                                       surface->pitch) != 0;
         SDL_FreeSurface(surface);
         if (!ok)
-            throw std::runtime_error(SDL_GetError());
+            throw std::runtime_error("could not write PNG capture: " + path.string());
     }
     SDL_RenderPresent(renderer_);
 }

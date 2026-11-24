@@ -160,7 +160,7 @@ int run_workshop(const WorkshopOptions &options, const std::function<bool()> &in
             panel->draw(sample);
             std::filesystem::path capture;
             if (capture_pending && !options.captures.empty())
-                capture = options.captures / ("workshop-" + std::to_string(revision) + ".bmp");
+                capture = options.captures / ("workshop-" + std::to_string(revision) + ".png");
             panel->capture(capture);
             dirty = false;
             capture_pending = false;

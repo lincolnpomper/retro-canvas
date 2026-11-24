@@ -83,6 +83,9 @@ cleanup() {
   set +e
   if [ -n "$game_pid" ]; then stop_child "$game_pid"; fi
   if [ -n "$panel_pid" ]; then stop_child "$panel_pid"; fi
+  for core_dir in "$session/Snes9x" "$session/mGBA"; do
+    if [ -d "$core_dir" ] && [ ! -L "$core_dir" ]; then rmdir "$core_dir" 2>/dev/null || true; fi
+  done
   if [ "$lease" = yes ] && [ "$(cat /run/lowerdeck.pid 2>/dev/null)" = "$panel_pid" ]; then rm /run/lowerdeck.pid; fi
   case "$mode" in
     2) swaymsg '[app_id="emulationstation"] fullscreen enable global' > "$session/restore-fullscreen.json";;
@@ -96,6 +99,7 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
+mkdir -p "$session/captures"
 cat > "$session/retroarch.cfg" <<CONFIG
 network_cmd_enable = "true"
 network_cmd_port = "$port"
@@ -103,12 +107,13 @@ config_save_on_exit = "false"
 savefile_directory = "$session"
 savestate_directory = "$session"
 system_directory = "$session"
-screenshot_directory = "$session"
+screenshot_directory = "$session/captures"
 core_options_path = "$session/core-options.cfg"
 savefiles_in_content_dir = "false"
 sort_savefiles_enable = "false"
 sort_savefiles_by_content_enable = "false"
 sort_savestates_enable = "false"
+sort_savestates_by_content_enable = "false"
 savestate_auto_save = "false"
 savestate_auto_load = "false"
 pause_nonactive = "false"
@@ -125,6 +130,8 @@ video_smooth = "false"
 video_shader_enable = "false"
 video_filter = ""
 video_gpu_screenshot = "false"
+screenshots_in_content_dir = "false"
+sort_screenshots_by_content_enable = "false"
 menu_show_start_screen = "false"
 menu_driver = "rgui"
 cheevos_enable = "false"
@@ -149,7 +156,7 @@ CONFIG
 swaymsg '[app_id="emulationstation"] fullscreen disable' > "$session/disable-fullscreen.json"
 cd "$ROOT"
 SDL_VIDEODRIVER=wayland SDL_VIDEO_WAYLAND_WMCLASS=retro-canvas-native-test \
- ./bin/retro-canvas --port "$port" --initial-profile "$profile" --game-scale 3 --record "$session/companion.jsonl" > "$session/companion.log" 2>&1 &
+ ./bin/retro-canvas --port "$port" --initial-profile "$profile" --game-scale 3 --record "$session/companion.jsonl" --capture-dir "$session/captures" > "$session/companion.log" 2>&1 &
 panel_pid=$!
 printf '%s\n' "$panel_pid" > "$session/companion.pid"
 (set -o noclobber; printf '%s\n' "$panel_pid" > /run/lowerdeck.pid)

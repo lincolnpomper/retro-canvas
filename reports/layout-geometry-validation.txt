@@ -1,5 +1,0 @@
-PASS /Users/lincoln/Developer/rocknix/mods/dual-screen-mod/assets/metroid-fusion/layout.json — 240x224, 15 components
-PASS /Users/lincoln/Developer/rocknix/mods/dual-screen-mod/assets/metroid-zero-mission/layout.json — 240x224, 18 components
-PASS /Users/lincoln/Developer/rocknix/mods/dual-screen-mod/assets/super-mario-world/layout.json — 256x224, 16 components
-PASS /Users/lincoln/Developer/rocknix/mods/dual-screen-mod/assets/super-metroid/layout.json — 256x224, 18 components
-Result: PASS (4 layouts). Exit code 0.

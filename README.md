@@ -21,23 +21,22 @@ To play, install RetroArch with mGBA for GBA or Snes9x for SNES and provide your
 own compatible ROM.
 
 ```sh
-./scripts/build-native-local.sh
+./scripts/build-macos.sh
 ./scripts/validate-layouts.sh
 ctest --test-dir build/native --output-on-failure
 ./scripts/workshop.sh super-metroid normal
 ```
 
-With local ROMs and saves prepared, run one game at a time:
+With a compatible ROM and optional save, run one game at a time:
 
 ```sh
-./scripts/test-game.sh fusion
-./scripts/test-game.sh super-metroid --game-scale 2
-./scripts/test-game.sh mario-world
+./scripts/test-game-macos.sh /path/to/game.gba --save /path/to/game.srm
+./scripts/test-game-macos.sh --help
 ```
 
 The launcher opens RetroArch and the companion in separate windows and copies the
-ROM and save into an isolated `local/runs/sessions/native-*` session. Successful sessions are removed on exit; use `--keep-session` to retain progress,
-logs and captures. Errors preserve the session. The original save is preserved. See the
+ROM and save into an isolated `~/Documents/Retro-Canvas/testing/session-*` (override with `RETRO_CANVAS_DATA_DIR`) session. Sessions are retained by default with their progress, logs and captures; use
+`--discard-session` to remove a successful session. Errors preserve the session. The original save is preserved. See the
 [Mac testing guide](docs/RETROARCH_COMPANION.md).
 
 ## Designer
@@ -55,8 +54,8 @@ reloads layouts, catalogs, PNGs, and simulated data on save. On error it keeps
 the last valid version; F5 forces a new attempt.
 
 Simulated data is in `workshop/sample-data/`. The Workshop uses the production
-layout by default; `--layout workshop/layouts/super-mario-world.json` selects a
-development layout that reuses the game's PNGs.
+layout by default; `--layout /path/to/layouts-in-progress/game.json` previews a
+local draft using the game's components and PNGs. Keep drafts outside the checkout.
 
 `./scripts/validate-layouts.sh` checks bounds and overlaps without an emulator,
 ROM, or external Python dependencies. Future GitHub integration is described in
@@ -64,20 +63,19 @@ the [validation guide](docs/WORKSHOP.md).
 
 ## Profiles and validation
 
-For SNES, the current focus is **NTSC, prioritizing USA releases**; PAL is out of
-scope for now. Each ROM revision still needs a validated profile and hash-based
-identification: NTSC alone does not guarantee compatibility. For GBA we
-prioritize USA releases; NTSC/PAL does not apply to the handheld.
+Current profiles target **USA releases**. The supported Super Metroid ROM is a
+combined Japan/USA release. Region alone does not establish compatibility: each
+profile identifies a particular ROM revision by hash. Other regions and revisions,
+including PAL releases, are outside the current scope unless explicitly listed.
 
 | Profile | Observed status |
 |---|---|
 | Metroid Fusion US | Gameplay, missile changes, map, pause, and disconnection on Mac |
 | Super Metroid | Gameplay in Ceres and Crateria, advanced inventory, and real map |
-| Super Mario World US | Initial reading at Yoshi's house and pause; normal levels still need validation |
+| Super Mario World US | Dragon Coins 0→1→2, death reset and RetroArch pause observed on Mac; other gameplay cases need validation |
 | Zero Mission US | Simulated tests; native companion gameplay validation pending |
 
-Damage, ammunition consumption, and advanced Super Metroid transitions still need
-checking. Available reference files or saves do not mean another game is
+Damage and additional transitions still need checking. Available reference files or saves do not mean another game is
 supported; the FE8 profile remains experimental and is not loaded by the current
 executable. See [runs and local data](docs/RETROARCH_COMPANION.md) for temporary sessions.
 
@@ -88,9 +86,10 @@ executable. See [runs and local data](docs/RETROARCH_COMPANION.md) for temporary
 - [Workshop and layout validation](docs/WORKSHOP.md)
 - [Component guide](assets/COMPONENTS.md)
 - [Artwork and extraction](docs/ART_AND_EXTRACTION.md)
+- Profile validation: see the `.validation.md` file beside each JSON profile in `profiles/`
 - [Memory sources](docs/MEMORY_SOURCES.md) and [GBA catalog](docs/MEMORY_CATALOG.md)
 
 The runtime does not depend on the old Python package or include an emulator.
 Python is used for development and validation tools. Historical code and
 launchers were removed from the active tree and preserved in a verified local
-archive; ROMs, saves, sessions, and reports were retained locally.
+archive; ROMs, saves and retained sessions remain outside the checkout.

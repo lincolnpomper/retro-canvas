@@ -118,9 +118,12 @@ int main() {
         Fixture f(profile); auto sample=collect(f,profiles);
         check(sample.state=="LIVE" && sample.values.at("lives")==5,"Mario lives are stored minus one");
         check(sample.values.at("score")==1234 && sample.values.at("time")==300,"Mario score and timer decode");
+        check(sample.values.at("dragon_coins")==0,"Dragon Coin count starts at zero");
+        f.set("dragon_coins",3); check(collect(f,profiles).values.at("dragon_coins")==3,"Dragon Coin count updates");
+        f.set("dragon_coins",7); check(collect(f,profiles).values.at("dragon_coins")==7,"levels may contain more than five Dragon Coins");
         f.set("character",1); check(collect(f,profiles).values.at("score")==5678,"Luigi uses own score");
-        f.set("pause",1); check(collect(f,profiles).state=="PAUSED","Mario in-game pause");
-        f.set("pause",0); f.state="PAUSED"; check(collect(f,profiles).state=="PAUSED","RetroArch pause for Mario"); f.state="PLAYING";
+        f.set("pause",1); sample=collect(f,profiles); check(sample.state=="PAUSED" && sample.values.at("dragon_coins")==7,"Mario in-game pause retains Dragon Coins");
+        f.set("pause",0); f.state="PAUSED"; sample=collect(f,profiles); check(sample.state=="PAUSED" && sample.values.at("dragon_coins")==7,"RetroArch pause retains Dragon Coins"); f.state="PLAYING";
         for (int mode : {0,7,14,19,22}) { f.set("mode",mode); check(collect(f,profiles).values.empty(),"Mario menus/demo/overworld clear data"); }
         f.set("mode",20); f.set("intro",1); check(collect(f,profiles).values.empty(),"Mario intro rejected"); f.set("intro",0);
         f.set("player_state",9); check(collect(f,profiles).values.empty(),"Mario dying rejected"); f.set("player_state",0);

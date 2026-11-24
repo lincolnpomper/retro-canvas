@@ -16,7 +16,7 @@ ROOT=Path(__file__).resolve().parents[1]
 GAMES={
     'super-metroid':dict(profile='super-metroid',package='super-metroid',title='Super Metroid',core='snes9x',ext='sfc',
         rom='/storage/roms/snes/Super Metroid (Japan, USA) (En,Ja).sfc',saves=[]),
-    'fusion':dict(profile='fusion-us',package='metroid-fusion',title='Metroid Fusion',core='mgba',ext='gba',
+    'metroid-fusion':dict(profile='metroid-fusion',package='metroid-fusion',title='Metroid Fusion',core='mgba',ext='gba',
         rom='/storage/roms/gba/Metroid - Fusion (U)(GBANow).zip',saves=['/storage/roms/saves/retroarch/gba/Metroid - Fusion (U)(GBANow).srm']),
     'mario-world':dict(profile='super-mario-world',package='super-mario-world',title='Super Mario World',core='snes9x',ext='sfc',
         rom='/storage/roms/snes/Super Mario World (U).smc',saves=['/storage/roms/saves/retroarch/snes/Super Mario World (U).srm']),
@@ -59,14 +59,14 @@ def bundle(output,binary,game):
     system = 'gba' if info['ext'] == 'gba' else 'snes'
     with tarfile.open(output,'w:gz') as archive:
         archive.add(binary,arcname='bin/retro-canvas')
-        for name in (info['package'],'shared'):
-            archive.add(ROOT/'assets'/name,arcname='assets/'+name)
+        archive.add(ROOT/'assets'/system/info['package'],arcname='assets/'+system+'/'+info['package'])
+        archive.add(ROOT/'assets/shared',arcname='assets/shared')
         archive.add(ROOT/'profiles'/system/(info['profile']+'.json'),arcname='profiles/'+system+'/'+info['profile']+'.json')
         import io
         script=(ROOT/'scripts/internal/test-console.sh').read_text(encoding='utf-8').encode('utf-8')
         member=tarfile.TarInfo('scripts/test-console.sh');member.size=len(script);member.mode=0o755
         archive.addfile(member,io.BytesIO(script))
-        index=json.dumps(dict(version=1,default=info['package']+'/layout.json',profiles={info['profile']:info['package']+'/layout.json'})).encode()
+        index=json.dumps(dict(version=1,default=system+'/'+info['package']+'/layout.json',profiles={info['profile']:system+'/'+info['package']+'/layout.json'})).encode()
         member=tarfile.TarInfo('assets/index.json');member.size=len(index);member.mode=0o644
         archive.addfile(member,io.BytesIO(index))
 
