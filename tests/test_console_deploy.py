@@ -1,8 +1,10 @@
 import hashlib
+import json
 import importlib.util
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 from pathlib import Path
 
@@ -38,6 +40,31 @@ class ConsoleDeployTests(unittest.TestCase):
                         self.assertFalse(any(n.startswith(('workshop/','local/','tests/')) or n.endswith(('.srm','.gba','.sfc','.smc')) for n in names))
                         self.assertEqual(len([n for n in names if n.endswith('/layout.json')]),1)
                         self.assertNotIn(b'\r\n',tar.extractfile('scripts/test-console.sh').read())
+
+    def test_discovers_new_game_and_reports_missing_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            for directory in ('profiles/gba','assets/gba/new-game','assets/shared','scripts/internal','tools/rocknix'):
+                (root/directory).mkdir(parents=True)
+            (root/'profiles/gba/new-game.json').write_text(json.dumps(dict(id='new-game',title='New Game',sha1='a'*40,interpreter='new-game.lua')))
+            (root/'assets/gba/new-game/components.json').write_text(json.dumps(dict(components={'icon':dict(file='icon.png')})))
+            with patch.object(deploy,'ROOT',root):
+                with self.assertRaises(ValueError) as error: deploy.resolve_game('new-game')
+                for name in ('layout.json','new-game.lua','icon.png','font.png'):
+                    self.assertIn(name,str(error.exception))
+                for name in ('assets/gba/new-game/layout.json','profiles/gba/new-game.lua','assets/gba/new-game/icon.png','assets/shared/font.png','scripts/internal/test-console.sh','tools/rocknix/install-test-port.py'):
+                    (root/name).touch()
+                info=deploy.resolve_game('new-game')
+                self.assertEqual((info['system'],info['core']),('gba','mgba'))
+                with self.assertRaisesRegex(ValueError,'not found'): deploy.resolve_game('unknown-game')
+                with self.assertRaisesRegex(ValueError,'Invalid game ID'): deploy.resolve_game('../escape')
+
+    def test_rom_is_required_for_all_games(self):
+        for game in ('super-metroid', 'metroid-fusion', 'mario-world', 'metroid-zero-mission'):
+            with self.subTest(game=game), patch('sys.argv', ['deploy-console.py', '--host', 'console', '--game', game]), patch('sys.stderr'):
+                with self.assertRaises(SystemExit) as error:
+                    deploy.main()
+                self.assertEqual(error.exception.code, 2)
 
     def test_rom_hash_inside_zip_with_spaced_filename(self):
         with tempfile.TemporaryDirectory() as folder:

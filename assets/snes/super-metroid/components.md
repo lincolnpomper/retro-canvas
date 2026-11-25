@@ -11,9 +11,9 @@ For layout rules, positioning, backgrounds, and image sizes, see the
 | --- | --- |
 | `game.title` | `shared/font.png`: {title} |
 | `session.status` | `shared/font.png`: {state}. Diagnostic component; intended for development and testing. Omit from finished layouts if not needed. |
-| `energy.label` | `energy-label.png` |
+| `energy.label` | `shared/font.png`: ENERGY |
 | `energy.value` | `shared/font.png`: {energy} / {max_energy} |
-| `energy.bar` | `energy-bar-full.png`, `energy-bar-empty.png` |
+| `energy.bar` | `placeholder-energy-full.png`, `placeholder-energy-empty.png` |
 | `ammo.missile.label` | `shared/font.png`: MISSILES |
 | `ammo.missile.value` | `shared/font.png`: {missiles} / {max_missiles} |
 | `ammo.super_missile.label` | `shared/font.png`: SUPER MISSILES |
@@ -24,9 +24,9 @@ For layout rules, positioning, backgrounds, and image sizes, see the
 | `time.value` | `shared/font.png`: TIME {hours:02}:{minutes:02}:{seconds:02} |
 | `session.message` | `shared/font.png`: {error}. Optional diagnostic message for development and testing. |
 | `session.read_only` | `shared/font.png`: READ ONLY |
-| `ammo.missile.icon` | `missile.png` |
-| `ammo.super_missile.icon` | `super-missile.png` |
-| `ammo.power_bomb.icon` | `power-bomb.png` |
+| `ammo.missile.icon` | `placeholder-missile.png` |
+| `ammo.super_missile.icon` | `placeholder-super-missile.png` |
+| `ammo.power_bomb.icon` | `placeholder-power-bomb.png` |
 | `energy.reserve.value` | `shared/font.png`: {reserve_energy} / {max_reserve_energy} |
 | `equipment.items.value` | `shared/font.png`: ITEMS {equipped_items:hex4} |
 | `equipment.beams.value` | `shared/font.png`: BEAMS {equipped_beams:hex4} |

@@ -12,10 +12,18 @@ and saves are not transferred. Windows deployment has not been tested on Windows
 From the project root on macOS:
 
 ```sh
-python3 scripts/deploy-console.py --host root@CONSOLE_IP --game super-metroid
-python3 scripts/deploy-console.py --host root@CONSOLE_IP --game metroid-fusion
-python3 scripts/deploy-console.py --host root@CONSOLE_IP --game mario-world
+python3 scripts/deploy-console.py --host root@CONSOLE_IP --game super-metroid --rom "/storage/roms/snes/Super Metroid.sfc"
+python3 scripts/deploy-console.py --host root@CONSOLE_IP --game metroid-fusion --rom "/storage/roms/gba/Metroid Fusion.zip"
+python3 scripts/deploy-console.py --host root@CONSOLE_IP --game mario-world --rom "/storage/roms/snes/Super Mario World.smc"
+python3 scripts/deploy-console.py --host root@CONSOLE_IP --game metroid-zero-mission --rom "/storage/roms/gba/My ROM.gba"
 ```
+
+`--game` accepts a game profile ID rather than a fixed list. The ID must match
+`profiles/<system>/<id>.json` and `assets/<system>/<id>/` (currently GBA or
+SNES). The script checks the profile, layout, components, referenced images,
+interpreter and shared files before connecting; it reports missing files in the
+console. `mario-world` remains an alias for `super-mario-world`. Always provide `--rom`
+with the ROM path on the console.
 
 On Windows PowerShell, replace `python3` with `py -3`. Use `--rom` and optional
 `--save` to specify paths **on the console**. The ROM SHA-1 must match the game

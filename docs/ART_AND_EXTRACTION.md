@@ -19,11 +19,11 @@ rule is only a safeguard: it does not remove already tracked files or material
 from Git history. Review the proposed changes, release contents, and history
 before publication.
 
-## Local extraction
+## Future local extraction
 
-Local workflows may create reference images from screenshots or, where supported,
-extract graphics from a user's own game files. Keep inputs and results local;
-do not replace public assets automatically. When an extraction depends on a
-particular game version, identify the input by hash and use a matching recipe.
-Record the source and any relevant restrictions. Technical ability to extract
-or use an asset locally does not establish permission to redistribute it.
+A future user-facing tool may extract graphics from a user's own compatible game
+file on their computer, use them to fill missing theme or layout assets, and
+prepare a local deployment to their console. The tool and that deployment workflow
+are not implemented yet. Game-derived inputs and outputs remain local and are
+not added to the public repository. Version-specific extraction must identify the
+input by hash and use a matching recipe.

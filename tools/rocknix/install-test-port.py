@@ -16,7 +16,9 @@ def install(staging):
     request=json.loads((staging/'request.json').read_text())
     if os.uname().machine!='aarch64':raise ValueError('This test deployment requires Linux ARM64')
     game=request['game'];version=request['version']
-    if game not in ('metroid-fusion','super-metroid','mario-world') or not re.fullmatch('[a-f0-9]{32}',version):raise ValueError('Invalid deployment identifier')
+    if not isinstance(game,str) or not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*',game) or not re.fullmatch('[a-f0-9]{32}',version):raise ValueError('Invalid deployment identifier')
+    if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*',request['profile']) or request['ext'] not in ('gba','sfc'):raise ValueError('Invalid profile or system')
+    if not isinstance(request['title'],str) or not request['title'] or '/' in request['title']:raise ValueError('Invalid game title')
     if any('\n' in str(v) or '\r' in str(v) for v in request.values()):raise ValueError('Paths cannot contain line breaks')
     archive=staging/'payload.tar.gz'
     if hashlib.sha256(archive.read_bytes()).hexdigest()!=request['archive_sha256']:raise ValueError('Payload checksum mismatch')

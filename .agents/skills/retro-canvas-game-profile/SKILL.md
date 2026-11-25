@@ -70,7 +70,11 @@ not to commit or publish.
   save. Test sessions are preserved by default; use temporary evidence or discard
   successful sessions when appropriate, report useful results in the console,
   and update the concise
-  `<profile-id>.validation.md` next to the JSON profile with durable findings.
+  `<profile-id>.validation.md` next to the JSON profile with the current verified
+  facts and outstanding limitations. Keep it useful for future iterations; omit
+  dates, chronological session narratives, transient test notes and routine
+  platform or emulator details; retain environment details only when they affect
+  compatibility or explain a validation limitation.
 - Do not ask the user for access to their computer screens to observe the game.
   Capture the isolated emulator's own framebuffer to a file and inspect that
   image instead. For a running local RetroArch session, use

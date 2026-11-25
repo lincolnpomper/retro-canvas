@@ -17,9 +17,10 @@
       "description": "session / status"
     },
     "energy.label": {
-      "type": "image",
+      "type": "text",
+      "text": "ENERGY",
+      "color": "#96A5B4",
       "visible": "data",
-      "file": "energy-label.png",
       "description": "energy / label"
     },
     "energy.value": {
@@ -34,8 +35,8 @@
       "field": "energy",
       "maximum": "max_energy",
       "visible": "data",
-      "file": "energy-bar-full.png",
-      "empty_file": "energy-bar-empty.png",
+      "file": "placeholder-energy-full.png",
+      "empty_file": "placeholder-energy-empty.png",
       "description": "energy / bar"
     },
     "ammo.missile.label": {
@@ -110,19 +111,19 @@
     },
     "ammo.missile.icon": {
       "type": "image",
-      "file": "missile.png",
+      "file": "placeholder-missile.png",
       "visible": "data",
       "description": "ammo / missile / icon"
     },
     "ammo.super_missile.icon": {
       "type": "image",
-      "file": "super-missile.png",
+      "file": "placeholder-super-missile.png",
       "visible": "data",
       "description": "ammo / super_missile / icon"
     },
     "ammo.power_bomb.icon": {
       "type": "image",
-      "file": "power-bomb.png",
+      "file": "placeholder-power-bomb.png",
       "visible": "data",
       "description": "ammo / power_bomb / icon"
     },
