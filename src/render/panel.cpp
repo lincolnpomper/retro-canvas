@@ -132,6 +132,10 @@ void Panel::update_title() {
     auto title = name + " - " + std::to_string(scale_) + "x";
     if (!workshop_status_.empty())
         title += " - " + workshop_status_;
+#ifdef __APPLE__
+    else
+        title += " - Read Only";
+#endif
     SDL_SetWindowTitle(window_, title.c_str());
 }
 

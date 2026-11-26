@@ -28,15 +28,17 @@ class ConsoleDeployTests(unittest.TestCase):
     def test_per_game_packages_exclude_test_data_and_other_games(self):
         with tempfile.TemporaryDirectory(prefix='deploy path with spaces ') as folder:
             folder=Path(folder);binary=folder/'test binary';binary.write_bytes(b'fixture')
-            for game,info in deploy.GAMES.items():
+            for game in ('gba-metroid-fusion', 'snes-super-metroid', 'snes-super-mario-world'):
+                info=deploy.resolve_game(game)
                 with self.subTest(game=game):
                     archive=folder/(game+'.tar.gz');deploy.bundle(archive,binary,game)
                     with tarfile.open(archive) as tar:
                         names=tar.getnames()
-                        self.assertIn('assets/'+('gba' if info['ext']=='gba' else 'snes')+'/'+info['package']+'/layout.json',names)
-                        self.assertIn('profiles/'+('gba' if info['ext']=='gba' else 'snes')+'/'+info['profile']+'.json',names)
-                        system = 'gba' if info['ext']=='gba' else 'snes'
-                        self.assertIn('profiles/'+system+'/'+info['profile']+'.lua', names)
+                        system = info['system']
+                        base = 'profile/'+system+'/'+info['package']+'/'
+                        self.assertIn(base+'layout.json', names)
+                        self.assertIn(base+'profile.json', names)
+                        self.assertIn(base+info['package']+'.lua', names)
                         self.assertFalse(any(n.startswith(('workshop/','local/','tests/')) or n.endswith(('.srm','.gba','.sfc','.smc')) for n in names))
                         self.assertEqual(len([n for n in names if n.endswith('/layout.json')]),1)
                         self.assertNotIn(b'\r\n',tar.extractfile('scripts/test-console.sh').read())
@@ -44,27 +46,44 @@ class ConsoleDeployTests(unittest.TestCase):
     def test_discovers_new_game_and_reports_missing_files(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
-            for directory in ('profiles/gba','assets/gba/new-game','assets/shared','scripts/internal','tools/rocknix'):
+            for directory in ('profile/gba/new-game','profile/shared','scripts/internal','tools/rocknix'):
                 (root/directory).mkdir(parents=True)
-            (root/'profiles/gba/new-game.json').write_text(json.dumps(dict(id='new-game',title='New Game',sha1='a'*40,interpreter='new-game.lua')))
-            (root/'assets/gba/new-game/components.json').write_text(json.dumps(dict(components={'icon':dict(file='icon.png')})))
+            (root/'profile/gba/new-game/profile.json').write_text(json.dumps(dict(id='gba-new-game',title='New Game',sha1='a'*40,interpreter='new-game.lua')))
+            (root/'profile/gba/new-game/components.json').write_text(json.dumps(dict(components={'icon':dict(file='icon.png')})))
             with patch.object(deploy,'ROOT',root):
-                with self.assertRaises(ValueError) as error: deploy.resolve_game('new-game')
+                with self.assertRaises(ValueError) as error: deploy.resolve_game('gba-new-game')
                 for name in ('layout.json','new-game.lua','icon.png','font.png'):
                     self.assertIn(name,str(error.exception))
-                for name in ('assets/gba/new-game/layout.json','profiles/gba/new-game.lua','assets/gba/new-game/icon.png','assets/shared/font.png','scripts/internal/test-console.sh','tools/rocknix/install-test-port.py'):
+                for name in ('profile/gba/new-game/layout.json','profile/gba/new-game/new-game.lua','profile/gba/new-game/icon.png','profile/shared/font.png','scripts/internal/test-console.sh','tools/rocknix/install-test-port.py'):
                     (root/name).touch()
-                info=deploy.resolve_game('new-game')
+                info=deploy.resolve_game('gba-new-game')
                 self.assertEqual((info['system'],info['core']),('gba','mgba'))
-                with self.assertRaisesRegex(ValueError,'not found'): deploy.resolve_game('unknown-game')
+                with self.assertRaisesRegex(ValueError,'not found'): deploy.resolve_game('gba-unknown-game')
                 with self.assertRaisesRegex(ValueError,'Invalid game ID'): deploy.resolve_game('../escape')
 
     def test_rom_is_required_for_all_games(self):
-        for game in ('super-metroid', 'metroid-fusion', 'mario-world', 'metroid-zero-mission'):
+        for game in ('snes-super-metroid', 'gba-metroid-fusion', 'snes-super-mario-world', 'gba-metroid-zero-mission'):
             with self.subTest(game=game), patch('sys.argv', ['deploy-console.py', '--host', 'console', '--game', game]), patch('sys.stderr'):
                 with self.assertRaises(SystemExit) as error:
                     deploy.main()
                 self.assertEqual(error.exception.code, 2)
+
+    def test_local_save_is_packaged_and_isolated(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder=Path(folder); binary=folder/'binary';binary.write_bytes(b'fixture')
+            source=folder/'save with spaces.srm';source.write_bytes(b'original test save')
+            archive=folder/'payload.tar.gz';deploy.bundle(archive,binary,'snes-super-metroid',source)
+            with tarfile.open(archive) as tar:
+                self.assertEqual(tar.extractfile('test-input/initial.srm').read(),source.read_bytes())
+                tar.extractall(folder/'installed')
+            request=dict(save=None,local_save=True,save_candidates=[])
+            chosen=Path(installer.select_save(request,folder/'installed'))
+            self.assertEqual(chosen.read_bytes(),source.read_bytes())
+            request['save']='/other/save.srm'
+            with self.assertRaisesRegex(ValueError,'Conflicting'):installer.select_save(request,folder/'installed')
+            chosen.unlink();request['save']=None
+            with self.assertRaisesRegex(ValueError,'Save not found'):installer.select_save(request,folder/'installed')
+            self.assertEqual(source.read_bytes(),b'original test save')
 
     def test_rom_hash_inside_zip_with_spaced_filename(self):
         with tempfile.TemporaryDirectory() as folder:

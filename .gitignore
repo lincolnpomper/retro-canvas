@@ -3,8 +3,8 @@ runs/
 __pycache__/
 .DS_Store
 # Game-derived art requires review before publishing.
-assets/snes/super-metroid/*.png
-!assets/snes/super-metroid/placeholder-*.png
+profile/snes/super-metroid/images/*.png
+!profile/snes/super-metroid/images/placeholder-*.png
 temp/
 
 build-review/

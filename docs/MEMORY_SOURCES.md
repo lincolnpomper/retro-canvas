@@ -1,6 +1,6 @@
 # Memory profile sources
 
-Profiles in `profiles/` record source URLs, revisions, ROM identities and memory
+Profiles in `profile/` record source URLs, revisions, ROM identities and memory
 fields. These are game- and revision-specific: identify the ROM by hash and
 validate addresses, core mapping, menus, transitions, pause and save states
 before enabling a profile. Current profiles target USA releases, including the combined Japan/USA Super
@@ -46,7 +46,7 @@ The local unheadered 2 MiB ROM matches NTSC-USA 1.0, SHA-1
 `c807f2856f44fb84326fac5b462340dcdd0471f8`, CRC32 `d138f224`. The
 [disassembly README](https://github.com/brunovalads/yoshisisland-disassembly/blob/fb79f7994fb19146de35c02fb98fee8af5877372/README.md)
 identifies the target and SHA-1. Its `disassembly/vars/ram_vars.asm` at that
-revision identifies the symbols recorded in `profiles/snes/yoshis-island.json`;
+revision identifies the symbols recorded in `profile/snes/yoshis-island/profile.json`;
 the [WRAM map](https://github.com/brunovalads/yoshisisland-disassembly/wiki/WRAM-Map)
 describes the 16-bit fields and game mode. No upstream code or graphics were
 copied; the repository has no explicit license file, so reuse requires separate
@@ -56,7 +56,7 @@ The candidates are mode `7E0118`, lives `7E0379`, red coins `7E03B4`, star
 counter times ten `7E03B6`, and flowers `7E03B8`. An isolated macOS
 RetroArch/Snes9x session confirmed read-only WRAM access using bus address minus
 `7E0000` and observed a life lost and a displayed star value. See
-[the validation summary](../profiles/snes/yoshis-island.validation.md) for
+[the validation summary](../profile/snes/yoshis-island/validation.md) for
 exact observations and limits. Collecting red coins, flowers and stars, star
 rounding across values, lifecycle guards and game pause still require testing.
 Yoshi's Island also uses Super FX cartridge RAM; its mapping through the selected
@@ -65,4 +65,4 @@ WRAM. The `research_only` profile is deliberately ignored by the runtime; the
 Workshop layout and scenarios are simulated. A live interpreter must be added
 only after read-only probing and lifecycle validation with an isolated save.
 
-Profiles are stored under `profiles/<system>/`; game IDs remain unchanged.
+Profiles are stored under `profile/<system>/<game>/`; IDs use `<system>-<game>`.

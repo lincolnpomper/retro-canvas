@@ -48,16 +48,26 @@ Sample interpret_script(const std::string &path, const Values &values, const Sta
     std::string state = lua_tostring(L, -2);
     Sample sample;
     if (state == "WAITING") return sample;
+    if (state == "HOLD") { sample.state = "HOLD"; return sample; }
     if (state != "LIVE" && state != "PAUSED" && state != "MAP") throw Unavailable("invalid interpreter state");
     if (!lua_istable(L, -1)) throw Unavailable("invalid interpreter values");
     sample.state = state;
     lua_pushnil(L);
     while (lua_next(L, -2)) {
-        if (lua_type(L, -2) != LUA_TSTRING || !lua_isinteger(L, -1) || sample.values.size() >= 128)
+        if (lua_type(L, -2) != LUA_TSTRING || sample.values.size() + sample.text_values.size() >= 128)
             throw Unavailable("invalid interpreter value");
         const auto key = std::string(lua_tostring(L, -2));
         if (key.size() > 128) throw Unavailable("invalid interpreter key");
-        sample.values[key] = static_cast<int64_t>(lua_tointeger(L, -1));
+        if (lua_isinteger(L, -1))
+            sample.values[key] = static_cast<int64_t>(lua_tointeger(L, -1));
+        else if (lua_type(L, -1) == LUA_TSTRING) {
+            size_t length = 0;
+            const char *text = lua_tolstring(L, -1, &length);
+            if (length > 128 || std::string(text, length).find('\0') != std::string::npos)
+                throw Unavailable("invalid interpreter text");
+            sample.text_values[key] = std::string(text, length);
+        } else
+            throw Unavailable("invalid interpreter value");
         lua_pop(L, 1);
     }
     return sample;

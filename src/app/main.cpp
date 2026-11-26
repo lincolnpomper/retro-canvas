@@ -35,7 +35,7 @@ int main(int argc, char **argv) {
         int port = 55357, seconds = 0, samples = 0;
         bool workshop_mode = false, headless = false, explicit_workshop_scale = false;
         int game_scale = 1, game_pid = 0, game_width = 256, game_height = 224;
-        std::filesystem::path profiles = "profiles", record, captures, assets = "assets",
+        std::filesystem::path profiles = "profile", record, captures, assets = "profile",
                               fixed_layout, validate_path, game_log, sample_file,
                               sample_data = "workshop/sample-data";
         std::string workshop_profile, scenario = "normal", initial_profile;
@@ -179,6 +179,7 @@ int main(int argc, char **argv) {
         std::thread worker([&] {
             try {
                 UdpReader reader(port);
+                TransitionRetainer retainer;
                 unsigned count = 0;
                 while (running && !interrupted) {
                     auto began = std::chrono::steady_clock::now();
@@ -186,6 +187,7 @@ int main(int argc, char **argv) {
                         break;
                     Sample sample = collect(reader, loaded);
                     auto now = std::chrono::steady_clock::now();
+                    sample = retainer.apply(std::move(sample), now);
                     auto json = sample.json();
                     json["elapsed_ms"] =
                         std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();

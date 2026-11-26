@@ -31,7 +31,7 @@ def build(game, identity):
             size={'u8':1,'s8':1,'u16':2,'s16':2,'u32':4}[typedef['type']]
         fields[key]={'address':f'0x{addr:08x}','size':size,'signed':typ.startswith('s'),
                      'symbol':symbol+('.'+member if member else ''),'source_location':loc,
-                     'validation':f"documented; runtime observations tracked separately in profiles/gba/{identity['id']}.validation.md"}
+                     'validation':f"documented; runtime observations tracked separately in profile/gba/{identity['id'].removeprefix('gba-')}/validation.md"}
     for key,symbol in [('mode','gMainGameMode'),('submode','gSubGameMode1'),('area','gCurrentArea'),('room','gCurrentRoom')]: add(key,symbol)
     for key,member in [('energy','currentEnergy'),('max_energy','maxEnergy'),('missiles','currentMissiles'),('max_missiles','maxMissiles'),('power_bombs','currentPowerBombs'),('max_power_bombs','maxPowerBombs')]: add(key,'gEquipment',member)
     for key,member in [('x','xPosition'),('y','yPosition')]: add(key,'gSamusData',member)
@@ -54,9 +54,9 @@ if __name__=='__main__':
     if not (SOURCE / 'json').is_dir():
         parser.error('Source must be an mf-zm-info checkout containing json/')
     identities={
-      'mf':dict(id='metroid-fusion',title='Metroid Fusion',code='AMTE',revision=0,sha1='ca33f4348c2c05dd330d37b97e2c5a69531dfe87',crc32='6c75479c'),
-      'zm':dict(id='metroid-zero-mission',title='Metroid Zero Mission',code='BMXE',revision=0,sha1='5de8536afe1f0078ee6fe1089f890e8c7aa0a6e8',crc32='5c61a844'),
+      'mf':dict(id='gba-metroid-fusion',title='Metroid Fusion',code='AMTE',revision=0,sha1='ca33f4348c2c05dd330d37b97e2c5a69531dfe87',crc32='6c75479c'),
+      'zm':dict(id='gba-metroid-zero-mission',title='Metroid Zero Mission',code='BMXE',revision=0,sha1='5de8536afe1f0078ee6fe1089f890e8c7aa0a6e8',crc32='5c61a844'),
     }
     for game,identity in identities.items():
         profile=build(game,identity)
-        (ROOT/'profiles'/'gba'/f"{identity['id']}.json").write_text(json.dumps(profile,indent=2)+'\n')
+        (ROOT/'profile'/'gba'/identity['id'].removeprefix('gba-')/'profile.json').write_text(json.dumps(profile,indent=2)+'\n')

@@ -7,9 +7,13 @@ during a read, the sample is discarded. RetroArch memory reads are not atomic.
 
 The Lua file must return a function accepting `(values, emulator_state)`. The
 first argument contains the integer fields from the profile and the second is
-`PLAYING` or `PAUSED`. Return a state (`LIVE`, `PAUSED`, `MAP`, or `WAITING`)
-and, except for `WAITING`, a table of named integer values for the layout.
+`PLAYING` or `PAUSED`. Return a state (`LIVE`, `PAUSED`, `MAP`, `WAITING`, or `HOLD`)
+and, except for `WAITING`, a table of named integer or text values for the layout (text up to 128 bytes).
 Values can be added to the supplied table. `WAITING` clears the current values.
+`HOLD` requests the previous verified sample during a known transition, for at
+most 15 seconds and only while the content identity and profile remain the same.
+It never publishes a partially read snapshot. Disconnect, menus and unknown
+states clear the retained sample. Recorded samples use `TRANSITION` while held.
 
 Lua receives no direct access to emulator memory, the filesystem, network or
 operating system; standard libraries are not loaded. Execution has instruction

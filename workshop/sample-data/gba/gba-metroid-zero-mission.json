@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "profile": "gba-metroid-zero-mission",
+  "title": "Metroid Zero Mission",
+  "values": {
+    "energy": 399,
+    "max_energy": 499,
+    "missiles": 67,
+    "max_missiles": 70,
+    "power_bombs": 10,
+    "max_power_bombs": 10,
+    "area": 4,
+    "room": 1,
+    "hours": 1,
+    "minutes": 23,
+    "seconds": 45,
+    "supers": 15,
+    "max_supers": 20
+  },
+  "scenarios": {
+    "normal": {},
+    "low-energy": {
+      "values": {
+        "energy": 15
+      }
+    },
+    "full": {
+      "values": {
+        "energy": 499,
+        "missiles": 70,
+        "power_bombs": 10,
+        "supers": 20
+      }
+    },
+    "empty-ammo": {
+      "values": {
+        "missiles": 0,
+        "power_bombs": 0,
+        "supers": 0
+      }
+    },
+    "no-upgrades": {
+      "values": {
+        "missiles": 0,
+        "max_missiles": 0,
+        "power_bombs": 0,
+        "max_power_bombs": 0,
+        "supers": 0,
+        "max_supers": 0
+      }
+    },
+    "map": {
+      "state": "MAP"
+    },
+    "paused": {
+      "state": "PAUSED"
+    },
+    "waiting": {
+      "state": "WAITING",
+      "error": "WAITING FOR GAMEPLAY"
+    },
+    "disconnected": {
+      "state": "DISCONNECTED",
+      "error": "RETROARCH UNAVAILABLE"
+    }
+  }
+}

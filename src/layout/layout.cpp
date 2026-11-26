@@ -100,17 +100,25 @@ std::set<std::string> bindings(const std::string &pattern) {
     return result;
 }
 
-Values workshop_values(const Json &j) {
-    if (!j.is_object())
-        throw std::runtime_error("workshop values must be an object");
-    Values result;
+void workshop_values(const Json &j, Sample &sample, bool override_values = false) {
+    if (!j.is_object()) throw std::runtime_error("workshop values must be an object");
     for (auto it = j.begin(); it != j.end(); ++it) {
-        if (!identifier(it.key()) || !it.value().is_number_integer())
-            throw std::runtime_error("workshop values must be named integers");
-        result[it.key()] = it.value().get<int64_t>();
+        if (!identifier(it.key())) throw std::runtime_error("invalid workshop field name");
+        if (it.value().is_number_integer()) {
+            if (override_values && !sample.values.count(it.key()))
+                throw std::runtime_error("unknown or mismatched workshop override: " + it.key());
+            sample.values[it.key()] = it.value().get<int64_t>();
+        } else if (it.value().is_string()) {
+            auto value = it.value().get<std::string>();
+            if (value.size() > 128 || value.find('\0') != std::string::npos)
+                throw std::runtime_error("invalid workshop text");
+            if (override_values && !sample.text_values.count(it.key()))
+                throw std::runtime_error("unknown or mismatched workshop override: " + it.key());
+            sample.text_values[it.key()] = value;
+        } else throw std::runtime_error("workshop values must be integers or text");
     }
-    return result;
 }
+
 } // namespace
 
 Layout load_layout(const std::filesystem::path &path, const std::filesystem::path &assets) {
@@ -284,6 +292,13 @@ std::string format_text(const std::string &pattern, const Sample &sample) {
         else if (t.key == "error")
             result += sample.error;
         else {
+            auto text = sample.text_values.find(t.key);
+            if (text != sample.text_values.end()) {
+                if (!t.format.empty()) throw std::runtime_error("numeric format used on " + t.key);
+                result += text->second;
+                i = end;
+                continue;
+            }
             auto found = sample.values.find(t.key);
             if (found == sample.values.end())
                 throw std::runtime_error("missing layout field: " + t.key);
@@ -332,7 +347,7 @@ Sample load_sample_data(const std::filesystem::path &path, const std::string &sc
     Sample sample;
     sample.profile = j.at("profile");
     sample.title = j.at("title").get<std::string>() + " - SIMULATED";
-    sample.values = workshop_values(j.at("values"));
+    workshop_values(j.at("values"), sample);
     sample.state = overrides.value("state", "WORKSHOP");
     sample.error = overrides.value("error", "");
     const std::set<std::string> states{"WORKSHOP", "DEMO",    "LIVE",        "MAP",
@@ -340,13 +355,11 @@ Sample load_sample_data(const std::filesystem::path &path, const std::string &sc
     if (!states.count(sample.state))
         throw std::runtime_error("invalid workshop state");
     if (overrides.contains("values"))
-        for (const auto &[key, value] : workshop_values(overrides.at("values"))) {
-            if (!sample.values.count(key))
-                throw std::runtime_error("unknown workshop override: " + key);
-            sample.values[key] = value;
-        }
-    if (sample.state == "WAITING" || sample.state == "DISCONNECTED")
+        workshop_values(overrides.at("values"), sample, true);
+    if (sample.state == "WAITING" || sample.state == "DISCONNECTED") {
         sample.values.clear();
+        sample.text_values.clear();
+    }
     return sample;
 }
 

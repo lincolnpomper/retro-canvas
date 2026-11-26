@@ -17,7 +17,6 @@ Options:
   --frames N          Stop RetroArch after N frames (0: no limit)
   --port N            RetroArch network command port (default: 55357)
   --game-scale N      Integer window scale (default: 1)
-  --pixel-perfect     Use integer square-pixel scaling (enabled by default)
   --discard-session   Delete the session after a successful run
   --export-save FILE  Export the resulting save to a new file
   -h, --help          Show this help
@@ -34,10 +33,9 @@ HELP
 [ "$#" -gt 0 ] || { usage >&2; exit 1; }
 case "$1" in -h|--help) usage; exit 0;; esac
 rom="$1"; shift
-save= replay= export_save= discard_session=false seconds=0 frames=0 port=55357 pixel_perfect=true game_scale=1
+save= replay= export_save= discard_session=false seconds=0 frames=0 port=55357 game_scale=1
 while [ "$#" -gt 0 ]; do
   case "$1" in -h|--help) usage; exit 0;; esac
-  if [ "$1" = --pixel-perfect ]; then pixel_perfect=true; shift; continue; fi
   if [ "$1" = --discard-session ]; then discard_session=true; shift; continue; fi
   if [ "$1" = --keep-session ]; then discard_session=false; shift; continue; fi
   [ "$#" -ge 2 ] || { usage; exit 1; }
@@ -67,15 +65,15 @@ if pgrep -x RetroArch >/dev/null || pgrep -x retroarch >/dev/null; then
 fi
 sha=$(shasum -a 1 "$rom"); sha=${sha%% *}
 case "$sha" in
-  ca33f4348c2c05dd330d37b97e2c5a69531dfe87) core=mgba; ext=gba; profile=metroid-fusion;;
-  5de8536afe1f0078ee6fe1089f890e8c7aa0a6e8) core=mgba; ext=gba; profile=metroid-zero-mission;;
-  da957f0d63d14cb441d215462904c4fa8519c613) core=snes9x; ext=sfc; profile=super-metroid;;
-  6b47bb75d16514b6a476aa0c73a683a2a4c18765) core=snes9x; ext=sfc; profile=super-mario-world;;
+  ca33f4348c2c05dd330d37b97e2c5a69531dfe87) core=mgba; ext=gba; profile=gba-metroid-fusion;;
+  5de8536afe1f0078ee6fe1089f890e8c7aa0a6e8) core=mgba; ext=gba; profile=gba-metroid-zero-mission;;
+  da957f0d63d14cb441d215462904c4fa8519c613) core=snes9x; ext=sfc; profile=snes-super-metroid;;
+  6b47bb75d16514b6a476aa0c73a683a2a4c18765) core=snes9x; ext=sfc; profile=snes-super-mario-world;;
   *) echo 'ROM SHA1 is not one of the supported retail profiles (no copier header/hacks)' >&2; exit 1;;
 esac
 : "${RETROARCH_CORE:=$HOME/Library/Application Support/RetroArch/cores/${core}_libretro.dylib}"
 [ -x "$RETROARCH" ] && [ -f "$RETROARCH_CORE" ] || { echo "Install RetroArch and the $core core first" >&2; exit 1; }
-[ -x build/native/retro-canvas ] || ./scripts/build-macos.sh
+./scripts/build-macos.sh --app-only
 data_dir="${RETRO_CANVAS_DATA_DIR:-$HOME/Documents/Retro-Canvas/testing}"
 mkdir -p "$data_dir"
 session=$(python3 - "$data_dir" <<'PYSESSION'
@@ -196,22 +194,30 @@ input_player1_select = "rshift"
 input_player1_l = "q"
 input_player1_r = "w"
 CONFIG
-if [ "$pixel_perfect" = true ]; then
-  if [ "$ext" = sfc ]; then width=256; height=224; else width=240; height=160; fi
-  cat >> "$session/retroarch.cfg" <<CONFIG
-aspect_ratio_index = "21"
+# SNES is presented at 4:3, with non-square output pixels. GBA retains its
+# native aspect ratio and integer square-pixel scaling.
+if [ "$ext" = sfc ]; then
+  # A 224-line SNES frame at 4:3 has an approximately 299-pixel display width.
+  width=299; height=224
+  aspect=0; integer_scale=false
+else
+  width=240; height=160
+  aspect=21; integer_scale=true
+fi
+cat >> "$session/retroarch.cfg" <<CONFIG
+aspect_ratio_index = "$aspect"
+video_force_aspect = "true"
 video_scale = "$game_scale"
-video_scale_integer = "true"
+video_scale_integer = "$integer_scale"
 video_smooth = "false"
 video_shader_enable = "false"
 video_filter = ""
 video_windowed_position_width = "$((width*game_scale))"
 video_windowed_position_height = "$((height*game_scale))"
 CONFIG
-fi
-# Capture the core framebuffer, not the scaled GPU/window output.
+# Capture the rendered video output, including scaling and enabled shaders.
 cat >> "$session/retroarch.cfg" <<CONFIG
-video_gpu_screenshot = "false"
+video_gpu_screenshot = "true"
 screenshots_in_content_dir = "false"
 sort_screenshots_by_content_enable = "false"
 notification_show_screenshot = "false"

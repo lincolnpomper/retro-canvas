@@ -14,7 +14,7 @@ void rejects(const std::function<void()>& action) {
 struct Fixture : Reader {
     Json profile;
     std::map<uint32_t,uint8_t> memory;
-    int polls=0, reads=0; bool changed=false, corrupt=false, fail=false, room_change=false, header_wrong=false;
+    int polls=0, reads=0; bool changed=false, corrupt=false, fail=false, room_change=false, header_wrong=false, door_during_read=false;
     std::string state="PLAYING", crc, identity_override;
     explicit Fixture(Json p) : profile(std::move(p)), crc(profile.at("crc32")) {
         if (profile.at("kind")=="super_mario_world") {
@@ -47,7 +47,10 @@ struct Fixture : Reader {
     }
     Blocks regions(const Regions& ranges) override {
         if (fail) throw ProtocolError("timeout");
-        if (room_change && ++reads==3) set(profile.at("kind")=="super_mario_world" ? "level" : "room",9);
+        if ((room_change || door_during_read) && ++reads==3) {
+            if (door_during_read) set("mode",11);
+            else set(profile.at("kind")=="super_mario_world" ? "level" : "room",9);
+        }
         Blocks blocks;
         for (auto [address,size] : ranges) {
             Bytes bytes;
@@ -100,7 +103,7 @@ int main() {
     for (const auto& profile : profiles) if (profile.at("kind") != "super_mario_world") {
         Fixture f(profile);
         const bool snes = profile.value("system", "gba") == "snes";
-        const int missile_limit = snes ? 230 : (profile.at("id") == "metroid-fusion" ? 255 : 999);
+        const int missile_limit = snes ? 230 : (profile.at("id") == "gba-metroid-fusion" ? 255 : 999);
         const int energy_limit = snes ? 1499 : 2099;
         f.set("energy", energy_limit); f.set("max_energy", energy_limit);
         f.set("missiles", missile_limit); f.set("max_missiles", missile_limit);
@@ -121,6 +124,45 @@ int main() {
             f.set("mode", profile.at("map_mode"));
             check(collect(f, profiles).state == "MAP", "Metroid map accepts its submode");
         }
+    }
+    for (const auto& profile : profiles) if (profile.at("kind")=="super_metroid") {
+        using Clock = std::chrono::steady_clock;
+        const auto now = Clock::now();
+        Fixture f(profile);
+        TransitionRetainer retainer;
+        auto live=retainer.apply(collect(f,profiles),now);
+        check(live.state=="LIVE" && live.values.at("energy")==499,"initial verified sample");
+        f.set("mode",11); f.set("energy",0); f.set("max_energy",0);
+        auto held=retainer.apply(collect(f,profiles),now+std::chrono::seconds(1));
+        check(held.state=="TRANSITION" && held.values.at("energy")==499 && held.text_values.at("area_name")=="CRATERIA", "door holds verified values even if transient memory clears");
+        auto expired=retainer.apply(collect(f,profiles),now+std::chrono::seconds(16));
+        check(expired.state=="WAITING" && expired.values.empty(), "transition hold expires");
+        check(retainer.apply(collect(f,profiles),now+std::chrono::seconds(17)).values.empty(), "expired hold cannot restart");
+        f.set("mode",8); f.set("energy",480); f.set("max_energy",499);
+        check(retainer.apply(collect(f,profiles),now+std::chrono::seconds(18)).values.at("energy")==480,"fresh gameplay replaces retained values");
+        f.set("mode",11); f.crc="00000000";
+        check(retainer.apply(collect(f,profiles),now+std::chrono::seconds(19)).values.empty(), "content change clears retained values");
+        f.crc=profile.at("crc32").get<std::string>(); f.set("mode",8);
+        retainer.apply(collect(f,profiles),now+std::chrono::seconds(20));
+        f.set("mode",11); f.fail=true;
+        check(retainer.apply(collect(f,profiles),now+std::chrono::seconds(21)).state=="DISCONNECTED", "disconnect clears retained values");
+        f.fail=false;
+        check(retainer.apply(collect(f,profiles),now+std::chrono::seconds(22)).values.empty(), "no hold after disconnect");
+        f.set("mode",8); f.door_during_read=true; f.reads=0;
+        auto changing=collect(f,profiles);
+        check(changing.state=="HOLD" && changing.values.empty(), "guard changes in a door transition never expose partial data");
+    }
+    for (const auto& profile : profiles) if (profile.at("kind")=="super_metroid") {
+        Fixture f(profile);
+        const std::vector<std::string> names{"CRATERIA", "BRINSTAR", "NORFAIR", "WRECKED SHIP", "MARIDIA", "TOURIAN", "CERES"};
+        for (size_t area=0; area<names.size(); ++area) {
+            f.set("area", static_cast<int>(area));
+            auto sample=collect(f, profiles);
+            check(sample.state=="LIVE" && sample.text_values.at("area_name")==names[area], "Super Metroid area name");
+            check(sample.json().at("values").at("area_name")==names[area], "text included in recorded sample");
+        }
+        f.set("area", 7);
+        check(collect(f,profiles).state=="WAITING", "unknown Super Metroid area rejected");
     }
     for (const auto& profile : profiles) if (profile.at("kind")=="super_metroid") {
         Fixture f(profile); f.set("mode",0x2a);
@@ -175,7 +217,8 @@ int main() {
     };
     script_rejected("return function() while true do end end");
     script_rejected("return function() return os.execute('true') end");
-    script_rejected("return function() return 'LIVE', {score = 'bad'} end");
+    script_rejected("return function() return 'LIVE', {score = true} end");
+    script_rejected("return function() return 'LIVE', {name = '\\0'} end");
     script_rejected("return function() return 'BOGUS', {} end");
     std::filesystem::remove(script_path);
     auto metroid=std::find_if(profiles.begin(),profiles.end(),[](const Json& p){return p.at("kind")=="metroid";});

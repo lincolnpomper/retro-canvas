@@ -6,7 +6,7 @@
 namespace companion {
 class Panel {
   public:
-    Panel(const std::filesystem::path &assets = "assets",
+    Panel(const std::filesystem::path &assets = "profile",
           const std::filesystem::path &fixed_layout = {}, int scale = 1,
           const std::string &initial_profile = {});
     ~Panel();

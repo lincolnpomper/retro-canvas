@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 lines=['# Memory catalog — US profiles','',
        'Data documented in public sources. Fusion was read during gameplay and map screens in RetroArch on Mac; see the report to distinguish observed reads from visual comparison. Zero Mission and FE8 have not been validated during real gameplay.',
        'Addresses are on the GBA bus, not RetroAchievements offsets.','']
-for path in sorted((ROOT/'profiles').glob('*/*.json')):
+for path in sorted((ROOT/'profile').glob('*/*/profile.json')):
  p=json.loads(path.read_text())
  if p.get('system') == 'snes':
   continue  # SNES profiles are described in docs/MEMORY_SOURCES.md.

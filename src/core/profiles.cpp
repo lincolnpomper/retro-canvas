@@ -5,17 +5,19 @@
 
 namespace companion {
 Json Sample::json() const {
+    Json fields = values;
+    for (const auto &[key, value] : text_values) fields[key] = value;
     return Json{{"state", state},
                 {"title", title},
                 {"profile", profile},
-                {"values", values},
+                {"values", fields},
                 {"error", error}};
 }
 
 std::vector<Json> load_profiles(const std::filesystem::path &dir) {
     std::vector<Json> result;
     for (const auto &entry : std::filesystem::recursive_directory_iterator(dir)) {
-        if (entry.path().extension() != ".json")
+        if (entry.path().filename() != "profile.json")
             continue;
         std::ifstream stream(entry.path());
         Json profile;
@@ -99,6 +101,30 @@ Values read_fields(Reader &reader, const Json &fields) {
     return values;
 }
 
+Sample TransitionRetainer::apply(Sample sample, std::chrono::steady_clock::time_point now) {
+    if (sample.state == "HOLD") {
+        if (!last_ || sample.profile.empty() || sample.profile != last_->profile ||
+            sample.content_identity.empty() || sample.content_identity != last_->content_identity) {
+            last_.reset(); started_.reset();
+            return Sample{};
+        }
+        if (!started_) started_ = now;
+        if (now - *started_ >= std::chrono::seconds(15)) {
+            last_.reset(); started_.reset();
+            return Sample{};
+        }
+        auto retained = *last_;
+        retained.state = "TRANSITION";
+        return retained;
+    }
+    started_.reset();
+    if (sample.state == "LIVE" || sample.state == "MAP" || sample.state == "PAUSED")
+        last_ = sample;
+    else
+        last_.reset();
+    return sample;
+}
+
 Sample collect(Reader &reader, const std::vector<Json> &profiles) {
     Sample sample;
     try {
@@ -142,17 +168,32 @@ Sample collect(Reader &reader, const std::vector<Json> &profiles) {
                 throw Unavailable("profile has no sampling guards");
             auto before = read_fields(reader, guards);
             auto values = read_fields(reader, fields), after = read_fields(reader, guards);
-            if (before != after)
-                throw Unavailable("sampling guards changed");
-            for (const auto &[key, value] : after)
-                if (values.at(key) != value)
-                    throw Unavailable("inconsistent sampling guards");
             if (!(reader.status() == status))
                 throw Unavailable("content or pause state changed during sample");
+            bool inconsistent = before != after;
+            for (const auto &[key, value] : after)
+                if (values.at(key) != value) inconsistent = true;
+            if (inconsistent) {
+                // Ask the profile whether either guarded state is a known transition.
+                // Never publish data from an inconsistent snapshot.
+                bool hold = false;
+                for (const auto *guarded : {&before, &after}) {
+                    try {
+                        if (interpret_script(profile->at("_interpreter_path"), *guarded, status).state == "HOLD")
+                            hold = true;
+                    } catch (const Unavailable &) { /* Incomplete guards cannot be decoded. */ }
+                }
+                if (!hold) throw Unavailable("sampling guards changed");
+                sample.state = "HOLD";
+                sample.profile = profile->at("id");
+                sample.content_identity = status.crc + "|" + status.identity;
+                return sample;
+            }
             sample = interpret_script(profile->at("_interpreter_path"), values, status);
             if (sample.state != "WAITING") {
                 sample.title = profile->at("title");
                 sample.profile = profile->at("id");
+                sample.content_identity = status.crc + "|" + status.identity;
             }
             return sample;
         }

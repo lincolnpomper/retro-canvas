@@ -20,7 +20,7 @@ def main():
         package = assets / 'test'
         package.mkdir(parents=True)
         (assets / 'shared').mkdir()
-        shutil.copy2(ROOT / 'assets/shared/font.png', assets / 'shared/font.png')
+        shutil.copy2(ROOT / 'profile/shared/font.png', assets / 'shared/font.png')
         shutil.copy2(ROOT / 'tests/fixtures/green.png', package / 'tile.png')
         def write(path, value):
             path.write_text(json.dumps(value))

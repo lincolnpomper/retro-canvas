@@ -3,7 +3,7 @@
 Start with [COMPONENTS.md](COMPONENTS.md). Each game has its own `components.md`
 listing stable component names, PNG filenames and bindings.
 
-This directory contains production layouts, catalogs and PNGs. Simulated data
+`profile/<system>/<game>/` contains production layouts, catalogs and PNGs in `images/`. Simulated data
 is in `workshop/sample-data/`; keep optional layouts in progress outside the checkout.
 Workshop uses production by default; `--layout FILE` selects another layout
 while reusing the production catalog/PNGs selected by its profile.
@@ -44,7 +44,7 @@ component collisions.
 
 ```sh
 ./scripts/validate-layouts.sh
-./scripts/workshop.sh super-metroid low-energy
+./scripts/workshop.sh snes-super-metroid low-energy
 ./scripts/test-game-macos.sh /path/to/game.sfc --save /path/to/game.srm --game-scale 2
 ```
 
@@ -52,7 +52,7 @@ Workshop automatically reloads layouts, component definitions, PNGs and the
 selected scenario in `workshop/sample-data/<system>/<profile>.json` after saving. Invalid edits keep the last
 valid scene, with an error in the title and terminal. F5 forces another reload.
 Workshop scenarios are simulated and need no ROM/emulator. See
-[the Workshop guide](../docs/WORKSHOP.md). Positioning-only JSON Schema: `component-layout.schema.json`.
+[the Workshop guide](../docs/WORKSHOP.md). Positioning-only JSON Schema: `../profile/component-layout.schema.json`.
 
 See [geometry validation and future CI](../docs/WORKSHOP.md) and
 [layouts, scale and limits](COMPONENTS.md).
@@ -62,12 +62,12 @@ See [geometry validation and future CI](../docs/WORKSHOP.md) and
 The default is **1x**, the PNGs' native size. Choose integer zoom from 1x to 6x:
 
 ```sh
-./scripts/workshop.sh super-metroid low-energy --scale 1
-./scripts/workshop.sh super-metroid low-energy --scale 2
-./scripts/workshop.sh super-metroid low-energy --scale 6
+./scripts/workshop.sh snes-super-metroid low-energy --scale 1
+./scripts/workshop.sh snes-super-metroid low-energy --scale 2
+./scripts/workshop.sh snes-super-metroid low-energy --scale 6
 ```
 
-A third positional value also works: `./scripts/workshop.sh super-metroid normal 3`.
+A third positional value also works: `./scripts/workshop.sh snes-super-metroid normal 3`.
 The window title shows the scale. Zoom changes the whole workshop, not PNG files
 or layout coordinates. The fixed logical device screen is 320x240 (4:3):
 1x is 320x240, 2x is 640x480, 6x is 1920x1440. All shipped canvases fill it.

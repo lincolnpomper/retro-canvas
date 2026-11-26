@@ -38,17 +38,20 @@ int main() {
             reject([&] { sample_data_path(samples,"duplicate"); });
             reject([&] { sample_data_path(samples,"missing"); });
         }
-        for (const auto* id : {"metroid-fusion","metroid-zero-mission","super-metroid","super-mario-world"}) {
+        for (const auto* id : {"gba-metroid-fusion","gba-metroid-zero-mission","snes-super-metroid","snes-super-mario-world"}) {
             auto path=resolve_layout(TEST_ASSET_DIR,id); auto layout=load_layout(path);
             validate_sample_data(layout,sample_data_path(TEST_SAMPLE_DIR,id));
             check(layout.native_pixels && layout.height==ScreenHeight && layout.width==ScreenWidth,"native component canvas");
-            auto sample=load_sample_data(sample_data_path(TEST_SAMPLE_DIR,id),std::string(id)=="super-mario-world" ? "low-time" : "low-energy");
-            check((std::string(id)=="super-mario-world" ? sample.values.at("time")==15 : sample.values.at("energy")==15) && sample.title.find("SIMULATED")!=std::string::npos,"workshop labeling");
+            auto sample=load_sample_data(sample_data_path(TEST_SAMPLE_DIR,id),std::string(id)=="snes-super-mario-world" ? "low-time" : "low-energy");
+            check((std::string(id)=="snes-super-mario-world" ? sample.values.at("time")==15 : sample.values.at("energy")==15) && sample.title.find("SIMULATED")!=std::string::npos,"workshop labeling");
             check(load_sample_data(sample_data_path(TEST_SAMPLE_DIR,id),"disconnected").values.empty(),"workshop clears disconnected values");
         }
         reject([] { resolve_layout(TEST_ASSET_DIR,"unknown"); });
         Sample sample; sample.state="LIVE"; sample.values={{"energy",25},{"max_energy",100},{"seconds",3},{"room",0xdf45}};
         check(format_text("E {energy} / {max_energy} TIME {seconds:02} ROOM {room:hex4}",sample)=="E 25 / 100 TIME 03 ROOM DF45","template numeric formatting");
+        sample.text_values["area_name"]="WRECKED SHIP";
+        check(format_text("{area_name} / ROOM {room:hex4}",sample)=="WRECKED SHIP / ROOM DF45","text and numeric fields");
+        reject([&] { format_text("{area_name:02}",sample); });
         reject([&] { format_text("{missing}",sample); });
         reject([&] { format_text("{energy",sample); });
         reject([&] { format_text("{energy:invalid}",sample); });
@@ -99,10 +102,10 @@ int main() {
             write(file,layout);
         }
         {
-            Panel panel(TEST_ASSET_DIR, {}, 1, "super-metroid");
+            Panel panel(TEST_ASSET_DIR, {}, 1, "snes-super-metroid");
             Sample waiting; waiting.title="Super Metroid";
             panel.draw(waiting); panel.capture(capture);
-            auto expected=load_layout(resolve_layout(TEST_ASSET_DIR,"super-metroid")).background;
+            auto expected=load_layout(resolve_layout(TEST_ASSET_DIR,"snes-super-metroid")).background;
             check(pixel(capture,0,0,false)==expected && pixel(capture,8,20,false)==expected &&
                   pixel(capture,8,38,false)==expected,
                   "known profile renders its background without waiting diagnostics");
@@ -110,14 +113,14 @@ int main() {
             for (int y=8;y<13;++y) for (int x=8;x<11;++x)
                 title_visible |= pixel(capture,x,y,false)!=expected;
             check(title_visible,"game title remains visible while waiting");
-            waiting.profile="metroid-fusion";
+            waiting.profile="gba-metroid-fusion";
             panel.draw(waiting); panel.capture(capture);
-            expected=load_layout(resolve_layout(TEST_ASSET_DIR,"metroid-fusion")).background;
+            expected=load_layout(resolve_layout(TEST_ASSET_DIR,"gba-metroid-fusion")).background;
             check(pixel(capture,0,0,false)==expected,"verified profile can select a different layout");
         }
         {
             Panel panel(TEST_ASSET_DIR);
-            for (const auto* id : {"metroid-fusion","super-metroid","metroid-zero-mission","super-mario-world"}) {
+            for (const auto* id : {"gba-metroid-fusion","snes-super-metroid","gba-metroid-zero-mission","snes-super-mario-world"}) {
                 auto path=resolve_layout(TEST_ASSET_DIR,id);
                 panel.draw(load_sample_data(sample_data_path(TEST_SAMPLE_DIR,id),"normal")); panel.capture(capture);
                 check(std::filesystem::file_size(capture)>0,"automatic per-profile layout selection");

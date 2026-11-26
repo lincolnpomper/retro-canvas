@@ -3,12 +3,16 @@
 set -euo pipefail
 . /etc/profile >/dev/null 2>&1
 ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
+mkdir -p "$ROOT/runs"
+exec > >(tee -a "$ROOT/runs/launcher.log") 2>&1
+printf '\n[%s] Starting console launcher (pid %s)\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$$"
+trap 'code=$?; printf "ERROR: launcher command failed (exit %s, line %s): %s\n" "$code" "$LINENO" "$BASH_COMMAND" >&2' ERR
 rom='/storage/roms/snes/Super Metroid (Japan, USA) (En,Ja).sfc'
 save="$ROOT/test-input/super-metroid.srm"
 seconds=0
 port=55367
 launch_config=
-profile=super-metroid
+profile=snes-super-metroid
 core=/usr/lib/libretro/snes9x_libretro.so
 ext=sfc
 while [ "$#" -gt 0 ]; do
@@ -34,11 +38,12 @@ for socket in "$XDG_RUNTIME_DIR"/sway-ipc*.sock; do
   [ ! -S "$socket" ] || { export SWAYSOCK="$socket"; break; }
 done
 swaymsg -t get_outputs | python3 -c 'import json,sys; d={x["name"]:x for x in json.load(sys.stdin)}; assert all(d[n]["active"] and d[n]["current_mode"]["width"]==1024 and d[n]["current_mode"]["height"]==768 for n in ("DSI-1","DSI-2"))'
-mkdir -p "$ROOT/runs"
 session=$(mktemp -d "$ROOT/runs/live-XXXXXXXX")
 printf '%s\n' "$session" > "$ROOT/runs/latest.txt"
+exec > >(tee -a "$session/launcher.log") 2>&1
+echo "Session: $session"
 case "$ext" in gba) system=gba;; sfc|smc) system=snes;; *) echo "Unsupported system extension" >&2; exit 1;; esac
-profile_path="$ROOT/profiles/$system/$profile.json"
+profile_path="$ROOT/profile/$system/${profile#${system}-}/profile.json"
 python3 - "$rom" "$profile_path" "$session/game.$ext" <<'PYROM'
 import hashlib,json,sys,zipfile
 from pathlib import Path
@@ -65,8 +70,8 @@ mode=$(python3 -c 'import json,sys; q=[json.load(open(sys.argv[1]))]; found=[]
 while q:
  n=q.pop();q+=n.get("nodes",[])+n.get("floating_nodes",[])
  if n.get("app_id")=="emulationstation":found.append(n.get("fullscreen_mode",0))
-assert len(found)==1
-print(found[0])' "$session/before-tree.json")
+if len(found)>1: raise SystemExit("Multiple EmulationStation windows found")
+print(found[0] if found else 0)' "$session/before-tree.json")
 game_pid= panel_pid= lease=
 stop_child() {
   local child="$1"
@@ -91,10 +96,11 @@ cleanup() {
     2) swaymsg '[app_id="emulationstation"] fullscreen enable global' > "$session/restore-fullscreen.json";;
     1) swaymsg '[app_id="emulationstation"] fullscreen enable' > "$session/restore-fullscreen.json";;
   esac
-  swaymsg '[app_id="emulationstation"] focus' > "$session/restore-focus.json"
+  if [ "$mode" != 0 ]; then swaymsg '[app_id="emulationstation"] focus' > "$session/restore-focus.json"; fi
   swaymsg -t get_tree > "$session/after-tree.json"
   source_hashes > "$session/source-after.sha256"
   if ! cmp "$session/source-before.sha256" "$session/source-after.sha256"; then echo 'ERROR: source ROM/save hash changed' >&2; status=1; fi
+  echo "Launcher finished with status $status"
   exit "$status"
 }
 trap cleanup EXIT
@@ -136,7 +142,8 @@ menu_show_start_screen = "false"
 menu_driver = "rgui"
 cheevos_enable = "false"
 history_list_enable = "false"
-audio_enable = "false"
+audio_enable = "true"
+audio_driver = "alsathread"
 input_driver = "udev"
 input_joypad_driver = "udev"
 joypad_autoconfig_dir = "/tmp/joypads"
@@ -153,14 +160,33 @@ input_enable_hotkey_btn = "10"
 input_exit_emulator_btn = "9"
 input_menu_toggle_btn = "2"
 CONFIG
-swaymsg '[app_id="emulationstation"] fullscreen disable' > "$session/disable-fullscreen.json"
+if [ "$mode" != 0 ]; then swaymsg '[app_id="emulationstation"] fullscreen disable' > "$session/disable-fullscreen.json"; fi
+# New Wayland windows appear on the focused output. Focus the lower display
+# before mapping the panel, then make it fullscreen before starting RetroArch.
+swaymsg 'focus output DSI-1' > "$session/focus-panel-output.json"
 cd "$ROOT"
-SDL_VIDEODRIVER=wayland SDL_VIDEO_WAYLAND_WMCLASS=retro-canvas-native-test \
+SDL_VIDEODRIVER=wayland SDL_VIDEO_WAYLAND_WMCLASS=lowerdeck \
  ./bin/retro-canvas --port "$port" --initial-profile "$profile" --game-scale 3 --record "$session/companion.jsonl" --capture-dir "$session/captures" > "$session/companion.log" 2>&1 &
 panel_pid=$!
 printf '%s\n' "$panel_pid" > "$session/companion.pid"
 (set -o noclobber; printf '%s\n' "$panel_pid" > /run/lowerdeck.pid)
 lease=yes
+panel_started=$SECONDS
+while :; do
+  kill -0 "$panel_pid" 2>/dev/null || { echo 'Companion exited before opening its window' >&2; exit 1; }
+  if python3 -c 'import json,subprocess,sys; tree=json.loads(subprocess.check_output(["swaymsg","-t","get_tree"])); q=[tree]
+while q:
+ n=q.pop();q+=n.get("nodes",[])+n.get("floating_nodes",[])
+ if n.get("pid")==int(sys.argv[1]):
+  open(sys.argv[2],"w").write(json.dumps(tree));sys.exit(0)
+sys.exit(1)' "$panel_pid" "$session/panel-initial-tree.json"; then
+    swaymsg "[pid=\"$panel_pid\"] floating enable, border none, move container to output DSI-1, fullscreen enable" > "$session/place-panel.json"
+    break
+  fi
+  [ "$((SECONDS-panel_started))" -lt 15 ] || { echo 'Timed out waiting for the companion window' >&2; exit 1; }
+  sleep .05
+done
+swaymsg 'focus output DSI-2' > "$session/focus-game-output.json"
 /usr/bin/retroarch --verbose -c "$session/retroarch.cfg" -L "$core" "$session/game.$ext" > "$session/retroarch.log" 2>&1 &
 game_pid=$!
 printf '%s\n' "$game_pid" > "$session/retroarch.pid"
@@ -176,7 +202,6 @@ while q:
  n=q.pop();q+=n.get("nodes",[])+n.get("floating_nodes",[])
  if n.get("pid"):p.add(n["pid"])
 sys.exit(0 if all(int(x) in p for x in sys.argv[1:]) else 1)' "$game_pid" "$panel_pid"; then
-      swaymsg "[pid=\"$panel_pid\"] floating enable, border none, move container to output DSI-1, fullscreen enable" > "$session/place-panel.json"
       swaymsg "[pid=\"$game_pid\"] floating enable, border none, move container to output DSI-2, fullscreen enable, focus" > "$session/place-game.json"
       swaymsg -t get_tree > "$session/during-tree.json"
       placed=yes
@@ -185,7 +210,11 @@ sys.exit(0 if all(int(x) in p for x in sys.argv[1:]) else 1)' "$game_pid" "$pane
   if [ "$seconds" -gt 0 ] && [ "$((SECONDS-began))" -ge "$seconds" ]; then stop_child "$game_pid";game_pid=;break; fi
   sleep .2
 done
-if [ -n "$game_pid" ]; then wait "$game_pid" || true; fi
+if [ -n "$game_pid" ]; then
+  if wait "$game_pid"; then echo 'RetroArch exited normally'; else
+    status=$?; echo "RetroArch exited with status $status; see $session/retroarch.log" >&2; exit "$status"
+  fi
+fi
 game_pid=
 # Allow the collector to record the real transition to disconnected before closing.
 sleep 2

@@ -24,7 +24,7 @@ own compatible ROM.
 ./scripts/build-macos.sh
 ./scripts/validate-layouts.sh
 ctest --test-dir build/native --output-on-failure
-./scripts/workshop.sh super-metroid normal
+./scripts/workshop.sh snes-super-metroid normal
 ```
 
 With a compatible ROM and optional save, run one game at a time:
@@ -86,7 +86,7 @@ executable. See [runs and local data](docs/RETROARCH_COMPANION.md) for temporary
 - [Workshop and layout validation](docs/WORKSHOP.md)
 - [Component guide](assets/COMPONENTS.md)
 - [Artwork and extraction](docs/ART_AND_EXTRACTION.md)
-- Profile validation: see the `.validation.md` file beside each JSON profile in `profiles/`
+- Profile validation: see the `validation.md` file beside each JSON profile in `profile/`
 - [Memory sources](docs/MEMORY_SOURCES.md) and [GBA catalog](docs/MEMORY_CATALOG.md)
 
 The runtime does not depend on the old Python package or include an emulator.

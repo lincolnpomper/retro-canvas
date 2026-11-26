@@ -5,7 +5,7 @@ This guide explains how to use the game component catalogs and build layouts.
 
 ## Start Here
 
-Each game has a folder under `assets/<system>/` with `components.md` (fields catalog),
+Each game has a folder under `profile/<system>/<game>/` with `components.md` (fields catalog),
 `components.json` (runtime bindings), `layout.json` (placement), and its PNGs.
 Workshop sample data is in `workshop/`. Keep layouts in progress outside the
 checkout; they use the production catalogs and PNGs; see the [Workshop guide](../docs/WORKSHOP.md).
@@ -47,7 +47,7 @@ reuse. The per-game catalog is authoritative about which names exist.
 
 ```json
 {
-  "profile": "super-mario-world",
+  "profile": "snes-super-mario-world",
   "width": 320,
   "height": 240,
   "background-color": "#090E16",
@@ -163,8 +163,8 @@ No designer setting inside a component changes scale.
 ## Checking
 
 - `./scripts/validate-layouts.sh`
-- `./scripts/workshop.sh super-metroid normal`
-- `./scripts/workshop.sh super-metroid normal --scale 2`
+- `./scripts/workshop.sh snes-super-metroid normal`
+- `./scripts/workshop.sh snes-super-metroid normal --scale 2`
 
 Workshop defaults to native 1x and accepts integer zoom 1x..6x.
 Workshop automatically reloads PNGs, layout, components and workshop/sample-data

@@ -1,6 +1,8 @@
 #pragma once
 #include <nlohmann/json.hpp>
 #include <cstdint>
+#include <chrono>
+#include <optional>
 #include <filesystem>
 #include <map>
 #include <stdexcept>
@@ -63,7 +65,18 @@ class UdpReader final : public Reader {
 struct Sample {
     std::string state = "WAITING", title = "RETRO CANVAS", profile, error;
     Values values;
+    std::map<std::string, std::string> text_values;
+    std::string content_identity;
     Json json() const;
+};
+
+// Hold a verified sample briefly only when a profile explicitly identifies a transition.
+class TransitionRetainer {
+  public:
+    Sample apply(Sample sample, std::chrono::steady_clock::time_point now);
+  private:
+    std::optional<Sample> last_;
+    std::optional<std::chrono::steady_clock::time_point> started_;
 };
 
 std::vector<Json> load_profiles(const std::filesystem::path &);

@@ -6,8 +6,9 @@ with tempfile.TemporaryDirectory() as d:
  shutil.copy(source/'scripts/test-game-macos.sh',root/'scripts/test-game-macos.sh')
  def script(path,content):
   path.write_text('#!/bin/bash\n'+content+'\n');path.chmod(0o755)
+ script(root/'scripts/build-macos.sh',"[ \"$1\" = --app-only ] || exit 1; echo built >> build-check.log")
  script(root/'bin/pgrep','exit 1')
- script(root/'bin/shasum','if [ "$2" = 1 ]; then echo "ca33f4348c2c05dd330d37b97e2c5a69531dfe87  $3"; else echo "hash  $3"; fi')
+ script(root/'bin/shasum','if [ "$2" = 1 ]; then echo "${FAKE_ROM_SHA:-ca33f4348c2c05dd330d37b97e2c5a69531dfe87}  $3"; else echo "hash  $3"; fi')
  script(root/'retroarch','mkdir -p "$(dirname "$2")/Snes9x"; if [ "${FAKE_CORE_CONTENT:-0}" = 1 ]; then echo state > "$(dirname "$2")/Snes9x/game.state"; fi; echo progress > "${5%.*}.srm"; trap "exit 0" TERM; while :; do sleep 0.1; done')
  script(root/'build/native/retro-canvas','sleep "${FAKE_WAIT:-0.3}"; exit "${FAKE_STATUS:-0}"')
  (root/'game.gba').write_text('rom');(root/'core').write_text('core');(root/'save.srm').write_text('original')
@@ -20,10 +21,18 @@ with tempfile.TemporaryDirectory() as d:
   return p.stdout+p.stderr
  def sessions():return sorted((root/'session data').glob('session-*'))
  o=run();assert len(sessions())==1 and 'Session preserved' in o
+ assert (root/'build-check.log').read_text().strip()=='built'
  session=sessions()[0];assert re.fullmatch(r'session-\d{8}-\d{6}-\d{6}-[a-z0-9_]{8}',session.name),session
- assert (session/'metroid-fusion.gba').read_text()=='rom' and (session/'metroid-fusion.srm').read_text().strip()=='progress'
+ assert (session/'gba-metroid-fusion.gba').read_text()=='rom' and (session/'gba-metroid-fusion.srm').read_text().strip()=='progress'
  assert not (session/'Snes9x').exists() and (session/'captures').is_dir()
  cfg=(session/'retroarch.cfg').read_text();assert f'screenshot_directory = "{session}/captures"' in cfg and 'sort_savestates_enable = "false"' in cfg
+ assert 'video_gpu_screenshot = "true"' in cfg
+ assert 'aspect_ratio_index = "21"' in cfg and 'video_scale_integer = "true"' in cfg
+ shutil.rmtree(session)
+ o=run(extra={'FAKE_ROM_SHA':'da957f0d63d14cb441d215462904c4fa8519c613'})
+ session=sessions()[0];cfg=(session/'retroarch.cfg').read_text()
+ assert 'aspect_ratio_index = "0"' in cfg and 'video_scale_integer = "false"' in cfg
+ assert (session/'game-geometry.txt').read_text().strip()=='299 224 1'
  shutil.rmtree(session)
  o=run(extra={'FAKE_CORE_CONTENT':'1'});assert (sessions()[0]/'Snes9x/game.state').read_text().strip()=='state';shutil.rmtree(sessions()[0])
  o=run(['--discard-session']);assert not sessions() and 'Session cleaned' in o

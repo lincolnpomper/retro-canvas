@@ -13,9 +13,9 @@ not to commit or publish.
 
 ## Research and design
 
-- Inspect `profiles/`, `src/core/`, `src/layout/`, `assets/COMPONENTS.md`,
+- Inspect `profile/`, `src/core/`, `src/layout/`, `assets/COMPONENTS.md`,
   `docs/MEMORY_SOURCES.md`, and `docs/WORKSHOP.md` for the current contracts.
-  Read the matching `<profile-id>.validation.md` next to a profile when present.
+  Read the matching `validation.md` next to a profile when present.
   A profile JSON alone does not make an arbitrary game supported: live profiles
   require a validated Lua interpreter and sampling guards.
 - Prefer primary memory maps, disassemblies, symbols, and upstream core/protocol
@@ -70,7 +70,7 @@ not to commit or publish.
   save. Test sessions are preserved by default; use temporary evidence or discard
   successful sessions when appropriate, report useful results in the console,
   and update the concise
-  `<profile-id>.validation.md` next to the JSON profile with the current verified
+  `validation.md` next to the JSON profile with the current verified
   facts and outstanding limitations. Keep it useful for future iterations; omit
   dates, chronological session narratives, transient test notes and routine
   platform or emulator details; retain environment details only when they affect
@@ -78,12 +78,10 @@ not to commit or publish.
 - Do not ask the user for access to their computer screens to observe the game.
   Capture the isolated emulator's own framebuffer to a file and inspect that
   image instead. For a running local RetroArch session, use
-  `./scripts/capture-game.sh SESSION_DIR` (or omit the argument for the latest
-  session); it sends the `SCREENSHOT` network command to the session's recorded
-  port. Configure `screenshot_directory` inside the isolated session and
-  `video_gpu_screenshot = "false"` for native core frames. Confirm a new PNG was
-  actually written before inspecting it; a successful command only requests a
-  capture. Keep game screenshots in the session data directory outside the project and public package.
+  `./scripts/screenshot-retroarch-and-canvas-macos.sh SESSION_DIR` (or omit the
+  argument for the latest session); it captures both the rendered game and the
+  panel. Confirm the PNG files were written before inspecting them. Screenshots
+  remain outside the project and public package.
   For repeatable inputs use the project's replay tooling where practical. If
   capture is unavailable, investigate the session and report the blocker rather
   than requesting screen access or claiming visual verification.

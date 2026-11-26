@@ -17,32 +17,33 @@ def dump(value):
 def create_game(root, game_id, title, system):
     if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', game_id):
         raise ValueError('Game ID must contain lowercase letters, digits and single hyphens.')
-    if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', system):
-        raise ValueError('System must contain lowercase letters, digits and single hyphens.')
+    if not re.fullmatch(r'[a-z0-9]+', system):
+        raise ValueError('System must contain lowercase letters and digits.')
     if not title.strip() or '\n' in title or '\r' in title:
         raise ValueError('Title must be nonempty and fit on one line.')
-    index_path = root / 'assets/index.json'
+    composite_id = system + '-' + game_id
+    index_path = root / 'profile/index.json'
     index = json.loads(index_path.read_text(encoding='utf-8'))
     if not isinstance(index.get('profiles'), dict):
         raise ValueError('Invalid assets index: profiles must be an object.')
-    package = root / 'assets' / system / game_id
-    sample = root / 'workshop/sample-data' / system / (game_id + '.json')
-    if game_id in index['profiles'] or package.exists() or any((root / 'workshop/sample-data').glob('*/' + game_id + '.json')) or (root / 'workshop/sample-data' / (game_id + '.json')).exists():
+    package = root / 'profile' / system / game_id
+    sample = root / 'workshop/sample-data' / system / (composite_id + '.json')
+    if composite_id in index['profiles'] or package.exists() or sample.exists():
         raise ValueError('Game ID, asset directory or sample data already exists; nothing was overwritten.')
-    catalog = {'version': 1, 'profile': game_id, 'components': {
+    catalog = {'version': 1, 'profile': composite_id, 'components': {
         'game.title': {'type': 'text', 'text': '{title}', 'color': '#41DCE6', 'visible': 'always',
                        'description': 'Game title'}}}
-    layout = {'$schema': '../../component-layout.schema.json', 'profile': game_id,
+    layout = {'$schema': '../../component-layout.schema.json', 'profile': composite_id,
               'width': 320, 'height': 240, 'background-color': '#090E16',
               'images': [], 'components': [{'name': 'game.title', 'x': 8, 'y': 8}], 'containers': []}
     # The Workshop requires a nonempty values object. This placeholder is not a game field.
-    simulated = {'version': 1, 'profile': game_id, 'title': title,
+    simulated = {'version': 1, 'profile': composite_id, 'title': title,
                  'values': {'placeholder': 0}, 'scenarios': {'normal': {}}}
     readme = ('# Component catalog\n\nThis package is a simulated design scaffold; it has no game memory support yet.\n\n'
               '| Component | Description |\n| --- | --- |\n| `game.title` | Game title |\n\n'
               'Additional game fields require a developer to implement and validate a profile. '
               'Use `images` in the layout for decorative PNGs.\n\n'
-              'See [the component guide](../../COMPONENTS.md).\n')
+              'See [the component guide](../../../assets/COMPONENTS.md).\n')
     made_package = made_sample = False
     temporary = None
     try:
@@ -54,7 +55,7 @@ def create_game(root, game_id, title, system):
         with sample.open('x', encoding='utf-8') as stream:
             made_sample = True
             stream.write(dump(simulated))
-        index['profiles'][game_id] = f'{system}/{game_id}/layout.json'
+        index['profiles'][composite_id] = f'{system}/{game_id}/layout.json'
         with tempfile.NamedTemporaryFile('w', encoding='utf-8', dir=index_path.parent, delete=False) as stream:
             temporary = Path(stream.name)
             os.chmod(temporary, index_path.stat().st_mode & 0o777)
@@ -87,8 +88,8 @@ def main():
         parser.exit(1, f'Could not create game scaffold: {error}\n')
     print(f'Created {package.relative_to(ROOT)} and {sample.relative_to(ROOT)}')
     print('Simulated design only: no ROM identity, memory profile or live game support was created.')
-    print(f'Run: ./scripts/workshop.sh {args.game_id}')
-    print(f'Check: ./scripts/validate-layouts.sh assets/{args.system}/{args.game_id}/layout.json')
+    print(f'Run: ./scripts/workshop.sh {args.system}-{args.game_id}')
+    print(f'Check: ./scripts/validate-layouts.sh profile/{args.system}/{args.game_id}/layout.json')
 
 
 if __name__ == '__main__':

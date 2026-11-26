@@ -84,7 +84,7 @@ def local_layout_package(assets, relative):
 
 
 def text_size(template, workshop):
-    font_w, font_h = png_size(ROOT / 'assets/shared/font.png')
+    font_w, font_h = png_size(ROOT / 'profile/shared/font.png')
     alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /:,-'
     if (font_w, font_h) != (len(alphabet) * 4, 5):
         raise ValueError('shared/font.png must keep the fixed 4x5 cell grid used by the bitmap font')
@@ -113,7 +113,7 @@ def text_size(template, workshop):
     return max(1, max(map(len, rendered)) * cell_w - 1), font_h
 
 
-def boxes_for(layout_path, assets_dir=ROOT/'assets', sample_dir=ROOT/'workshop/sample-data'):
+def boxes_for(layout_path, assets_dir=ROOT/'profile', sample_dir=ROOT/'workshop/sample-data'):
     layout = read(layout_path)
     if set(layout) - {'$schema','profile','width','height','background-color','background-image','images','components','containers'}:
         raise ValueError('unknown layout property')
@@ -220,7 +220,7 @@ def simultaneous(a, b):
     return all(k not in b['when'] or v == b['when'][k] for k, v in a['when'].items())
 
 
-def inspect(layout_path, allowed, assets_dir=ROOT/'assets', sample_dir=ROOT/'workshop/sample-data'):
+def inspect(layout_path, allowed, assets_dir=ROOT/'profile', sample_dir=ROOT/'workshop/sample-data'):
     (width, height), boxes = boxes_for(layout_path,assets_dir,sample_dir)
     result = dict(layout=str(layout_path), canvas=[width, height], screen=[SCREEN_WIDTH, SCREEN_HEIGHT],
                   canvas_origin=[(SCREEN_WIDTH-width)//2, (SCREEN_HEIGHT-height)//2],
@@ -309,7 +309,7 @@ def self_test():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('layouts', nargs='*', type=Path)
-    parser.add_argument('--assets-dir',type=Path,default=ROOT/'assets')
+    parser.add_argument('--assets-dir',type=Path,default=ROOT/'profile')
     parser.add_argument('--sample-data-dir',type=Path,default=ROOT/'workshop/sample-data')
     parser.add_argument('--json', action='store_true', help='machine-readable stdout')
     parser.add_argument('--allow-overlap', action='append', default=[], metavar='COMPONENT_A,COMPONENT_B')

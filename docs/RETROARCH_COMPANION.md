@@ -12,12 +12,13 @@ it passes `--initial-profile ID` to show the game title and background before da
 the actual game identity is still verified during collection. CRC alone is not cryptographic proof.
 Snes9x uses `READ_CORE_RAM` with SNES WRAM address conversion; mGBA uses
 `READ_CORE_MEMORY`. The companion does not write game memory. Profile source
-references and ROM identities are recorded in `profiles/`.
+references and ROM identities are recorded in `profile/`.
 
 States include LIVE (gameplay), MAP, PAUSED, WAITING and DISCONNECTED; invalid or
 stale data is not retained. Workshop data is simulated. The current fixed logical
 screen is 320×240, with one integer scale for the panel. The Mac launcher requests
-the same integer scale for the game; console scale matching is not yet verified.
+the same scale for the game and panel; SNES games use 4:3 display aspect while
+GBA games retain square-pixel integer scaling. Console scale matching is not yet verified.
 
 ## Mac tests
 
@@ -36,10 +37,16 @@ RetroArch and companion windows, and copies ROM/save into `~/Documents/Retro-Can
 Sessions are preserved by default; `--discard-session` removes a successful session.
 Use `--export-save FILE`
 to copy the resulting save to a new file without overwriting an existing one.
-The source save is checked and preserved. Game and companion PNG captures are
-stored in the session `captures/` directory. Panel captures reflect actual
-renderer output pixels, so their dimensions can vary with window scale, display
-density and timing; game captures are native core frames. The logical panel
+The source save is checked and preserved. To capture both the game and a fresh
+companion panel snapshot, run `./scripts/screenshot-retroarch-and-canvas-macos.sh`
+(optionally passing the session directory). The two PNGs are written to
+`~/Documents/Retro-Canvas/screenshots` by default; set
+`RETRO_CANVAS_SCREENSHOTS_DIR` to change that folder. The panel is newly rendered,
+not captured from the existing window. RetroArch also writes its original game
+capture in the session `captures/` directory. The screenshot script removes Retina backing density from both PNGs while
+preserving the game scale; game captures use the rendered video output, including
+enabled shaders when supported by the video driver. Retina-only pixel details may
+be lost in this normalization. The logical panel
 canvas is 320×240. Capture commands use the latest active or retained session.
 `--export-save` requires a save file produced by the session; export failures
 preserve the session. Do not
@@ -54,7 +61,7 @@ source save automatically.
 With RetroArch network commands already enabled, connect directly:
 
 ```sh
-./build/native/retro-canvas --port 55357 --profile-dir profiles
+./build/native/retro-canvas --port 55357 --profile-dir profile
 ./build/native/retro-canvas --headless --port 55357 --samples 20
 ```
 
