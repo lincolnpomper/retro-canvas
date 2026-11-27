@@ -17,7 +17,7 @@ items = sorted(p for p in root.glob('session-*') if pattern.fullmatch(p.name) an
 print(items[-1] if items else '')
 PYSESSION
 )
-  [ -n "$session" ] || { echo 'No session available. Start a game with ./scripts/test-game-macos.sh before capturing.' >&2; exit 1; }
+  [ -n "$session" ] || { echo 'No session available. Start a game with ./scripts/run-game-macos.sh before capturing.' >&2; exit 1; }
 fi
 [ -d "$session" ] && [ -f "$session/port.txt" ] || { echo 'Session unavailable or missing port.txt.' >&2; exit 1; }
 [ -d "$session/captures" ] || { echo 'Session capture directory not found.' >&2; exit 1; }

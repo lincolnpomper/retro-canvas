@@ -1,4 +1,4 @@
-# Architecture and testing
+# Architecture and Mac sessions
 
 The C++17/SDL2 executable reads game memory through RetroArch's UDP network
 control interface, interprets the matching JSON profile, and renders the panel.
@@ -20,7 +20,7 @@ screen is 320×240, with one integer scale for the panel. The Mac launcher reque
 the same scale for the game and panel; SNES games use 4:3 display aspect while
 GBA games retain square-pixel integer scaling. Console scale matching is not yet verified.
 
-## Mac tests
+## Run a game on Mac
 
 Install CMake, SDL2, RetroArch, matching cores and a compatible ROM. From the
 project root:
@@ -28,8 +28,8 @@ project root:
 ```sh
 ./scripts/build-macos.sh
 ctest --test-dir build/native --output-on-failure
-./scripts/test-game-macos.sh /path/to/game.gba --save /path/to/game.srm --game-scale 2
-./scripts/test-game-macos.sh --help
+./scripts/run-game-macos.sh /path/to/game.gba --save /path/to/game.srm --game-scale 2
+./scripts/run-game-macos.sh --help
 ```
 
 The launcher selects a profile by SHA-1, starts separate
@@ -74,7 +74,7 @@ saves PNG captures. See [Workshop](WORKSHOP.md) for simulated layouts and
 Fusion and Super Metroid have real Mac observations; Super Metroid also ran on
 RG DS Plus. Mario has initial Mac readings, while Zero Mission remains simulated.
 See the root README for the current status. Validate further gameplay, Windows,
-console scaling and normal frontend integration before distribution. FE8 is
-experimental and is not loaded by the current executable. No release exists yet.
+console scaling and normal frontend integration before distribution. FE8 has
+experimental active-unit support and needs broader gameplay validation. No release exists yet.
 
 Protocol: [RetroArch network control](https://docs.libretro.com/development/retroarch/network-control-interface/).

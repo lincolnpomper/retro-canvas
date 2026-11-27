@@ -32,6 +32,7 @@ class NewGameTest(unittest.TestCase):
             sample = root / 'workshop/sample-data/gba/gba-example-game.json'
             self.assertEqual(json.loads((root / 'profile/index.json').read_text())['profiles']['gba-example-game'], 'gba/example-game/layout.json')
             self.assertFalse((root / 'profile/gba/example-game/profile.json').exists())
+            self.assertNotIn('scenarios', json.loads(sample.read_text()))
             validate = subprocess.run([sys.executable, str(root / 'scripts/internal/validate_layouts.py'), str(layout)], capture_output=True, text=True)
             self.assertEqual(validate.returncode, 0, validate.stderr + validate.stdout)
             binary = ROOT / 'build/native/retro-canvas'

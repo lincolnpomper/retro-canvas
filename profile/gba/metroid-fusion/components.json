@@ -2,26 +2,12 @@
   "version": 1,
   "profile": "gba-metroid-fusion",
   "components": {
-    "game.title": {
-      "type": "text",
-      "text": "{title}",
-      "color": "#41DCE6",
-      "visible": "always",
-      "description": "game / title"
-    },
     "session.status": {
       "type": "text",
       "text": "{state}",
       "color": "#96A5B4",
       "visible": "always",
       "description": "session / status"
-    },
-    "energy.label": {
-      "type": "text",
-      "text": "ENERGY",
-      "color": "#96A5B4",
-      "visible": "data",
-      "description": "energy / label"
     },
     "energy.value": {
       "type": "text",
@@ -39,13 +25,6 @@
       "empty_file": "images/energy-bar-empty.png",
       "description": "energy / bar"
     },
-    "ammo.missile.label": {
-      "type": "text",
-      "text": "MISSILES",
-      "color": "#96A5B4",
-      "visible": "data",
-      "description": "ammo / missile / label"
-    },
     "ammo.missile.value": {
       "type": "text",
       "text": "{missiles} / {max_missiles}",
@@ -61,13 +40,6 @@
       "file": "images/ammo-missile-bar-full.png",
       "empty_file": "images/ammo-missile-bar-empty.png",
       "description": "ammo / missile / bar"
-    },
-    "ammo.power_bomb.label": {
-      "type": "text",
-      "text": "POWER BOMBS",
-      "color": "#96A5B4",
-      "visible": "data",
-      "description": "ammo / power_bomb / label"
     },
     "ammo.power_bomb.value": {
       "type": "text",
@@ -105,13 +77,6 @@
       "color": "#96A5B4",
       "visible": "empty",
       "description": "session / message"
-    },
-    "session.read_only": {
-      "type": "text",
-      "text": "READ ONLY",
-      "color": "#96A5B4",
-      "visible": "data",
-      "description": "session / read_only"
     }
   }
 }

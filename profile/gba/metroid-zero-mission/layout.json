@@ -6,16 +6,6 @@
   "background-color": "#090E16",
   "components": [
     {
-      "name": "game.title",
-      "x": 8,
-      "y": 8
-    },
-    {
-      "name": "energy.label",
-      "x": 8,
-      "y": 36
-    },
-    {
       "name": "energy.value",
       "x": 48,
       "y": 38
@@ -24,11 +14,6 @@
       "name": "energy.bar",
       "x": 8,
       "y": 52
-    },
-    {
-      "name": "ammo.missile.label",
-      "x": 8,
-      "y": 72
     },
     {
       "name": "ammo.missile.value",
@@ -41,11 +26,6 @@
       "y": 96
     },
     {
-      "name": "ammo.super_missile.label",
-      "x": 8,
-      "y": 106
-    },
-    {
       "name": "ammo.super_missile.value",
       "x": 40,
       "y": 118
@@ -54,11 +34,6 @@
       "name": "ammo.super_missile.bar",
       "x": 8,
       "y": 130
-    },
-    {
-      "name": "ammo.power_bomb.label",
-      "x": 8,
-      "y": 140
     },
     {
       "name": "ammo.power_bomb.value",
@@ -79,11 +54,50 @@
       "name": "time.value",
       "x": 8,
       "y": 194
+    }
+  ],
+  "texts": [
+    {
+      "text": "Metroid Zero Mission",
+      "x": 8,
+      "y": 8,
+      "color": "#41DCE6",
+      "visible": "always"
     },
     {
-      "name": "session.read_only",
+      "text": "ENERGY",
       "x": 8,
-      "y": 212
+      "y": 36,
+      "color": "#96A5B4",
+      "visible": "data"
+    },
+    {
+      "text": "MISSILES",
+      "x": 8,
+      "y": 72,
+      "color": "#96A5B4",
+      "visible": "data"
+    },
+    {
+      "text": "SUPER MISSILES",
+      "x": 8,
+      "y": 106,
+      "color": "#96A5B4",
+      "visible": "data"
+    },
+    {
+      "text": "POWER BOMBS",
+      "x": 8,
+      "y": 140,
+      "color": "#96A5B4",
+      "visible": "data"
+    },
+    {
+      "text": "READ ONLY",
+      "x": 8,
+      "y": 212,
+      "color": "#96A5B4",
+      "visible": "data"
     }
   ]
 }

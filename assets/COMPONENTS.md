@@ -19,12 +19,10 @@ Use the same semantic name across games when it means the same thing.
 Names are lower-case and grouped by dots. PNG filenames use lowercase words separated by hyphens.
 Examples:
 
-- `game.title` — game title
 - `session.status` — diagnostic state: LIVE/MAP/PAUSED/WAITING/DISCONNECTED.
   Useful while developing and testing; omit it from finished layouts if you do
   not want to show diagnostic information. It is available in all builds.
 - `session.message` — optional diagnostic error message for development and testing.
-- `energy.label` — energy label artwork
 - `energy.value` — current/max numeric energy
 - `energy.bar` — dynamic energy PNG
 - `ammo.missile.icon` — missile artwork
@@ -32,7 +30,7 @@ Examples:
 - `ammo.super_missile.*` — separate super missiles when the game has them
 - `ammo.power_bomb.*` — power bombs
 - `lives.value`, `coins.value`, `score.value`, `time.value`
-- `dragon_coins.label`, `dragon_coins.value` — current-level Dragon Coins
+- `dragon_coins.value` — current-level Dragon Coins
 - `reserve.box` — container frame for a held/reserve item
 - `reserve.item` — automatically selected reserve-item PNG
 - `reserve.item.mushroom` — individual conditional variant
@@ -52,7 +50,8 @@ reuse. The per-game catalog is authoritative about which names exist.
   "height": 240,
   "background-color": "#090E16",
   "images": [{"image": "decoration.png", "x": 8, "y": 32}],
-  "components": [{"name": "game.title", "x": 8, "y": 8}],
+  "texts": [{"text": "SUPER MARIO WORLD", "x": 8, "y": 8, "color": "#64DC82"}],
+  "components": [{"name": "lives.value", "x": 8, "y": 32}],
   "containers": [{
     "x": 160,
     "y": 128,
@@ -67,15 +66,29 @@ game data is available, and the same PNG may be used more than once. Paths are
 relative to the game asset package; size comes from the PNG. Files must stay
 inside the package. The example image must be supplied by the designer.
 
+An image may use `"align": "horizontal"`, `"vertical"` or `"both"` to
+center it on the canvas using its PNG dimensions, for example
+`{"image": "border.png", "align": "both"}`. Do not specify `x` or `y`
+on a centered axis; the other coordinate may still be set. Alignment is relative
+to the canvas even inside a container; the other axis remains relative to the
+container. If the leftover space is odd, the extra pixel goes on the right or
+bottom. Images must fit the canvas and need no width or height property.
+
 The layout itself is the canvas. Choose any components from the game catalog;
 unused components can be omitted. A layout can contain only a background.
 
+- Put fixed text in `texts`, at the root or inside a container. `text` is
+  required; `x` and `y` default to zero, `color` defaults to `#FFFFFF`, and
+  `visible` defaults to `always` (also accepts `data` and `empty`). Colors use
+  `#RRGGBB` or `#RRGGBBAA`. Fixed text cannot contain binding braces.
+- Dynamic text, such as a value read from the game, remains a named component
+  defined in the game's catalog. Its template and color are defined there.
 - Each component has a `name` and optional `x` and `y` coordinates. Omitted
   coordinates default to zero and use native layout pixels.
-- The background is drawn first, then root images, root components, and
-  containers in array order. Each container draws its images before its
-  components. Items within each list are drawn in array order.
-- Containers have optional coordinates, images and components. A child's position is
+- The background is drawn first, then root images, components, texts, and
+  containers in array order. Each container draws images, components, then
+  texts. Items within each list are drawn in array order.
+- Containers have optional coordinates, images, components and texts. A child's position is
   relative to its container. Containers do not draw or cause overlap conflicts;
   nested containers are not supported.
 - Component names must be unique within a layout. Do not specify width, height,
@@ -87,7 +100,8 @@ unused components can be omitted. A layout can contain only a background.
 
 - Use `background-color` and `background-image` for the canvas. Use `images`
   for smaller decorative PNGs, such as a box behind an icon or value; use named
-  components for game data, labels and icons from the game catalog.
+  components for dynamic game data and icons from the game catalog; use `texts`
+  for fixed labels and titles.
 - Place decorative images at the same level as the components they support.
   For a group that should move together, put its `images` and `components` in
   one container. The image is drawn before the components in that container.
@@ -97,7 +111,7 @@ unused components can be omitted. A layout can contain only a background.
   padding; both count toward their bounds. Use descriptive, lowercase filenames
   with hyphens and keep them in the game asset package.
 - Leave room for changing values, and check contrast and readability against the
-  background. Preview scenarios with and without game data in the Workshop.
+  background. Preview the sample data in the Workshop; edit its state to try views without game data.
 - Run `./scripts/validate-layouts.sh` after editing. Review allowed image
   overlaps as well as reported component conflicts and out-of-bounds items.
 
@@ -152,7 +166,7 @@ the console has not yet been verified.
 
 ## Retroarch
 
-- `./scripts/test-game-macos.sh /path/to/game.sfc --save /path/to/game.srm --game-scale 2`
+- `./scripts/run-game-macos.sh /path/to/game.sfc --save /path/to/game.srm --game-scale 2`
 
 The launcher configures the same square-pixel integer scale for both windows.
 On the current macOS Vulkan/MoltenVK driver, framebuffer resize messages let
@@ -163,8 +177,8 @@ No designer setting inside a component changes scale.
 ## Checking
 
 - `./scripts/validate-layouts.sh`
-- `./scripts/workshop.sh snes-super-metroid normal`
-- `./scripts/workshop.sh snes-super-metroid normal --scale 2`
+- `./scripts/workshop.sh snes-super-metroid`
+- `./scripts/workshop.sh snes-super-metroid --scale 2`
 
 Workshop defaults to native 1x and accepts integer zoom 1x..6x.
 Workshop automatically reloads PNGs, layout, components and workshop/sample-data

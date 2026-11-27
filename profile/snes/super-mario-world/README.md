@@ -3,13 +3,13 @@
 The package includes basic colored PNGs so every named image component can be
 used immediately. These are temporary design markers, not original game sprites.
 
-| File | Native size | Appearance |
-|---|---|---|
-| `images/reserve-box.png` | 24×24 | Cyan frame, transparent interior |
-| `images/reserve-item-mushroom.png` | 16×16 | Red |
-| `images/reserve-item-flower.png` | 16×16 | Orange |
-| `images/reserve-item-star.png` | 16×16 | Yellow |
-| `images/reserve-item-feather.png` | 16×16 | Blue |
+| File | Appearance |
+|---|---|
+| `images/reserve-box.png` | Cyan frame, transparent interior |
+| `images/reserve-item-mushroom.png` | Red |
+| `images/reserve-item-flower.png` | Orange |
+| `images/reserve-item-star.png` | Yellow |
+| `images/reserve-item-feather.png` | Blue |
 
 The default layout includes `reserve.box` at (160,128) and `reserve.item` at
 (164,132). The automatic item chooses from the four PNGs; item value 0 draws
@@ -18,18 +18,15 @@ same files and remain available as alternatives. Avoid including both automatic
 and individual selection at the same time.
 
 Replace these files with designer artwork and save to update Workshop. Native
-PNG dimensions determine component size. The stock composition has a 4-pixel
-inset around a 16×16 item; adjust positions if changing the PNG dimensions.
+PNG dimensions determine component size; adjust positions to suit your artwork.
 
 ```sh
-./scripts/workshop.sh snes-super-mario-world reserve-empty --scale 2
-./scripts/workshop.sh snes-super-mario-world reserve-mushroom --scale 2
-./scripts/workshop.sh snes-super-mario-world reserve-flower --scale 2
-./scripts/workshop.sh snes-super-mario-world reserve-star --scale 2
-./scripts/workshop.sh snes-super-mario-world reserve-feather --scale 2
+./scripts/workshop.sh snes-super-mario-world --scale 2
 ```
 
-Run one command at a time. `normal` has an empty box; `full` includes the feather.
+Edit `workshop/sample-data/snes/snes-super-mario-world.json` while the Workshop
+is open. Set `item_box` to 0, 1, 2, 3 or 4 to preview the empty box, mushroom,
+flower, star or feather. Saving the file updates the preview automatically.
 The normal validator command explicitly allows and reports the intentional
 `reserve.box` / `reserve.item` overlap. Other component pairs remain checked.
 

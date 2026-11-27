@@ -14,9 +14,20 @@ void rejects(const std::function<void()>& action) {
 struct Fixture : Reader {
     Json profile;
     std::map<uint32_t,uint8_t> memory;
-    int polls=0, reads=0; bool changed=false, corrupt=false, fail=false, room_change=false, header_wrong=false, door_during_read=false;
+    int polls=0, reads=0; bool changed=false, corrupt=false, fail=false, room_change=false, header_wrong=false, door_during_read=false, unit_change=false, pointer_change=false;
     std::string state="PLAYING", crc, identity_override;
     explicit Fixture(Json p) : profile(std::move(p)), crc(profile.at("crc32")) {
+        if (profile.at("kind")=="fe8") {
+            std::string code=profile.at("code");
+            for (unsigned i=0;i<4;++i) memory[0x080000ac+i]=code[i];
+            memory[0x080000bc]=profile.at("revision").get<uint8_t>();
+            set("active_unit",0x0202be94);
+            for (const auto& [key,value] : std::map<std::string,int>{{"character_data",0x0880403c},{"class_data",0x0880720c},
+                {"level",20},{"exp",255},{"index",2},{"state",1},{"hp",56},{"max_hp",56},
+                {"power",27},{"skill",26},{"speed",24},{"defense",23},{"resistance",15},{"luck",27}})
+                set_unit(key,value);
+            return;
+        }
         if (profile.at("kind")=="super_mario_world") {
             for (const auto& [key,field] : profile.at("fields").items()) set(key,0);
             set("mode",20); set("lives_raw",4); set("timer_hundreds",3); set("coins",12);
@@ -40,6 +51,12 @@ struct Fixture : Reader {
         auto address=static_cast<uint32_t>(std::stoul(field.at("address").get<std::string>(),nullptr,0));
         for (size_t i=0;i<field.at("size").get<size_t>();++i) memory[address+i]=static_cast<uint8_t>(uint32_t(value)>>(i*8));
     }
+    void set_unit(const std::string& key, int value) {
+        const auto& field=profile.at("indirect").at("fields").at(key);
+        auto address=0x0202be94u+field.at("offset").get<unsigned>();
+        for (size_t i=0;i<field.at("size").get<size_t>();++i)
+            memory[address+static_cast<uint32_t>(i)]=static_cast<uint8_t>(uint32_t(value)>>(i*8));
+    }
     Status status() override {
         if (fail) throw ProtocolError("timeout");
         bool snes=profile.value("system", "gba")=="snes";
@@ -47,6 +64,8 @@ struct Fixture : Reader {
     }
     Blocks regions(const Regions& ranges) override {
         if (fail) throw ProtocolError("timeout");
+        if (unit_change && ++reads==5) set_unit("index",3);
+        if (pointer_change && ++reads==6) set("active_unit",0);
         if ((room_change || door_during_read) && ++reads==3) {
             if (door_during_read) set("mode",11);
             else set(profile.at("kind")=="super_mario_world" ? "level" : "room",9);
@@ -77,9 +96,32 @@ int main() {
     rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 3001310 gg 01",0x03001310,2); });
     rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 3001310 -1 no memory map defined",0x03001310,2); });
     auto profiles=load_profiles(TEST_PROFILE_DIR);
-    check(profiles.size()==4,"only supported native profiles should load");
+    check(profiles.size()==5,"supported native profiles should load");
+    for (const auto& profile : profiles) if (profile.at("kind")=="fe8") {
+        Fixture f(profile);
+        auto sample=collect(f,profiles);
+        check(sample.state=="LIVE" && sample.values.at("hp")==56 && sample.values.at("max_hp")==56 &&
+              sample.values.at("level")==20 && sample.text_values.at("exp")=="--", "selected unit is decoded");
+        f.state="PAUSED"; check(collect(f,profiles).state=="PAUSED", "paused unit remains visible");
+        f.state="PLAYING"; f.set_unit("state",0);
+        check(collect(f,profiles).values.empty(), "stale pointer after deselection clears values");
+        f.set_unit("state",1); f.set("active_unit",0);
+        check(collect(f,profiles).values.empty(), "null pointer clears values");
+        f.set("active_unit",0x03000000);
+        check(collect(f,profiles).values.empty(), "pointer outside EWRAM is rejected");
+        f.set("active_unit",0x0202be95);
+        check(collect(f,profiles).values.empty(), "unaligned pointer is rejected");
+        f.set("active_unit",0x0202be94); f.set_unit("character_data",0);
+        check(collect(f,profiles).values.empty(), "invalid unit identity clears values");
+        f.set_unit("character_data",0x0880403c); f.set_unit("hp",57);
+        check(collect(f,profiles).values.empty(), "invalid HP clears values");
+        f.set_unit("hp",56); f.unit_change=true; f.reads=0;
+        check(collect(f,profiles).values.empty(), "unit identity changing during sample clears values");
+        f.unit_change=false; f.set_unit("index",2); f.pointer_change=true; f.reads=0;
+        check(collect(f,profiles).values.empty(), "pointer changing during sample clears values");
+    }
     for (const auto& profile : profiles) {
-        if (profile.at("kind")=="super_mario_world") continue;
+        if (profile.at("kind")=="super_mario_world" || profile.at("kind")=="fe8") continue;
         Fixture f(profile); auto sample=collect(f,profiles);
         check(sample.state=="LIVE" && sample.values.at("energy")==499,"gameplay read");
         f.set("missiles",67); check(collect(f,profiles).values.at("missiles")==67,"changed missiles");
@@ -100,7 +142,7 @@ int main() {
         check(sample.state=="DISCONNECTED" && sample.values.empty(),"timeout clears values");
         f.fail=false; f.crc="00000000"; check(collect(f,profiles).values.empty(),"unknown ROM rejected");
     }
-    for (const auto& profile : profiles) if (profile.at("kind") != "super_mario_world") {
+    for (const auto& profile : profiles) if (profile.at("kind") != "super_mario_world" && profile.at("kind") != "fe8") {
         Fixture f(profile);
         const bool snes = profile.value("system", "gba") == "snes";
         const int missile_limit = snes ? 230 : (profile.at("id") == "gba-metroid-fusion" ? 255 : 999);

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "profile": "gba-fire-emblem-sacred-stones",
+  "title": "Fire Emblem The Sacred Stones",
+  "values": {
+    "hp": 24,
+    "max_hp": 30,
+    "level": 12,
+    "exp": 65,
+    "power": 14,
+    "skill": 12,
+    "speed": 15,
+    "defense": 10,
+    "resistance": 8,
+    "luck": 11
+  }
+}

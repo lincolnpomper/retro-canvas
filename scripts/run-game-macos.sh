@@ -5,9 +5,9 @@ cd "$(dirname "$0")/.."
 ROOT="$PWD"
 usage() {
   cat <<'HELP'
-Usage: scripts/test-game-macos.sh ROM [options]
+Usage: scripts/run-game-macos.sh ROM [options]
 
-Start an isolated macOS test with a supported unheadered GBA or SNES ROM.
+Start an isolated macOS session with a supported unheadered GBA or SNES ROM.
 The matching core and profile are selected by ROM SHA-1.
 
 Options:
@@ -22,8 +22,8 @@ Options:
   -h, --help          Show this help
 
 Examples:
-  ./scripts/test-game-macos.sh /path/to/game.gba --save /path/to/game.srm
-  ./scripts/test-game-macos.sh /path/to/game.sfc --save /path/to/game.srm --game-scale 2
+  ./scripts/run-game-macos.sh /path/to/game.gba --save /path/to/game.srm
+  ./scripts/run-game-macos.sh /path/to/game.sfc --save /path/to/game.srm --game-scale 2
 
 Inputs are copied; the original save is not overwritten. Sessions are preserved
 by default; failures are always preserved. RETRO_CANVAS_DATA_DIR selects
@@ -67,6 +67,8 @@ sha=$(shasum -a 1 "$rom"); sha=${sha%% *}
 case "$sha" in
   ca33f4348c2c05dd330d37b97e2c5a69531dfe87) core=mgba; ext=gba; profile=gba-metroid-fusion;;
   5de8536afe1f0078ee6fe1089f890e8c7aa0a6e8) core=mgba; ext=gba; profile=gba-metroid-zero-mission;;
+  c25b145e37456171ada4b0d440bf88a19f4d509f) core=mgba; ext=gba; profile=gba-fire-emblem-sacred-stones
+    echo 'Experimental profile: selected-unit data is available, but not all fields and transitions are validated.';;
   da957f0d63d14cb441d215462904c4fa8519c613) core=snes9x; ext=sfc; profile=snes-super-metroid;;
   6b47bb75d16514b6a476aa0c73a683a2a4c18765) core=snes9x; ext=sfc; profile=snes-super-mario-world;;
   *) echo 'ROM SHA1 is not one of the supported retail profiles (no copier header/hacks)' >&2; exit 1;;

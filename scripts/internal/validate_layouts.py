@@ -91,14 +91,12 @@ def text_size(template, workshop):
     cell_w = font_w // len(alphabet)
     values = dict(workshop['values'])
     variants = [values, {**values, **{k: v for k, v in LIMITS.items() if k in values}}]
-    variants += [{**values, **s.get('values', {})} for s in workshop['scenarios'].values()]
     rendered = []
     for v in variants:
         fields = {**v, 'title': workshop['title'] + ' - SIMULATED',
                   'state': 'DISCONNECTED', 'error': 'WAITING FOR GAMEPLAY'}
-        for s in workshop['scenarios'].values():
-            if len(s.get('error', '')) > len(fields['error']):
-                fields['error'] = s['error']
+        if len(workshop.get('error', '')) > len(fields['error']):
+            fields['error'] = workshop['error']
         def bind(match):
             name, fmt = match.group(1).partition(':')[::2]
             value = fields[name]
@@ -115,7 +113,7 @@ def text_size(template, workshop):
 
 def boxes_for(layout_path, assets_dir=ROOT/'profile', sample_dir=ROOT/'workshop/sample-data'):
     layout = read(layout_path)
-    if set(layout) - {'$schema','profile','width','height','background-color','background-image','images','components','containers'}:
+    if set(layout) - {'$schema','profile','width','height','background-color','background-image','images','components','texts','containers'}:
         raise ValueError('unknown layout property')
     if not isinstance(layout.get('profile'), str) or not layout['profile']:
         raise ValueError('profile must be a nonempty string')
@@ -139,10 +137,24 @@ def boxes_for(layout_path, assets_dir=ROOT/'profile', sample_dir=ROOT/'workshop/
             raise ValueError(f'{key} must be an array of at most 256 entries')
         return result
     placements = []
+    text_definitions = {}
+    def append_texts(entries, parent_x=0, parent_y=0):
+        for entry in entries:
+            if not isinstance(entry, dict) or set(entry)-{'text','x','y','color','visible'} or not isinstance(entry.get('text'),str):
+                raise ValueError('texts require text and allow x, y, color and visible')
+            if '{' in entry['text'] or '}' in entry['text']:
+                raise ValueError('layout texts must be fixed; use components for dynamic text')
+            color = entry.get('color','#FFFFFF')
+            if not isinstance(color,str) or not re.fullmatch(r'#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?', color):
+                raise ValueError('text color must be #RRGGBB or #RRGGBBAA')
+            name = f'__text_{len(text_definitions)}'
+            text_definitions[name] = {'type':'text', **entry}
+            placements.append((name, parent_x+integer(entry.get('x',0),name+'.x',0,SCREEN_WIDTH-1),
+                               parent_y+integer(entry.get('y',0),name+'.y',0,SCREEN_HEIGHT-1), None))
     def append(instances, parent_x=0, parent_y=0, decorative=False):
         for instance in instances:
             key = 'image' if decorative else 'name'
-            if not isinstance(instance, dict) or set(instance)-{key,'x','y'} or key not in instance:
+            if not isinstance(instance, dict) or set(instance)-({key,'x','y','align'} if decorative else {key,'x','y'}) or key not in instance:
                 raise ValueError(f'{"images" if decorative else "components"} require {key} and optional x and y')
             value = instance[key]
             if not isinstance(value, str) or not value:
@@ -151,28 +163,44 @@ def boxes_for(layout_path, assets_dir=ROOT/'profile', sample_dir=ROOT/'workshop/
             name = f'__image_{sum(1 for p in placements if p[3] is not None)}' if decorative else value
             x = integer(instance.get('x',0), name+'.x', 0, SCREEN_WIDTH-1)
             y = integer(instance.get('y',0), name+'.y', 0, SCREEN_HEIGHT-1)
-            placements.append((name, parent_x+x, parent_y+y, image))
+            x, y = parent_x+x, parent_y+y
+            if decorative and 'align' in instance:
+                align = instance['align']
+                if align not in ('horizontal','vertical','both'):
+                    raise ValueError('image align must be horizontal, vertical or both')
+                if (align in ('horizontal','both') and 'x' in instance) or (align in ('vertical','both') and 'y' in instance):
+                    raise ValueError('image coordinate conflicts with alignment')
+                w, h = png_size(local_png(package, image))
+                if w > width or h > height:
+                    raise ValueError('aligned image exceeds canvas')
+                if align in ('horizontal','both'): x = (width-w)//2
+                if align in ('vertical','both'): y = (height-h)//2
+            placements.append((name, x, y, image))
     append(collection(layout,'images'), decorative=True)
     append(collection(layout,'components'))
+    append_texts(collection(layout,'texts'))
     for container in collection(layout,'containers'):
-        if not isinstance(container,dict) or set(container)-{'x','y','images','components'}:
-            raise ValueError('containers allow only x, y, images and components; nesting is not supported')
+        if not isinstance(container,dict) or set(container)-{'x','y','images','components','texts'}:
+            raise ValueError('containers allow only x, y, images, components and texts; nesting is not supported')
         x = integer(container.get('x',0),'container.x',0,SCREEN_WIDTH-1)
         y = integer(container.get('y',0),'container.y',0,SCREEN_HEIGHT-1)
         append(collection(container,'images'),x,y,decorative=True)
         append(collection(container,'components'),x,y)
+        append_texts(collection(container,'texts'),x,y)
     if len(placements)>256:
         raise ValueError('layout exceeds 256 components')
-    catalog = read(package/'components.json') if any(image is None for _,_,_,image in placements) else {'components':{}}
+    catalog = read(package/'components.json') if (package/'components.json').exists() else {'components':{}}
     if 'profile' in catalog and catalog['profile']!=layout['profile']:
         raise ValueError('layout and catalog profile mismatch')
+    if any(d.get('type') == 'text' and '{' not in d.get('text','') for d in catalog['components'].values()):
+        raise ValueError('fixed text belongs in layout texts')
     workshop = None
     boxes, seen = [], set()
     for name,x,y,image in placements:
         if name in seen:
             raise ValueError(f'duplicate component: {name}')
         seen.add(name)
-        definition = {'type': 'image', 'file': image, 'visible': 'always'} if image is not None else catalog['components'][name]
+        definition = {'type': 'image', 'file': image, 'visible': 'always'} if image is not None else (text_definitions[name] if name in text_definitions else catalog['components'][name])
         kind = definition['type']
         conditions = {}
         if 'when' in definition:
@@ -183,8 +211,8 @@ def boxes_for(layout_path, assets_dir=ROOT/'profile', sample_dir=ROOT/'workshop/
         candidates = []
         if kind == 'text':
             if workshop is None:
-                name = layout['profile'] + '.json'
-                matches = ([sample_dir / name] if (sample_dir / name).is_file() else []) + sorted(p / name for p in sample_dir.iterdir() if p.is_dir() and (p / name).is_file())
+                sample_name = layout['profile'] + '.json'
+                matches = ([sample_dir / sample_name] if (sample_dir / sample_name).is_file() else []) + sorted(p / sample_name for p in sample_dir.iterdir() if p.is_dir() and (p / sample_name).is_file())
                 if len(matches) != 1:
                     raise ValueError(f"sample data missing or ambiguous: {layout['profile']}")
                 workshop = read(matches[0])

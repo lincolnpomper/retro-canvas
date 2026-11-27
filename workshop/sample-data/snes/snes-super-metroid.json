@@ -21,59 +21,5 @@
     "equipped_items": 62255,
     "equipped_beams": 4107,
     "area_name": "BRINSTAR"
-  },
-  "scenarios": {
-    "normal": {},
-    "low-energy": {
-      "values": {
-        "energy": 15
-      }
-    },
-    "full": {
-      "values": {
-        "energy": 499,
-        "missiles": 70,
-        "power_bombs": 10,
-        "supers": 20,
-        "reserve_energy": 200
-      }
-    },
-    "empty-ammo": {
-      "values": {
-        "missiles": 0,
-        "power_bombs": 0,
-        "supers": 0
-      }
-    },
-    "no-upgrades": {
-      "values": {
-        "missiles": 0,
-        "max_missiles": 0,
-        "power_bombs": 0,
-        "max_power_bombs": 0,
-        "supers": 0,
-        "max_supers": 0
-      }
-    },
-    "map": {
-      "state": "MAP"
-    },
-    "paused": {
-      "state": "PAUSED"
-    },
-    "waiting": {
-      "state": "WAITING",
-      "error": "WAITING FOR GAMEPLAY"
-    },
-    "disconnected": {
-      "state": "DISCONNECTED",
-      "error": "RETROARCH UNAVAILABLE"
-    },
-    "area-wrecked-ship": {
-      "values": {
-        "area": 3,
-        "area_name": "WRECKED SHIP"
-      }
-    }
   }
 }

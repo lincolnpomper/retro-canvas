@@ -36,7 +36,7 @@ def main():
         layout = dict(profile='test', width=64, height=64, components=[
             dict(name='icon', x=4, y=4), dict(name='counter', x=24, y=20)])
         write(package / 'layout.json', layout)
-        sample = dict(version=1, profile='test', title='Test', values=dict(energy=1), scenarios=dict(normal={}))
+        sample = dict(version=1, profile='test', title='Test', values=dict(energy=1))
         write(root / 'sample-data.json', sample)
         record = root / 'events.jsonl'
         captures = root / 'captures'
@@ -197,6 +197,14 @@ def main():
                 write(package/'layout.json',layout)
                 _,image=revision(15)
                 assert pixel(image,1,1)==(0,0,0)
+                sample['state'] = 'WAITING'
+                atomic(root / 'sample-data.json', json.dumps(sample).encode())
+                e, _ = revision(16)
+                assert e['state'] == 'WAITING' and e['values'] == {}
+                del sample['state']
+                atomic(root / 'sample-data.json', json.dumps(sample).encode())
+                e, _ = revision(17)
+                assert e['state'] == 'WORKSHOP' and e['values']['energy'] == 3
                 print('PASS: Workshop reload/recovery, relative containers, omitted coordinates, background-only layout and fixed 4:3 screen.')
             finally:
                 if process.poll() is None:

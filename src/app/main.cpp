@@ -38,7 +38,7 @@ int main(int argc, char **argv) {
         std::filesystem::path profiles = "profile", record, captures, assets = "profile",
                               fixed_layout, validate_path, game_log, sample_file,
                               sample_data = "workshop/sample-data";
-        std::string workshop_profile, scenario = "normal", initial_profile;
+        std::string workshop_profile, initial_profile;
         for (int i = 1; i < argc; ++i) {
             std::string arg = argv[i];
             auto next = [&]() -> std::string {
@@ -84,9 +84,7 @@ int main(int argc, char **argv) {
             else if (arg == "--workshop") {
                 workshop_mode = true;
                 workshop_profile = next();
-            } else if (arg == "--scenario")
-                scenario = next();
-            else if (arg == "--validate-layout")
+            } else if (arg == "--validate-layout")
                 validate_path = next();
             else if (arg == "--demo")
                 workshop_mode = true;
@@ -97,7 +95,7 @@ int main(int argc, char **argv) {
                              "N] [--seconds N] [--samples N]\n"
                              "  [--profile-dir DIR] [--initial-profile ID] [--record NEW.jsonl] "
                              "[--capture-dir DIR]\n"
-                             "  [--assets-dir DIR] [--layout FILE] [--scenario NAME] "
+                             "  [--assets-dir DIR] [--layout FILE] "
                              "[--sample-data FILE] [--sample-data-dir DIR]\n"
                              "  [--scale 1..6] (Workshop; default 1x; automatic reload)\n"
                              "  [--game-scale 1..16] [--game-pid PID --game-log FILE --game-width "
@@ -129,7 +127,6 @@ int main(int argc, char **argv) {
             options.assets = assets;
             options.layout = fixed_layout;
             options.profile = workshop_profile;
-            options.scenario = scenario;
             options.scale = game_scale;
             options.seconds = seconds;
             options.samples = samples;
@@ -151,8 +148,14 @@ int main(int argc, char **argv) {
                     break;
                 }
             }
-            if (!found)
-                throw std::invalid_argument("unknown initial profile: " + initial_profile);
+            if (!found) {
+                // A research-only profile may have a designer layout without a live interpreter.
+                // Resolve it explicitly, but keep collection limited to validated loaded profiles.
+                resolve_layout(assets, initial_profile);
+                display_title = initial_profile;
+                std::cerr << "Research-only layout: live memory data is unavailable for "
+                          << initial_profile << '\n';
+            }
         }
         std::ofstream log;
         if (!record.empty()) {

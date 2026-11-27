@@ -62,7 +62,7 @@ rounding across values, lifecycle guards and game pause still require testing.
 Yoshi's Island also uses Super FX cartridge RAM; its mapping through the selected
 core and network command has not been verified and must not be assumed to follow
 WRAM. The `research_only` profile is deliberately ignored by the runtime; the
-Workshop layout and scenarios are simulated. A live interpreter must be added
+Workshop sample data is simulated. A live interpreter must be added
 only after read-only probing and lifecycle validation with an isolated save.
 
 Profiles are stored under `profile/<system>/<game>/`; IDs use `<system>-<game>`.

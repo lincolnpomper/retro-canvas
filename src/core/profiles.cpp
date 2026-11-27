@@ -167,7 +167,37 @@ Sample collect(Reader &reader, const std::vector<Json> &profiles) {
             if (guards.empty())
                 throw Unavailable("profile has no sampling guards");
             auto before = read_fields(reader, guards);
-            auto values = read_fields(reader, fields), after = read_fields(reader, guards);
+            auto values = read_fields(reader, fields);
+            if (profile->contains("indirect")) {
+                const auto &indirect = profile->at("indirect");
+                const auto pointer = values.at(indirect.at("pointer").get<std::string>());
+                const auto start = std::stoull(indirect.at("range_start").get<std::string>(), nullptr, 0);
+                const auto end = std::stoull(indirect.at("range_end").get<std::string>(), nullptr, 0);
+                const auto extent = indirect.at("size").get<size_t>();
+                if (pointer < 0 || static_cast<uint64_t>(pointer) < start ||
+                    static_cast<uint64_t>(pointer) + extent > end || pointer % 4 || extent == 0 || extent > 512)
+                    throw Unavailable("active unit pointer unavailable or outside permitted memory");
+                Json indirect_fields = Json::object();
+                for (auto it = indirect.at("fields").begin(); it != indirect.at("fields").end(); ++it) {
+                    const auto offset = it.value().at("offset").get<size_t>();
+                    const auto size = it.value().at("size").get<size_t>();
+                    if (offset > extent || size > extent - offset || values.count(it.key()))
+                        throw std::runtime_error("invalid indirect field " + it.key());
+                    auto spec = it.value();
+                    spec.erase("offset");
+                    spec["address"] = std::to_string(static_cast<uint64_t>(pointer) + offset);
+                    indirect_fields[it.key()] = std::move(spec);
+                }
+                auto first = read_fields(reader, indirect_fields);
+                auto second = read_fields(reader, indirect_fields);
+                for (const auto &key : indirect.at("guards")) {
+                    auto name = key.get<std::string>();
+                    if (first.at(name) != second.at(name))
+                        throw Unavailable("active unit changed during sample");
+                }
+                values.insert(first.begin(), first.end());
+            }
+            auto after = read_fields(reader, guards);
             if (!(reader.status() == status))
                 throw Unavailable("content or pause state changed during sample");
             bool inconsistent = before != after;

@@ -1,7 +1,42 @@
 # Memory catalog — US profiles
 
-Data documented in public sources. Fusion was read during gameplay and map screens in RetroArch on Mac; see the report to distinguish observed reads from visual comparison. Zero Mission and FE8 have not been validated during real gameplay.
+Data documented in public sources. Fusion was read during gameplay and map screens in RetroArch on Mac. FE8 has an initial selected-unit HP observation; other fields and transitions need validation. Zero Mission gameplay validation is pending.
 Addresses are on the GBA bus, not RetroAchievements offsets.
+
+## Fire Emblem The Sacred Stones
+
+ROM: `BE8E`, revision 0; SHA1 `c25b145e37456171ada4b0d440bf88a19f4d509f`, CRC32 `a47246ae`.
+
+Source: https://github.com/FireEmblemUniverse/fireemblem8u — revision `04d1edb163d14bd10777a065697e1a9f17be65f2`.
+
+Active unit pointer: `0x03004e50` (`gActiveUnit`).
+Experimental profile: the active unit may remain referenced after deselection. A selected allied unit and its hidden/action state are required; lifecycle behavior still needs validation.
+It is not necessarily the unit under the cursor.
+
+| Unit field | Offset | Bytes |
+|---|---:|---:|
+| level | `+0x08` | 1 |
+| exp | `+0x09` | 1 |
+| index | `+0x0b` | 1 |
+| state | `+0x0c` | 4 |
+| x | `+0x10` | 1 |
+| y | `+0x11` | 1 |
+| max_hp | `+0x12` | 1 |
+| hp | `+0x13` | 1 |
+| power | `+0x14` | 1 |
+| skill | `+0x15` | 1 |
+| speed | `+0x16` | 1 |
+| defense | `+0x17` | 1 |
+| resistance | `+0x18` | 1 |
+| luck | `+0x19` | 1 |
+| status | `+0x30` | 1 |
+
+Items: five u16 values from `+0x1e` to `+0x26`; low byte = ID, high byte = raw uses.
+Status: low nibble = condition, high nibble = duration. Unit/class identity comes from byte `+4` of the ROM structures pointed to by `+0`/`+4` in the unit.
+Names, icons, and interpretation of unbreakable items still require ROM tables; do not present raw uses as a universal durability rule.
+
+Additional fields in `include/types.h`, `struct PlaySt`: gold `+0x08`, chapter `+0x0e`, faction `+0x0f`, turn u16 `+0x10`, cursor `+0x12/+0x13`, weather `+0x15`.
+The PlaySt base address has not been verified; these fields are candidates and are NOT read by the profile.
 
 ## Metroid Fusion
 
@@ -36,41 +71,6 @@ Gameplay: mode 1, submode 2; map: mode 3.
 | event | `0x03000b87` | 1 | `gEventCounter` |
 
 Coordinates are internal game units, not panel pixels. Equipment and map flags are still shown in hexadecimal.
-
-## Fire Emblem The Sacred Stones
-
-ROM: `BE8E`, revision 0; SHA1 `c25b145e37456171ada4b0d440bf88a19f4d509f`, CRC32 `a47246ae`.
-
-Source: https://github.com/FireEmblemUniverse/fireemblem8u — revision `04d1edb163d14bd10777a065697e1a9f17be65f2`.
-
-Active unit pointer: `0x03004e50` (`gActiveUnit`).
-Experimental opt-in profile: the active unit may remain referenced outside the map; its lifecycle still needs validation.
-It is not necessarily the unit under the cursor.
-
-| Unit field | Offset | Bytes |
-|---|---:|---:|
-| level | `+0x08` | 1 |
-| exp | `+0x09` | 1 |
-| index | `+0x0b` | 1 |
-| state | `+0x0c` | 4 |
-| x | `+0x10` | 1 |
-| y | `+0x11` | 1 |
-| max_hp | `+0x12` | 1 |
-| hp | `+0x13` | 1 |
-| power | `+0x14` | 1 |
-| skill | `+0x15` | 1 |
-| speed | `+0x16` | 1 |
-| defense | `+0x17` | 1 |
-| resistance | `+0x18` | 1 |
-| luck | `+0x19` | 1 |
-| status | `+0x30` | 1 |
-
-Items: five u16 values from `+0x1e` to `+0x26`; low byte = ID, high byte = raw uses.
-Status: low nibble = condition, high nibble = duration. Unit/class identity comes from byte `+4` of the ROM structures pointed to by `+0`/`+4` in the unit.
-Names, icons, and interpretation of unbreakable items still require ROM tables; do not present raw uses as a universal durability rule.
-
-Additional fields in `include/types.h`, `struct PlaySt`: gold `+0x08`, chapter `+0x0e`, faction `+0x0f`, turn u16 `+0x10`, cursor `+0x12/+0x13`, weather `+0x15`.
-The PlaySt base address has not been verified; these fields are candidates and are NOT read by the profile.
 
 ## Metroid Zero Mission
 

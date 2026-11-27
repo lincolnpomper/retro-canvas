@@ -4,10 +4,9 @@ This is a simulated-only designer scaffold. The values are not connected to game
 
 | Component | Description |
 | --- | --- |
-| `game.title` | Game title |
 | `session.status` / `session.message` | Diagnostic state and error |
-| `stars.label` / `stars.value` | Star counter, simulated 0–30 |
-| `red_coins.label` / `red_coins.value` | Red coins, simulated 0–20 |
-| `flowers.label` / `flowers.value` | Flowers, simulated 0–5 |
+| `stars.value` | Star counter, simulated 0–30 |
+| `red_coins.value` | Red coins, simulated 0–20 |
+| `flowers.value` | Flowers, simulated 0–5 |
 
-No game graphics are included. See [the component guide](../../COMPONENTS.md) and [memory research](../../../docs/MEMORY_SOURCES.md).
+No game graphics are included. See [the component guide](../../../assets/COMPONENTS.md) and [memory research](../../../docs/MEMORY_SOURCES.md).

@@ -6,6 +6,7 @@
     "gba-metroid-zero-mission": "gba/metroid-zero-mission/layout.json",
     "snes-super-metroid": "snes/super-metroid/layout.json",
     "snes-super-mario-world": "snes/super-mario-world/layout.json",
-    "snes-yoshis-island": "snes/yoshis-island/layout.json"
+    "snes-yoshis-island": "snes/yoshis-island/layout.json",
+    "gba-fire-emblem-sacred-stones": "gba/fire-emblem-sacred-stones/layout.json"
   }
 }

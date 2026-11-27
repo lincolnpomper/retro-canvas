@@ -1,12 +1,16 @@
 # Console test Port deployment
 
-`scripts/deploy-console.py` builds a Linux ARM64 companion and installs a
+`scripts/deploy-console.py` installs a Linux ARM64 companion as a
 separate, game-specific Port on RG DS Plus with ROCKNIX/Sway. It does not modify
 the normal game launch flow. Audio is enabled in the test launcher.
 
-Requirements: Python 3.10+, `ssh` and `scp`, Docker Desktop with Linux containers,
-and SSH key or agent access. Connect once with `ssh root@CONSOLE_IP` to accept
-the host key. The console needs the matching ROM and mGBA or Snes9x core. ROMs
+Requirements: Python 3.10+, `ssh`, `scp`, an existing Linux ARM64 executable,
+and SSH key or agent access. Building with `--build` also requires Docker Desktop
+with Linux containers. On this Mac, `ssh rgdsplus.local` uses the existing
+SSH configuration to connect as root. On another computer, configure an SSH
+alias or use `ssh root@<console-ip>`, replacing `<console-ip>` with the console's
+IP address; accept the host key on the first connection. Use that same SSH
+destination with `--host`. The console needs the matching ROM and mGBA or Snes9x core. ROMs
 are not transferred or stored in this project. An optional local test save can
 be copied to the console during deployment. The `--rom` path is the
 full path to the existing ROM on the console. Windows deployment has not been tested on Windows.
@@ -14,11 +18,20 @@ full path to the existing ROM on the console. Windows deployment has not been te
 From the project root on macOS:
 
 ```sh
-python3 scripts/deploy-console.py --host root@CONSOLE_IP --game snes-super-metroid --rom "/storage/roms/snes/Super Metroid.sfc"
-python3 scripts/deploy-console.py --host root@CONSOLE_IP --game gba-metroid-fusion --rom "/storage/roms/gba/Metroid Fusion.zip"
-python3 scripts/deploy-console.py --host root@CONSOLE_IP --game snes-super-mario-world --rom "/storage/roms/snes/Super Mario World.smc"
-python3 scripts/deploy-console.py --host root@CONSOLE_IP --game gba-metroid-zero-mission --rom "/storage/roms/gba/My ROM.gba"
+python3 scripts/deploy-console.py --host rgdsplus.local --game snes-super-metroid --rom "/storage/roms/snes/Super Metroid (Japan, USA) (En,Ja).sfc"
+python3 scripts/deploy-console.py --host rgdsplus.local --game gba-metroid-fusion --rom "/storage/roms/gba/Metroid - Fusion (U)(GBANow).zip"
+python3 scripts/deploy-console.py --host rgdsplus.local --game snes-super-mario-world --rom "/storage/roms/snes/Super Mario World (U).smc"
+python3 scripts/deploy-console.py --host rgdsplus.local --game gba-metroid-zero-mission --rom "/storage/roms/gba/Metroid - Zero Mission (U) [!].zip"
 ```
+
+These ROM paths were verified on the RG DS Plus on 2026-11-26. Adjust them for
+another console or if the files move; the ROMs must already be on the console.
+
+The experimental Port requests a 4:3 aspect ratio and integer scaling in
+RetroArch, using the largest scale that fits the screen. The 4:3 correction can
+produce unequal horizontal pixel widths; the panel has its own integer scale.
+This applies only to the Port's isolated RetroArch configuration and still needs
+verification on the device.
 
 `--game` uses the composite ID `<system>-<game>`, for example
 `snes-super-metroid` identifies `profile/snes/super-metroid/`. Game names
@@ -53,9 +66,11 @@ startup, emulator and panel diagnostics. A failed startup may only have the
 launcher log. Sessions also contain an isolated copy of the ROM and any test
 save; they remain on the console, not in this project.
 
-The first build creates a Docker image; subsequent deploys rebuild the source.
-Alternatively, `--binary build/rocknix/retro-canvas` uses an existing
-Linux ARM64 ELF. Refresh the EmulationStation game list after installation.
+By default, deploy uses `build/rocknix/retro-canvas` without compiling, while
+packaging the current layout, images, and other game files. Add `--build` to
+compile before deploying, for example after C++ changes. The first build creates
+a Docker image. Use `--binary /path/to/retro-canvas` to choose another existing
+Linux ARM64 executable. Refresh the EmulationStation game list after installation.
 
 Each game has versioned payloads under `/storage/retro-canvas-native/`
 and a managed `Retro Canvas - <game>.sh` Port in `/storage/roms/ports/`.

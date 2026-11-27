@@ -100,20 +100,16 @@ std::set<std::string> bindings(const std::string &pattern) {
     return result;
 }
 
-void workshop_values(const Json &j, Sample &sample, bool override_values = false) {
+void workshop_values(const Json &j, Sample &sample) {
     if (!j.is_object()) throw std::runtime_error("workshop values must be an object");
     for (auto it = j.begin(); it != j.end(); ++it) {
         if (!identifier(it.key())) throw std::runtime_error("invalid workshop field name");
         if (it.value().is_number_integer()) {
-            if (override_values && !sample.values.count(it.key()))
-                throw std::runtime_error("unknown or mismatched workshop override: " + it.key());
             sample.values[it.key()] = it.value().get<int64_t>();
         } else if (it.value().is_string()) {
             auto value = it.value().get<std::string>();
             if (value.size() > 128 || value.find('\0') != std::string::npos)
                 throw std::runtime_error("invalid workshop text");
-            if (override_values && !sample.text_values.count(it.key()))
-                throw std::runtime_error("unknown or mismatched workshop override: " + it.key());
             sample.text_values[it.key()] = value;
         } else throw std::runtime_error("workshop values must be integers or text");
     }
@@ -252,8 +248,27 @@ std::filesystem::path resolve_layout(const std::filesystem::path &assets,
     number(j, "version", 1, 1);
     if (!j.at("profiles").is_object())
         throw std::runtime_error("profiles must be an object");
-    if (!profile.empty() && !j.at("profiles").contains(profile))
-        throw std::runtime_error("no layout for profile: " + profile);
+    if (!profile.empty() && !j.at("profiles").contains(profile)) {
+        std::string message = "no layout for profile: " + profile +
+            "\nProfile IDs include the system before the game name (e.g. gba-metroid-fusion or snes-super-metroid).";
+        const auto suffix = "-" + profile;
+        std::vector<std::string> matches;
+        for (auto it = j.at("profiles").begin(); it != j.at("profiles").end(); ++it) {
+            const auto name = it.key();
+            if (name.size() > suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0)
+                matches.push_back(name);
+        }
+        if (!matches.empty()) {
+            message += "\nAvailable matching profile";
+            if (matches.size() != 1) message += "s";
+            message += ": ";
+            for (size_t i = 0; i < matches.size(); ++i) {
+                if (i) message += ", ";
+                message += matches[i];
+            }
+        }
+        throw std::runtime_error(message);
+    }
     auto name = profile.empty() ? j.at("default").get<std::string>()
                                 : j.at("profiles").at(profile).get<std::string>();
     return relative_file(assets, name);
@@ -335,27 +350,19 @@ std::filesystem::path sample_data_path(const std::filesystem::path &directory,
     return matches.front();
 }
 
-Sample load_sample_data(const std::filesystem::path &path, const std::string &scenario) {
+Sample load_sample_data(const std::filesystem::path &path) {
     auto j = document(path);
-    keys(j, {"version", "profile", "title", "values", "scenarios"});
+    keys(j, {"version", "profile", "title", "values", "state", "error"});
     number(j, "version", 1, 1);
-    const auto &scenarios = j.at("scenarios");
-    if (!scenarios.is_object() || !scenarios.contains("normal") || !scenarios.contains(scenario))
-        throw std::runtime_error("missing normal or requested workshop scenario: " + scenario);
-    const auto &overrides = scenarios.at(scenario);
-    keys(overrides, {"values", "state", "error"});
     Sample sample;
     sample.profile = j.at("profile");
     sample.title = j.at("title").get<std::string>() + " - SIMULATED";
     workshop_values(j.at("values"), sample);
-    sample.state = overrides.value("state", "WORKSHOP");
-    sample.error = overrides.value("error", "");
-    const std::set<std::string> states{"WORKSHOP", "DEMO",    "LIVE",        "MAP",
-                                       "PAUSED",   "WAITING", "DISCONNECTED"};
-    if (!states.count(sample.state))
-        throw std::runtime_error("invalid workshop state");
-    if (overrides.contains("values"))
-        workshop_values(overrides.at("values"), sample, true);
+    if (sample.values.empty()) throw std::runtime_error("workshop data must contain game values");
+    sample.state = j.value("state", "WORKSHOP");
+    sample.error = j.value("error", "");
+    const std::set<std::string> states{"WORKSHOP", "DEMO", "LIVE", "MAP", "PAUSED", "WAITING", "DISCONNECTED"};
+    if (!states.count(sample.state)) throw std::runtime_error("invalid workshop state");
     if (sample.state == "WAITING" || sample.state == "DISCONNECTED") {
         sample.values.clear();
         sample.text_values.clear();
@@ -364,25 +371,20 @@ Sample load_sample_data(const std::filesystem::path &path, const std::string &sc
 }
 
 void validate_sample_data(const Layout &layout, const std::filesystem::path &path) {
-    const auto workshops = document(path);
-    if (!layout.profile.empty() && workshops.at("profile") != layout.profile)
+    const auto sample = load_sample_data(path);
+    if (!layout.profile.empty() && sample.profile != layout.profile)
         throw std::runtime_error("layout and workshop profile mismatch");
-    if (load_sample_data(path, "normal").values.empty())
-        throw std::runtime_error("normal workshop must contain game values");
-    for (auto it = workshops.at("scenarios").begin(); it != workshops.at("scenarios").end(); ++it) {
-        const auto sample = load_sample_data(path, it.key());
-        for (const auto &e : layout.elements)
-            if (visible(e, sample)) {
-                if (!sample.values.empty() &&
-                    ((!e.condition_field.empty() && !sample.values.count(e.condition_field)) ||
-                     (e.type == "state_image" && !sample.values.count(e.field))))
-                    throw std::runtime_error("missing state/condition workshop field");
-                if (e.type == "text")
-                    format_text(e.text, sample);
-                if (e.type == "image_bar" &&
-                    (!sample.values.count(e.field) || !sample.values.count(e.maximum)))
-                    throw std::runtime_error("missing workshop field for bar " + e.id);
-            }
-    }
+    for (const auto &e : layout.elements)
+        if (visible(e, sample)) {
+            if (!sample.values.empty() &&
+                ((!e.condition_field.empty() && !sample.values.count(e.condition_field)) ||
+                 (e.type == "state_image" && !sample.values.count(e.field))))
+                throw std::runtime_error("missing state/condition workshop field");
+            if (e.type == "text") format_text(e.text, sample);
+            if (e.type == "image_bar" &&
+                (!sample.values.count(e.field) || !sample.values.count(e.maximum)))
+                throw std::runtime_error("missing workshop field for bar " + e.id);
+        }
 }
+
 } // namespace companion

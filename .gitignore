@@ -4,7 +4,11 @@ __pycache__/
 .DS_Store
 # Game-derived art requires review before publishing.
 profile/snes/super-metroid/images/*.png
-!profile/snes/super-metroid/images/placeholder-*.png
+!profile/snes/super-metroid/images/energy-empty.png
+!profile/snes/super-metroid/images/energy-full.png
+!profile/snes/super-metroid/images/missile.png
+!profile/snes/super-metroid/images/power-bomb.png
+!profile/snes/super-metroid/images/super-missile.png
 temp/
 
 build-review/

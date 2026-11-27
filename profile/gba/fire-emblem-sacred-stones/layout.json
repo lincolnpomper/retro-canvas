@@ -1,0 +1,125 @@
+{
+  "$schema": "../../component-layout.schema.json",
+  "profile": "gba-fire-emblem-sacred-stones",
+  "width": 320,
+  "height": 240,
+  "background-color": "#101B32",
+  "texts": [
+    {
+      "text": "FIRE EMBLEM THE SACRED STONES",
+      "x": 12,
+      "y": 10,
+      "color": "#E9C879"
+    },
+    {
+      "text": "HP",
+      "x": 16,
+      "y": 64,
+      "color": "#9CB0C7",
+      "visible": "data"
+    },
+    {
+      "text": "LEVEL",
+      "x": 16,
+      "y": 92,
+      "color": "#9CB0C7",
+      "visible": "data"
+    },
+    {
+      "text": "EXP",
+      "x": 16,
+      "y": 120,
+      "color": "#9CB0C7",
+      "visible": "data"
+    },
+    {
+      "text": "POWER BASE",
+      "x": 16,
+      "y": 148,
+      "color": "#9CB0C7",
+      "visible": "data"
+    },
+    {
+      "text": "SKILL BASE",
+      "x": 16,
+      "y": 176,
+      "color": "#9CB0C7",
+      "visible": "data"
+    },
+    {
+      "text": "SPEED BASE",
+      "x": 164,
+      "y": 64,
+      "color": "#9CB0C7",
+      "visible": "data"
+    },
+    {
+      "text": "DEFENSE BASE",
+      "x": 164,
+      "y": 92,
+      "color": "#9CB0C7",
+      "visible": "data"
+    },
+    {
+      "text": "RESISTANCE BASE",
+      "x": 164,
+      "y": 120,
+      "color": "#9CB0C7",
+      "visible": "data"
+    },
+    {
+      "text": "LUCK BASE",
+      "x": 164,
+      "y": 148,
+      "color": "#9CB0C7",
+      "visible": "data"
+    }
+  ],
+  "components": [
+    {
+      "name": "unit.hp.value",
+      "x": 16,
+      "y": 74
+    },
+    {
+      "name": "unit.level.value",
+      "x": 16,
+      "y": 102
+    },
+    {
+      "name": "unit.exp.value",
+      "x": 16,
+      "y": 130
+    },
+    {
+      "name": "unit.power.value",
+      "x": 16,
+      "y": 158
+    },
+    {
+      "name": "unit.skill.value",
+      "x": 16,
+      "y": 186
+    },
+    {
+      "name": "unit.speed.value",
+      "x": 164,
+      "y": 74
+    },
+    {
+      "name": "unit.defense.value",
+      "x": 164,
+      "y": 102
+    },
+    {
+      "name": "unit.resistance.value",
+      "x": 164,
+      "y": 130
+    },
+    {
+      "name": "unit.luck.value",
+      "x": 164,
+      "y": 158
+    }
+  ]
+}

@@ -316,5 +316,158 @@
     "positions": [],
     "issues": [],
     "reject": true
+  },
+  {
+    "name": "align-both-odd",
+    "layout": {
+      "profile": "layout-test",
+      "width": 65,
+      "height": 63,
+      "images": [
+        {
+          "image": "tile.png",
+          "align": "both"
+        }
+      ]
+    },
+    "positions": [
+      {
+        "name": "__image_0",
+        "x": 28,
+        "y": 27
+      }
+    ],
+    "issues": [],
+    "reject": false
+  },
+  {
+    "name": "align-horizontal",
+    "layout": {
+      "profile": "layout-test",
+      "width": 65,
+      "height": 63,
+      "images": [
+        {
+          "image": "tile.png",
+          "align": "horizontal",
+          "y": 9
+        }
+      ]
+    },
+    "positions": [
+      {
+        "name": "__image_0",
+        "x": 28,
+        "y": 9
+      }
+    ],
+    "issues": [],
+    "reject": false
+  },
+  {
+    "name": "align-vertical",
+    "layout": {
+      "profile": "layout-test",
+      "width": 65,
+      "height": 63,
+      "images": [
+        {
+          "image": "tile.png",
+          "align": "vertical",
+          "x": 7
+        }
+      ]
+    },
+    "positions": [
+      {
+        "name": "__image_0",
+        "x": 7,
+        "y": 27
+      }
+    ],
+    "issues": [],
+    "reject": false
+  },
+  {
+    "name": "align-container-canvas",
+    "layout": {
+      "profile": "layout-test",
+      "width": 65,
+      "height": 63,
+      "containers": [
+        {
+          "x": 10,
+          "y": 12,
+          "images": [
+            {
+              "image": "tile.png",
+              "align": "horizontal",
+              "y": 3
+            }
+          ]
+        }
+      ]
+    },
+    "positions": [
+      {
+        "name": "__image_0",
+        "x": 28,
+        "y": 15
+      }
+    ],
+    "issues": [],
+    "reject": false
+  },
+  {
+    "name": "align-conflicting-coordinate",
+    "layout": {
+      "profile": "layout-test",
+      "width": 65,
+      "height": 63,
+      "images": [
+        {
+          "image": "tile.png",
+          "align": "both",
+          "x": 0
+        }
+      ]
+    },
+    "positions": [],
+    "issues": [],
+    "reject": true
+  },
+  {
+    "name": "align-invalid",
+    "layout": {
+      "profile": "layout-test",
+      "width": 65,
+      "height": 63,
+      "images": [
+        {
+          "image": "tile.png",
+          "align": "center"
+        }
+      ]
+    },
+    "positions": [],
+    "issues": [],
+    "reject": true
+  },
+  {
+    "name": "align-too-large",
+    "layout": {
+      "profile": "layout-test",
+      "width": 7,
+      "height": 63,
+      "images": [
+        {
+          "image": "tile.png",
+          "align": "both"
+        }
+      ]
+    },
+    "positions": [],
+    "issues": [],
+    "reject": true
   }
 ]

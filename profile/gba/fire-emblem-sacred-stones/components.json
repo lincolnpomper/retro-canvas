@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "profile": "gba-fire-emblem-sacred-stones",
+  "components": {
+    "session.status": {
+      "type": "text",
+      "text": "{state}",
+      "color": "#B8C7DA",
+      "visible": "always",
+      "description": "Session state"
+    },
+    "unit.hp.value": {
+      "type": "text",
+      "text": "{hp} / {max_hp}",
+      "color": "#FFFFFF",
+      "visible": "data",
+      "description": "Current and maximum HP; experimental live reading"
+    },
+    "unit.level.value": {
+      "type": "text",
+      "text": "{level}",
+      "color": "#FFFFFF",
+      "visible": "data",
+      "description": "Level; experimental live reading"
+    },
+    "unit.exp.value": {
+      "type": "text",
+      "text": "{exp}",
+      "color": "#FFFFFF",
+      "visible": "data",
+      "description": "Experience; experimental live reading"
+    },
+    "unit.power.value": {
+      "type": "text",
+      "text": "{power}",
+      "color": "#FFFFFF",
+      "visible": "data",
+      "description": "Power; experimental live reading"
+    },
+    "unit.skill.value": {
+      "type": "text",
+      "text": "{skill}",
+      "color": "#FFFFFF",
+      "visible": "data",
+      "description": "Skill; experimental live reading"
+    },
+    "unit.speed.value": {
+      "type": "text",
+      "text": "{speed}",
+      "color": "#FFFFFF",
+      "visible": "data",
+      "description": "Speed; experimental live reading"
+    },
+    "unit.defense.value": {
+      "type": "text",
+      "text": "{defense}",
+      "color": "#FFFFFF",
+      "visible": "data",
+      "description": "Defense; experimental live reading"
+    },
+    "unit.resistance.value": {
+      "type": "text",
+      "text": "{resistance}",
+      "color": "#FFFFFF",
+      "visible": "data",
+      "description": "Resistance; experimental live reading"
+    },
+    "unit.luck.value": {
+      "type": "text",
+      "text": "{luck}",
+      "color": "#FFFFFF",
+      "visible": "data",
+      "description": "Luck; experimental live reading"
+    }
+  }
+}

@@ -16,6 +16,30 @@ installer=module('installer',ROOT/'tools/rocknix/install-test-port.py')
 
 
 class ConsoleDeployTests(unittest.TestCase):
+    def test_launcher_configures_integer_scaling_with_four_three_aspect(self):
+        launcher=(ROOT/'scripts/internal/test-console.sh').read_text()
+        config=launcher.split('cat > "$session/retroarch.cfg" <<CONFIG\n',1)[1].split('\nCONFIG',1)[0]
+        self.assertIn('aspect_ratio_index = "0"',config)
+        self.assertIn('video_force_aspect = "true"',config)
+        self.assertIn('video_scale_integer = "true"',config)
+
+    def test_deploy_uses_existing_binary_by_default_and_build_is_explicit(self):
+        args=['deploy-console.py','--host','console','--game','snes-super-metroid','--rom','/game.sfc']
+        with patch('sys.argv',args), patch.object(deploy,'check_arm64',side_effect=ValueError('checked')) as check, patch.object(deploy,'build') as build:
+            with self.assertRaisesRegex(ValueError,'checked'): deploy.main()
+            check.assert_called_once_with(ROOT/'build/rocknix/retro-canvas')
+            build.assert_not_called()
+        with patch('sys.argv',args+['--build']), patch.object(deploy.shutil,'which',return_value='/usr/bin/tool'), patch.object(deploy,'run'), patch.object(deploy,'build',side_effect=ValueError('building')) as build:
+            with self.assertRaisesRegex(ValueError,'building'): deploy.main()
+            build.assert_called_once_with('retro-canvas-build:lua54-ubuntu24.04')
+        with patch('sys.argv',args+['--build','--binary','other']), patch('sys.stderr'):
+            with self.assertRaises(SystemExit): deploy.main()
+
+    def test_missing_binary_explains_how_to_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(ValueError,'--build'):
+                deploy.check_arm64(Path(folder)/'missing')
+
     def test_target_architecture(self):
         with tempfile.TemporaryDirectory() as folder:
             binary=Path(folder)/'binary'

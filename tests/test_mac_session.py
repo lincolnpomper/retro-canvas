@@ -3,7 +3,7 @@ import os, re, shutil, subprocess, tempfile, time, signal
 source=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as d:
  root=Path(d); (root/'scripts').mkdir(); (root/'build/native').mkdir(parents=True); (root/'bin').mkdir()
- shutil.copy(source/'scripts/test-game-macos.sh',root/'scripts/test-game-macos.sh')
+ shutil.copy(source/'scripts/run-game-macos.sh',root/'scripts/run-game-macos.sh')
  def script(path,content):
   path.write_text('#!/bin/bash\n'+content+'\n');path.chmod(0o755)
  script(root/'scripts/build-macos.sh',"[ \"$1\" = --app-only ] || exit 1; echo built >> build-check.log")
@@ -13,10 +13,10 @@ with tempfile.TemporaryDirectory() as d:
  script(root/'build/native/retro-canvas','sleep "${FAKE_WAIT:-0.3}"; exit "${FAKE_STATUS:-0}"')
  (root/'game.gba').write_text('rom');(root/'core').write_text('core');(root/'save.srm').write_text('original')
  env={**os.environ,'PATH':str(root/'bin')+':'+os.environ['PATH'],'RETROARCH':str(root/'retroarch'),'RETROARCH_CORE':str(root/'core'),'RETRO_CANVAS_DATA_DIR':str(root/'session data')}
- help_result=subprocess.run(['bash','scripts/test-game-macos.sh','--help'],cwd=root,env=env,capture_output=True,text=True,timeout=5)
+ help_result=subprocess.run(['bash','scripts/run-game-macos.sh','--help'],cwd=root,env=env,capture_output=True,text=True,timeout=5)
  assert help_result.returncode==0 and '--save FILE' in help_result.stdout and 'Examples:' in help_result.stdout
  def run(args=(), status=0, extra=None):
-  p=subprocess.run(['bash','scripts/test-game-macos.sh','game.gba','--save','save.srm',*args],cwd=root,env={**env,**(extra or {})},capture_output=True,text=True,timeout=10)
+  p=subprocess.run(['bash','scripts/run-game-macos.sh','game.gba','--save','save.srm',*args],cwd=root,env={**env,**(extra or {})},capture_output=True,text=True,timeout=10)
   assert p.returncode==status,(p.returncode,p.stdout,p.stderr)
   return p.stdout+p.stderr
  def sessions():return sorted((root/'session data').glob('session-*'))
@@ -29,6 +29,11 @@ with tempfile.TemporaryDirectory() as d:
  assert 'video_gpu_screenshot = "true"' in cfg
  assert 'aspect_ratio_index = "21"' in cfg and 'video_scale_integer = "true"' in cfg
  shutil.rmtree(session)
+ o=run(extra={'FAKE_ROM_SHA':'c25b145e37456171ada4b0d440bf88a19f4d509f'})
+ session=sessions()[0]
+ assert (session/'profile-id.txt').read_text().strip()=='gba-fire-emblem-sacred-stones'
+ assert 'not all fields and transitions are validated' in o
+ shutil.rmtree(session)
  o=run(extra={'FAKE_ROM_SHA':'da957f0d63d14cb441d215462904c4fa8519c613'})
  session=sessions()[0];cfg=(session/'retroarch.cfg').read_text()
  assert 'aspect_ratio_index = "0"' in cfg and 'video_scale_integer = "false"' in cfg
@@ -39,7 +44,7 @@ with tempfile.TemporaryDirectory() as d:
  o=run(['--discard-session','--export-save','export.srm']);assert (root/'export.srm').read_text().strip()=='progress' and not sessions()
  o=run(['--discard-session','--export-save','export.srm'],status=1);assert len(sessions())==1 and (root/'export.srm').read_text().strip()=='progress';shutil.rmtree(sessions()[0])
  o=run(['--discard-session'],status=7,extra={'FAKE_STATUS':'7'});assert len(sessions())==1 and 'Session preserved' in o;shutil.rmtree(sessions()[0])
- p=subprocess.Popen(['bash','scripts/test-game-macos.sh','game.gba','--save','save.srm','--discard-session'],cwd=root,env={**env,'FAKE_WAIT':'1'},stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+ p=subprocess.Popen(['bash','scripts/run-game-macos.sh','game.gba','--save','save.srm','--discard-session'],cwd=root,env={**env,'FAKE_WAIT':'1'},stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
  time.sleep(.5);p.send_signal(signal.SIGTERM);out,_=p.communicate(timeout=5);assert p.returncode==143 and len(sessions())==1,(p.returncode,out)
  assert (root/'save.srm').read_text()=='original'
  print('PASS: preserved sessions, discard, save export, overwrite refusal, failure and interruption')

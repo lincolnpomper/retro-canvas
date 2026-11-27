@@ -2,7 +2,7 @@
 
 This directory contains simulated data and layouts for use in the Workshop.
 
-- `sample-data/<system>/<profile>.json`: simulated game data and Workshop scenarios.
+- `sample-data/<system>/<profile>.json`: one editable set of simulated game data per profile.
 Draft layouts belong in a `layouts-in-progress/` directory outside the checkout.
 Each draft uses its `profile` to select the default component catalog and PNGs
 from `profile/`. The Workshop does not create or manage this directory.

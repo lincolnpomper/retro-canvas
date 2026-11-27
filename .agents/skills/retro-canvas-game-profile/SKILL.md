@@ -50,7 +50,7 @@ not to commit or publish.
   implement live support. Avoid creating a second scaffold if the game exists.
 - Make the requested game work end to end within the available evidence: profile
   identity, memory reads, game-specific decoding and state guards, named
-  components, initial layout, simulated Workshop scenarios, and documentation.
+  components, initial layout, simulated Workshop sample data, and documentation.
   Keep the designer catalog useful without exposing memory addresses as layout
   requirements. Keep layouts in progress outside the checkout; version only the
   default game layout and shared sample data. Reuse names for equivalent concepts; retain distinct names for
@@ -75,9 +75,12 @@ not to commit or publish.
   dates, chronological session narratives, transient test notes and routine
   platform or emulator details; retain environment details only when they affect
   compatibility or explain a validation limitation.
-- Do not ask the user for access to their computer screens to observe the game.
-  Capture the isolated emulator's own framebuffer to a file and inspect that
-  image instead. For a running local RetroArch session, use
+- Avoid macOS app/window automation for RetroArch testing: calling Computer Use
+  (including `cua.getApp`) may trigger Accessibility or Screen Recording prompts
+  and leave the user waiting to grant access. Use RetroArch logs, its network
+  control interface, and the isolated emulator's framebuffer captures instead.
+  Do not request those macOS permissions merely to observe the game. For a
+  running local RetroArch session, use
   `./scripts/screenshot-retroarch-and-canvas-macos.sh SESSION_DIR` (or omit the
   argument for the latest session); it captures both the rendered game and the
   panel. Confirm the PNG files were written before inspecting them. Screenshots

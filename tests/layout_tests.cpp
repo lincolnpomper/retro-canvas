@@ -42,11 +42,27 @@ int main() {
             auto path=resolve_layout(TEST_ASSET_DIR,id); auto layout=load_layout(path);
             validate_sample_data(layout,sample_data_path(TEST_SAMPLE_DIR,id));
             check(layout.native_pixels && layout.height==ScreenHeight && layout.width==ScreenWidth,"native component canvas");
-            auto sample=load_sample_data(sample_data_path(TEST_SAMPLE_DIR,id),std::string(id)=="snes-super-mario-world" ? "low-time" : "low-energy");
-            check((std::string(id)=="snes-super-mario-world" ? sample.values.at("time")==15 : sample.values.at("energy")==15) && sample.title.find("SIMULATED")!=std::string::npos,"workshop labeling");
-            check(load_sample_data(sample_data_path(TEST_SAMPLE_DIR,id),"disconnected").values.empty(),"workshop clears disconnected values");
+            auto sample=load_sample_data(sample_data_path(TEST_SAMPLE_DIR,id));
+            check(!sample.values.empty() && sample.title.find("SIMULATED")!=std::string::npos,"workshop labeling and values");
+        }
+        {
+            auto data=temp/"sample.json";
+            write(data, Json{{"version",1},{"profile","test"},{"title","Test"},{"values",{{"energy",5},{"area_name","CRATERIA"}}},{"state","DISCONNECTED"}});
+            auto disconnected=load_sample_data(data);
+            check(disconnected.values.empty() && disconnected.text_values.empty(), "disconnected sample clears values");
+            write(data, Json{{"version",1},{"profile","test"},{"title","Test"},{"values",{{"energy",5}}},{"state","LIVE"}});
+            check(load_sample_data(data).values.at("energy")==5, "single sample data");
         }
         reject([] { resolve_layout(TEST_ASSET_DIR,"unknown"); });
+        try {
+            resolve_layout(TEST_ASSET_DIR,"metroid-fusion");
+            throw std::runtime_error("missing profile unexpectedly accepted");
+        } catch (const std::runtime_error& e) {
+            auto message=std::string(e.what());
+            check(message.find("system before the game name")!=std::string::npos &&
+                  message.find("gba-metroid-fusion")!=std::string::npos,
+                  "unknown profile suggests matching system-prefixed ID");
+        }
         Sample sample; sample.state="LIVE"; sample.values={{"energy",25},{"max_energy",100},{"seconds",3},{"room",0xdf45}};
         check(format_text("E {energy} / {max_energy} TIME {seconds:02} ROOM {room:hex4}",sample)=="E 25 / 100 TIME 03 ROOM DF45","template numeric formatting");
         sample.text_values["area_name"]="WRECKED SHIP";
@@ -67,6 +83,16 @@ int main() {
         Json layout={{"profile","test"},{"width",64},{"height",64},{"background-color","#000000"},
             {"components",Json::array({{{"name","bar"},{"y",16}},{{"name","icon"}},{{"name","label"},{"y",40}}})}};
         auto invalid=[&](const std::function<void(Json&)>& mutate) { auto copy=layout; mutate(copy); write(file,copy); reject([&] { load_layout(file); }); };
+        {
+            auto with_text=layout;
+            with_text["texts"]=Json::array({{{"text","ENERGY"},{"x",2},{"y",30},{"color","#FF0000"}}});
+            with_text["containers"]=Json::array({{{"x",4},{"y",4},{"texts",Json::array({{{"text","MISSILES"},{"x",1},{"y",2}}})}}});
+            write(file,with_text); auto parsed=load_layout(file);
+            check(parsed.elements[3].text=="ENERGY" && parsed.elements[3].color==Color({255,0,0,255}),"fixed text and color in layout");
+            check(parsed.elements[4].x==5 && parsed.elements[4].y==6,"fixed text uses container offset");
+            with_text["texts"][0]["text"]="{energy}"; write(file,with_text);
+            reject([&]{load_layout(file);});
+        }
         invalid([](Json& j){j["width"]=0;});
         invalid([](Json& j){j["width"]=ScreenWidth+1;});
         invalid([](Json& j){j["height"]=ScreenHeight+1;});
@@ -86,6 +112,7 @@ int main() {
         bad_catalog([](Json& j){j["components"]["icon"]["file"]="../red.png";});
         bad_catalog([](Json& j){j["components"]["icon"]["file"]="missing.png";});
         bad_catalog([](Json& j){j["components"]["label"]["text"]="{energy:bad}";});
+        bad_catalog([](Json& j){j["components"]["label"]["text"]="ENERGY";});
         write(file,layout);
         SDL_setenv("SDL_VIDEODRIVER","dummy",1); SDL_setenv("SDL_RENDER_DRIVER","software",1);
         {
@@ -105,13 +132,17 @@ int main() {
             Panel panel(TEST_ASSET_DIR, {}, 1, "snes-super-metroid");
             Sample waiting; waiting.title="Super Metroid";
             panel.draw(waiting); panel.capture(capture);
-            auto expected=load_layout(resolve_layout(TEST_ASSET_DIR,"snes-super-metroid")).background;
+            auto game_layout=load_layout(resolve_layout(TEST_ASSET_DIR,"snes-super-metroid"));
+            auto expected=game_layout.background;
             check(pixel(capture,0,0,false)==expected && pixel(capture,8,20,false)==expected &&
                   pixel(capture,8,38,false)==expected,
                   "known profile renders its background without waiting diagnostics");
             bool title_visible=false;
-            for (int y=8;y<13;++y) for (int x=8;x<11;++x)
-                title_visible |= pixel(capture,x,y,false)!=expected;
+            for (const auto& element : game_layout.elements)
+                if (element.type=="text" && element.text=="Super Metroid" && element.visibility=="always")
+                    for (int y=element.y;y<element.y+5;++y)
+                        for (int x=element.x;x<element.x+3;++x)
+                            title_visible |= pixel(capture,x,y,false)!=expected;
             check(title_visible,"game title remains visible while waiting");
             waiting.profile="gba-metroid-fusion";
             panel.draw(waiting); panel.capture(capture);
@@ -122,7 +153,7 @@ int main() {
             Panel panel(TEST_ASSET_DIR);
             for (const auto* id : {"gba-metroid-fusion","snes-super-metroid","gba-metroid-zero-mission","snes-super-mario-world"}) {
                 auto path=resolve_layout(TEST_ASSET_DIR,id);
-                panel.draw(load_sample_data(sample_data_path(TEST_SAMPLE_DIR,id),"normal")); panel.capture(capture);
+                panel.draw(load_sample_data(sample_data_path(TEST_SAMPLE_DIR,id))); panel.capture(capture);
                 check(std::filesystem::file_size(capture)>0,"automatic per-profile layout selection");
             }
         }

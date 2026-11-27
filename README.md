@@ -9,7 +9,7 @@ chosen and the initial proofs of concept are complete. This is not yet ready for
 distribution: broader game validation, final artwork, Windows validation, and
 normal console integration remain.
 
-A native RG DS Plus smoke test displayed a simulated scenario on the lower
+A native RG DS Plus smoke test displayed simulated data on the lower
 screen. A subsequent isolated launcher test confirmed real Super Metroid
 operation, including ammunition, map, pause, and disconnection. Launching the
 companion through the normal game selection flow remains to be implemented.
@@ -24,20 +24,20 @@ own compatible ROM.
 ./scripts/build-macos.sh
 ./scripts/validate-layouts.sh
 ctest --test-dir build/native --output-on-failure
-./scripts/workshop.sh snes-super-metroid normal
+./scripts/workshop.sh snes-super-metroid
 ```
 
 With a compatible ROM and optional save, run one game at a time:
 
 ```sh
-./scripts/test-game-macos.sh /path/to/game.gba --save /path/to/game.srm
-./scripts/test-game-macos.sh --help
+./scripts/run-game-macos.sh /path/to/game.gba --save /path/to/game.srm
+./scripts/run-game-macos.sh --help
 ```
 
 The launcher opens RetroArch and the companion in separate windows and copies the
 ROM and save into an isolated `~/Documents/Retro-Canvas/testing/session-*` (override with `RETRO_CANVAS_DATA_DIR`) session. Sessions are retained by default with their progress, logs and captures; use
 `--discard-session` to remove a successful session. Errors preserve the session. The original save is preserved. See the
-[Mac testing guide](docs/RETROARCH_COMPANION.md).
+[Mac session guide](docs/RETROARCH_COMPANION.md).
 
 ## Designer
 
@@ -53,7 +53,7 @@ a fixed 320×240 (4:3) logical screen, with a centered canvas and optional
 reloads layouts, catalogs, PNGs, and simulated data on save. On error it keeps
 the last valid version; F5 forces a new attempt.
 
-Simulated data is in `workshop/sample-data/`. The Workshop uses the production
+Each game has one editable simulated data file in `workshop/sample-data/`. The Workshop uses the production
 layout by default; `--layout /path/to/layouts-in-progress/game.json` previews a
 local draft using the game's components and PNGs. Keep drafts outside the checkout.
 
@@ -74,14 +74,14 @@ including PAL releases, are outside the current scope unless explicitly listed.
 | Super Metroid | Gameplay in Ceres and Crateria, advanced inventory, and real map |
 | Super Mario World US | Dragon Coins 0→1→2, death reset and RetroArch pause observed on Mac; other gameplay cases need validation |
 | Zero Mission US | Simulated tests; native companion gameplay validation pending |
+| Fire Emblem: The Sacred Stones US | Experimental selected-unit readings; HP observed on Mac, further validation pending |
 
 Damage and additional transitions still need checking. Available reference files or saves do not mean another game is
-supported; the FE8 profile remains experimental and is not loaded by the current
-executable. See [runs and local data](docs/RETROARCH_COMPANION.md) for temporary sessions.
+supported; the FE8 profile remains experimental. See [runs and local data](docs/RETROARCH_COMPANION.md) for temporary sessions.
 
 ## Documentation
 
-- [Architecture and Mac testing](docs/RETROARCH_COMPANION.md)
+- [Architecture and Mac sessions](docs/RETROARCH_COMPANION.md)
 - [Console deployment](docs/DEPLOY_CONSOLE.md)
 - [Workshop and layout validation](docs/WORKSHOP.md)
 - [Component guide](assets/COMPONENTS.md)

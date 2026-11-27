@@ -15,7 +15,7 @@ Sample prepare(const WorkshopOptions &options, const std::filesystem::path &path
     auto data = options.sample_file.empty() ? sample_data_path(options.sample_data, options.profile)
                                             : options.sample_file;
     validate_sample_data(layout, data);
-    auto sample = load_sample_data(data, options.scenario);
+    auto sample = load_sample_data(data);
     if (sample.profile != options.profile)
         throw std::runtime_error("workshop profile does not match --workshop");
     return sample;
@@ -104,7 +104,7 @@ int run_workshop(const WorkshopOptions &options, const std::function<bool()> &in
             std::cout << j.dump() << std::endl;
         ++emitted;
     };
-    std::cerr << "Workshop: " << options.profile << " / " << options.scenario << " / "
+    std::cerr << "Workshop: " << options.profile << " / "
               << options.scale
               << "x; auto-reload enabled (100 ms scan, 200 ms debounce). F5 forces reload.\n";
     std::cerr << "Layout: " << path << "\nSample data: " << data << '\n';

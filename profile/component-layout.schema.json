@@ -46,6 +46,9 @@
           "minLength": 1,
           "pattern": "\\.png$"
         },
+        "align": {
+          "enum": ["horizontal", "vertical", "both"]
+        },
         "x": {
           "type": "integer",
           "minimum": 0,
@@ -57,6 +60,47 @@
           "minimum": 0,
           "maximum": 239,
           "default": 0
+        }
+      },
+      "allOf": [
+        {"if": {"required": ["align"], "properties": {"align": {"enum": ["horizontal", "both"]}}}, "then": {"not": {"required": ["x"]}}},
+        {"if": {"required": ["align"], "properties": {"align": {"enum": ["vertical", "both"]}}}, "then": {"not": {"required": ["y"]}}}
+      ]
+    },
+    "text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 1024,
+          "pattern": "^[^{}]*$"
+        },
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 319,
+          "default": 0
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 239,
+          "default": 0
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$"
+        },
+        "visible": {
+          "enum": [
+            "always",
+            "data",
+            "empty"
+          ]
         }
       }
     }
@@ -127,6 +171,13 @@
             "items": {
               "$ref": "#/$defs/image"
             }
+          },
+          "texts": {
+            "type": "array",
+            "maxItems": 256,
+            "items": {
+              "$ref": "#/$defs/text"
+            }
           }
         }
       }
@@ -136,6 +187,13 @@
       "maxItems": 256,
       "items": {
         "$ref": "#/$defs/image"
+      }
+    },
+    "texts": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/text"
       }
     }
   }

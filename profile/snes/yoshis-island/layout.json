@@ -7,11 +7,6 @@
   "images": [],
   "components": [
     {
-      "name": "game.title",
-      "x": 16,
-      "y": 16
-    },
-    {
       "name": "session.status",
       "x": 16,
       "y": 32
@@ -28,12 +23,16 @@
       "y": 80,
       "components": [
         {
-          "name": "stars.label"
-        },
-        {
           "name": "stars.value",
           "x": 0,
           "y": 12
+        }
+      ],
+      "texts": [
+        {
+          "text": "STARS",
+          "color": "#C0D1B7",
+          "visible": "data"
         }
       ]
     },
@@ -42,12 +41,16 @@
       "y": 80,
       "components": [
         {
-          "name": "red_coins.label"
-        },
-        {
           "name": "red_coins.value",
           "x": 0,
           "y": 12
+        }
+      ],
+      "texts": [
+        {
+          "text": "RED COINS",
+          "color": "#C0D1B7",
+          "visible": "data"
         }
       ]
     },
@@ -56,14 +59,27 @@
       "y": 80,
       "components": [
         {
-          "name": "flowers.label"
-        },
-        {
           "name": "flowers.value",
           "x": 0,
           "y": 12
         }
+      ],
+      "texts": [
+        {
+          "text": "FLOWERS",
+          "color": "#C0D1B7",
+          "visible": "data"
+        }
       ]
+    }
+  ],
+  "texts": [
+    {
+      "text": "Yoshi's Island",
+      "x": 16,
+      "y": 16,
+      "color": "#8DE69D",
+      "visible": "always"
     }
   ]
 }

@@ -6,11 +6,6 @@
   "background-color": "#292Eb6",
   "components": [
     {
-      "name": "game.title",
-      "x": 8,
-      "y": 8
-    },
-    {
       "name": "lives.value",
       "x": 64,
       "y": 40
@@ -46,41 +41,6 @@
       "y": 166
     },
     {
-      "name": "session.read_only",
-      "x": 8,
-      "y": 212
-    },
-    {
-      "name": "lives.label",
-      "x": 8,
-      "y": 40
-    },
-    {
-      "name": "coins.label",
-      "x": 8,
-      "y": 58
-    },
-    {
-      "name": "score.label",
-      "x": 8,
-      "y": 76
-    },
-    {
-      "name": "time.label",
-      "x": 8,
-      "y": 94
-    },
-    {
-      "name": "world.level.label",
-      "x": 8,
-      "y": 166
-    },
-    {
-      "name": "dragon_coins.label",
-      "x": 8,
-      "y": 148
-    },
-    {
       "name": "dragon_coins.value",
       "x": 64,
       "y": 148
@@ -100,6 +60,64 @@
           "y": 4
         }
       ]
+    }
+  ],
+  "texts": [
+    {
+      "text": "Super Mario World",
+      "x": 8,
+      "y": 8,
+      "color": "#64DC82",
+      "visible": "always"
+    },
+    {
+      "text": "READ ONLY",
+      "x": 8,
+      "y": 212,
+      "color": "#EBF0F5",
+      "visible": "data"
+    },
+    {
+      "text": "LIVES",
+      "x": 8,
+      "y": 40,
+      "color": "#96A5B4",
+      "visible": "data"
+    },
+    {
+      "text": "COINS",
+      "x": 8,
+      "y": 58,
+      "color": "#96A5B4",
+      "visible": "data"
+    },
+    {
+      "text": "SCORE",
+      "x": 8,
+      "y": 76,
+      "color": "#96A5B4",
+      "visible": "data"
+    },
+    {
+      "text": "TIME",
+      "x": 8,
+      "y": 94,
+      "color": "#96A5B4",
+      "visible": "data"
+    },
+    {
+      "text": "LEVEL",
+      "x": 8,
+      "y": 166,
+      "color": "#96A5B4",
+      "visible": "data"
+    },
+    {
+      "text": "DRAGON COINS",
+      "x": 8,
+      "y": 148,
+      "color": "#96A5B4",
+      "visible": "data"
     }
   ]
 }

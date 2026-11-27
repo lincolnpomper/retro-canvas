@@ -19,8 +19,8 @@ def create_game(root, game_id, title, system):
         raise ValueError('Game ID must contain lowercase letters, digits and single hyphens.')
     if not re.fullmatch(r'[a-z0-9]+', system):
         raise ValueError('System must contain lowercase letters and digits.')
-    if not title.strip() or '\n' in title or '\r' in title:
-        raise ValueError('Title must be nonempty and fit on one line.')
+    if not title.strip() or any(c in title for c in '\n\r{}'):
+        raise ValueError('Title must be nonempty, fit on one line and not contain braces.')
     composite_id = system + '-' + game_id
     index_path = root / 'profile/index.json'
     index = json.loads(index_path.read_text(encoding='utf-8'))
@@ -30,17 +30,15 @@ def create_game(root, game_id, title, system):
     sample = root / 'workshop/sample-data' / system / (composite_id + '.json')
     if composite_id in index['profiles'] or package.exists() or sample.exists():
         raise ValueError('Game ID, asset directory or sample data already exists; nothing was overwritten.')
-    catalog = {'version': 1, 'profile': composite_id, 'components': {
-        'game.title': {'type': 'text', 'text': '{title}', 'color': '#41DCE6', 'visible': 'always',
-                       'description': 'Game title'}}}
+    catalog = {'version': 1, 'profile': composite_id, 'components': {}}
     layout = {'$schema': '../../component-layout.schema.json', 'profile': composite_id,
               'width': 320, 'height': 240, 'background-color': '#090E16',
-              'images': [], 'components': [{'name': 'game.title', 'x': 8, 'y': 8}], 'containers': []}
+              'images': [], 'components': [], 'texts': [{'text': title, 'x': 8, 'y': 8, 'color': '#41DCE6'}], 'containers': []}
     # The Workshop requires a nonempty values object. This placeholder is not a game field.
     simulated = {'version': 1, 'profile': composite_id, 'title': title,
-                 'values': {'placeholder': 0}, 'scenarios': {'normal': {}}}
+                 'values': {'placeholder': 0}}
     readme = ('# Component catalog\n\nThis package is a simulated design scaffold; it has no game memory support yet.\n\n'
-              '| Component | Description |\n| --- | --- |\n| `game.title` | Game title |\n\n'
+              'The layout contains a title in `texts`. No dynamic components are available yet.\n\n'
               'Additional game fields require a developer to implement and validate a profile. '
               'Use `images` in the layout for decorative PNGs.\n\n'
               'See [the component guide](../../../assets/COMPONENTS.md).\n')

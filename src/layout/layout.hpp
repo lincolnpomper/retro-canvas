@@ -47,7 +47,7 @@ Layout load_layout(const std::filesystem::path &, const std::filesystem::path &a
 std::filesystem::path sample_data_path(const std::filesystem::path &, const std::string &);
 std::filesystem::path resolve_layout(const std::filesystem::path &assets,
                                      const std::string &profile = "");
-Sample load_sample_data(const std::filesystem::path &, const std::string &scenario);
+Sample load_sample_data(const std::filesystem::path &);
 void validate_sample_data(const Layout &, const std::filesystem::path &);
 bool visible(const Element &, const Sample &);
 std::string format_text(const std::string &, const Sample &);

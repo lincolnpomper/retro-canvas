@@ -52,7 +52,7 @@ std::pair<int, int> png_dimensions(const std::filesystem::path &root, const std:
 
 Json expand_components(const Json &source, const std::filesystem::path &path, Layout *tree) {
     only(source, {"$schema", "profile", "width", "height", "background-color", "background-image",
-                  "images", "components", "containers"});
+                  "images", "components", "texts", "containers"});
     auto profile = source.at("profile").get<std::string>();
     if (profile.empty())
         throw std::runtime_error("layout profile must not be empty");
@@ -75,12 +75,39 @@ Json expand_components(const Json &source, const std::filesystem::path &path, La
         return result;
     };
     Json catalog;
-    unsigned image_index = 0;
+    if (std::filesystem::exists(path.parent_path() / "components.json")) {
+        catalog = read(path.parent_path() / "components.json");
+        if (catalog.at("version") != 1 || !catalog.at("components").is_object())
+            throw std::runtime_error("invalid component catalog");
+        if (catalog.contains("profile") && catalog.at("profile") != profile)
+            throw std::runtime_error("layout and catalog profile mismatch");
+        for (const auto &definition : catalog.at("components"))
+            if (definition.value("type", std::string()) == "text" &&
+                definition.value("text", std::string()).find('{') == std::string::npos)
+                throw std::runtime_error("fixed text belongs in layout texts");
+    }
+    unsigned image_index = 0, text_index = 0;
+    auto append_texts = [&](const Json &entries, int parent_x, int parent_y) {
+        for (const auto &entry : entries) {
+            only(entry, {"text", "x", "y", "color", "visible"});
+            auto text = entry.at("text").get<std::string>();
+            if (text.find_first_of("{}") != std::string::npos)
+                throw std::runtime_error("layout texts must be fixed; use components for dynamic text");
+            Json e = {{"id", "__text_" + std::to_string(text_index++)}, {"type", "text"},
+                      {"text", entry.at("text")}, {"color", entry.value("color", std::string("#FFFFFF"))},
+                      {"visible", entry.value("visible", std::string("always"))}, {"scale", 1},
+                      {"x", parent_x + coordinate(entry, "x", ScreenWidth - 1)},
+                      {"y", parent_y + coordinate(entry, "y", ScreenHeight - 1)}};
+            expanded["elements"].push_back(std::move(e));
+            if (expanded["elements"].size() > 256)
+                throw std::runtime_error("layout exceeds 256 elements");
+        }
+    };
     auto append = [&](const Json &instances, int parent_x, int parent_y,
                       std::vector<Component> &placements, bool decorative) {
         for (const auto &instance : instances) {
             if (decorative) {
-                only(instance, {"image", "x", "y"});
+                only(instance, {"image", "x", "y", "align"});
                 if (!instance.contains("image"))
                     throw std::runtime_error("image entry requires image");
             } else {
@@ -119,10 +146,27 @@ Json expand_components(const Json &source, const std::filesystem::path &path, La
             e["id"] = id;
             e["x"] = placement.x + parent_x;
             e["y"] = placement.y + parent_y;
+            if (decorative && instance.contains("align")) {
+                auto align = instance.at("align").get<std::string>();
+                if (align != "horizontal" && align != "vertical" && align != "both")
+                    throw std::runtime_error("image align must be horizontal, vertical or both");
+                bool horizontal = align != "vertical", vertical = align != "horizontal";
+                if ((horizontal && instance.contains("x")) || (vertical && instance.contains("y")))
+                    throw std::runtime_error("image coordinate conflicts with alignment");
+                auto size = png_dimensions(path.parent_path(), placement.image);
+                auto width = source.at("width").get<int>(), height = source.at("height").get<int>();
+                if (size.first > width || size.second > height)
+                    throw std::runtime_error("aligned image exceeds canvas");
+                if (horizontal) e["x"] = (width - size.first) / 2;
+                if (vertical) e["y"] = (height - size.second) / 2;
+            }
             auto type = e.at("type").get<std::string>();
-            if (type == "text")
+            if (type == "text") {
+                auto value = e.at("text").get<std::string>();
+                if (value.find('{') == std::string::npos)
+                    throw std::runtime_error("fixed text belongs in layout texts");
                 e["scale"] = 1;
-            else {
+            } else {
                 int width = 0, height = 0;
                 if (type == "state_image") {
                     for (const auto &[value, file] : e.at("states").items()) {
@@ -154,13 +198,15 @@ Json expand_components(const Json &source, const std::filesystem::path &path, La
     parsed.profile = profile;
     append(list(source, "images"), 0, 0, parsed.images, true);
     append(list(source, "components"), 0, 0, parsed.components, false);
+    append_texts(list(source, "texts"), 0, 0);
     for (const auto &entry : list(source, "containers")) {
-        only(entry, {"x", "y", "images", "components"});
+        only(entry, {"x", "y", "images", "components", "texts"});
         Container container;
         container.x = coordinate(entry, "x", ScreenWidth - 1);
         container.y = coordinate(entry, "y", ScreenHeight - 1);
         append(list(entry, "images"), container.x, container.y, container.images, true);
         append(list(entry, "components"), container.x, container.y, container.components, false);
+        append_texts(list(entry, "texts"), container.x, container.y);
         parsed.containers.push_back(std::move(container));
     }
     if (tree) {

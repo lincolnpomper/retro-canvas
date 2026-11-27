@@ -2,11 +2,11 @@
 
 The Workshop displays simulated data and reloads layouts and PNGs when they are
 saved. It does not require a ROM or RetroArch. ROMs and saves are not stored in the project.
-For a live macOS game session, use `scripts/test-game-macos.sh` with the full
+For a live macOS game session, use `scripts/run-game-macos.sh` with the full
 path to a ROM outside the checkout; that is separate from the simulated Workshop.
 
 ```sh
-./scripts/workshop.sh snes-super-metroid low-energy --scale 2
+./scripts/workshop.sh snes-super-metroid --scale 2
 ./scripts/workshop.sh snes-super-mario-world --layout /path/to/layouts-in-progress/snes/super-mario-world.json --scale 2
 ./scripts/workshop.sh snes-super-mario-world --sample-data /path/to/data.json
 ```
@@ -16,8 +16,12 @@ in a `layouts-in-progress/` directory outside the checkout, and select one with
 `--layout FILE`. An alternate layout uses its
 `profile` to find the production catalog and PNGs when it has no local catalog.
 Background images can be beside the alternate layout or in the game package.
-Simulated data and scenarios are in `workshop/sample-data/`. The Workshop watches
+Each game has one simulated data file in `workshop/sample-data/<system>/<profile>.json`. Edit its `values` to preview changes; optional `state` and `error` fields can simulate a different session state. The Workshop watches
 layout, catalog, PNGs and sample data; invalid edits retain the last valid scene.
+For example, edit `values.energy` in the Super Metroid sample file and save;
+the preview updates without restarting. To preview an unavailable game, add
+`"state": "WAITING"` (and optionally an `error` string); remove `state` to
+return to normal simulated data. These edits never affect the running game.
 Save a correction to retry, or press F5. Esc closes the window. During gameplay,
 F5 reloads manually. Zoom accepts integer values from 1× to 6×.
 
@@ -33,7 +37,7 @@ python3 scripts/new-game.py my-game --system snes --title "My Game"
 ./scripts/validate-layouts.sh profile/snes/my-game/layout.json
 ```
 
-The command creates a game asset directory, a minimal title component and layout,
+The command creates a game asset directory, a layout with a fixed title in `texts`,
 and simulated Workshop data, then registers the default layout in `profile/index.json`.
 The current scaffold creates the default layout; it does not create or manage drafts.
 It refuses to overwrite an existing game or sample file. The `placeholder` value

@@ -21,6 +21,12 @@ and memory limits. An error or invalid output clears the sample. Scripts are
 packaged beside their profiles and can express game-specific rules while memory
 transport, ROM identification and snapshot checks stay in the application.
 
+An experimental profile may define `indirect` fields relative to a guarded
+pointer. The runtime bounds-checks and aligns the pointer, reads the pointed-to
+fields twice, checks the specified indirect guards, and checks the base guards
+and emulator status again. Invalid pointers and inconsistent samples clear the
+display. FE8 uses this for the active unit; its lifecycle still needs validation.
+
 The Super Mario World interpreter accepts normal gameplay and the mushroom
 growth state and the shrinking animation after damage. In a macOS gameplay test, the panel remained live during growth
 and cleared after a lost life and return to the map. It uses current memory

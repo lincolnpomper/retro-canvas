@@ -2,26 +2,12 @@
   "version": 1,
   "profile": "snes-super-metroid",
   "components": {
-    "game.title": {
-      "type": "text",
-      "text": "{title}",
-      "color": "#41DCE6",
-      "visible": "always",
-      "description": "game / title"
-    },
     "session.status": {
       "type": "text",
       "text": "{state}",
       "color": "#96A5B4",
       "visible": "always",
       "description": "session / status"
-    },
-    "energy.label": {
-      "type": "text",
-      "text": "ENERGY",
-      "color": "#96A5B4",
-      "visible": "data",
-      "description": "energy / label"
     },
     "energy.value": {
       "type": "text",
@@ -35,16 +21,9 @@
       "field": "energy",
       "maximum": "max_energy",
       "visible": "data",
-      "file": "images/placeholder-energy-full.png",
-      "empty_file": "images/placeholder-energy-empty.png",
+      "file": "images/energy-full.png",
+      "empty_file": "images/energy-empty.png",
       "description": "energy / bar"
-    },
-    "ammo.missile.label": {
-      "type": "text",
-      "text": "MISSILES",
-      "color": "#96A5B4",
-      "visible": "data",
-      "description": "ammo / missile / label"
     },
     "ammo.missile.value": {
       "type": "text",
@@ -53,26 +32,12 @@
       "visible": "data",
       "description": "ammo / missile / value"
     },
-    "ammo.super_missile.label": {
-      "type": "text",
-      "text": "SUPER MISSILES",
-      "color": "#96A5B4",
-      "visible": "data",
-      "description": "ammo / super_missile / label"
-    },
     "ammo.super_missile.value": {
       "type": "text",
       "text": "{supers} / {max_supers}",
       "color": "#EBF0F5",
       "visible": "data",
       "description": "ammo / super_missile / value"
-    },
-    "ammo.power_bomb.label": {
-      "type": "text",
-      "text": "POWER BOMBS",
-      "color": "#96A5B4",
-      "visible": "data",
-      "description": "ammo / power_bomb / label"
     },
     "ammo.power_bomb.value": {
       "type": "text",
@@ -102,31 +67,6 @@
       "visible": "empty",
       "description": "session / message"
     },
-    "session.read_only": {
-      "type": "text",
-      "text": "READ ONLY",
-      "color": "#96A5B4",
-      "visible": "data",
-      "description": "session / read_only"
-    },
-    "ammo.missile.icon": {
-      "type": "image",
-      "file": "images/placeholder-missile.png",
-      "visible": "data",
-      "description": "ammo / missile / icon"
-    },
-    "ammo.super_missile.icon": {
-      "type": "image",
-      "file": "images/placeholder-super-missile.png",
-      "visible": "data",
-      "description": "ammo / super_missile / icon"
-    },
-    "ammo.power_bomb.icon": {
-      "type": "image",
-      "file": "images/placeholder-power-bomb.png",
-      "visible": "data",
-      "description": "ammo / power_bomb / icon"
-    },
     "energy.reserve.value": {
       "type": "text",
       "text": "{reserve_energy} / {max_reserve_energy}",
@@ -147,6 +87,24 @@
       "color": "#EBF0F5",
       "visible": "data",
       "description": "equipment.beams.value"
+    },
+    "ammo.missile.icon": {
+      "type": "image",
+      "file": "images/missile.png",
+      "visible": "data",
+      "description": "ammo / missile / icon"
+    },
+    "ammo.super_missile.icon": {
+      "type": "image",
+      "file": "images/super-missile.png",
+      "visible": "data",
+      "description": "ammo / super_missile / icon"
+    },
+    "ammo.power_bomb.icon": {
+      "type": "image",
+      "file": "images/power-bomb.png",
+      "visible": "data",
+      "description": "ammo / power_bomb / icon"
     }
   }
 }

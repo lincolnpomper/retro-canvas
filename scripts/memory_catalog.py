@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 lines=['# Memory catalog — US profiles','',
-       'Data documented in public sources. Fusion was read during gameplay and map screens in RetroArch on Mac; see the report to distinguish observed reads from visual comparison. Zero Mission and FE8 have not been validated during real gameplay.',
+       'Data documented in public sources. Fusion was read during gameplay and map screens in RetroArch on Mac. FE8 has an initial selected-unit HP observation; other fields and transitions need validation. Zero Mission gameplay validation is pending.',
        'Addresses are on the GBA bus, not RetroAchievements offsets.','']
 for path in sorted((ROOT/'profile').glob('*/*/profile.json')):
  p=json.loads(path.read_text())
@@ -19,7 +19,7 @@ for path in sorted((ROOT/'profile').glob('*/*/profile.json')):
   lines += ['', 'Coordinates are internal game units, not panel pixels. Equipment and map flags are still shown in hexadecimal.','']
  else:
   lines += [f"Active unit pointer: `{p['active_unit_pointer']}` (`gActiveUnit`).",
-    'Experimental opt-in profile: the active unit may remain referenced outside the map; its lifecycle still needs validation.',
+    'Experimental profile: the active unit may remain referenced after deselection. A selected allied unit and its hidden/action state are required; lifecycle behavior still needs validation.',
     'It is not necessarily the unit under the cursor.','',
     '| Unit field | Offset | Bytes |','|---|---:|---:|']
   for name,spec in p['unit_fields'].items():lines.append(f"| {name} | `+0x{spec['offset']:02x}` | {spec['size']} |")

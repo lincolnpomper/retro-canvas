@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Linux ARM64 and install a separate game-specific test Port over SSH."""
+"""Install a separate game-specific test Port over SSH, optionally building first."""
 import argparse
 import hashlib
 import json
@@ -25,6 +25,8 @@ def run(args,**kwargs):
 
 
 def check_arm64(binary):
+    if not binary.is_file():
+        raise ValueError(f'Console executable not found: {binary}. Run with --build to compile it first, or specify an existing executable with --binary.')
     header=binary.read_bytes()[:20]
     if len(header)!=20 or header[:6]!=b'\x7fELF\x02\x01' or int.from_bytes(header[18:20],'little')!=183:
         raise ValueError('Expected a Linux ARM64 ELF executable, not a Mac/Windows binary')
@@ -127,21 +129,27 @@ def main():
     saves=parser.add_mutually_exclusive_group()
     saves.add_argument('--save',help='Existing save path ON THE CONSOLE; copied into a new test session')
     saves.add_argument('--local-save',type=Path,help='Upload a local SRAM save for this test Port; copied into each new session')
-    parser.add_argument('--binary',type=Path,help='Use an already-built Linux ARM64 executable instead of building')
-    parser.add_argument('--image',default='retro-canvas-build:lua54-ubuntu24.04',help='Docker build image; default can be built automatically')
+    binaries=parser.add_mutually_exclusive_group()
+    binaries.add_argument('--build',action='store_true',help='Build the Linux ARM64 executable before deployment')
+    binaries.add_argument('--binary',type=Path,help='Use a different existing Linux ARM64 executable (default: build/rocknix/retro-canvas)')
+    parser.add_argument('--image',help='Docker build image for --build; default can be built automatically')
     args=parser.parse_args()
+    if args.image and not args.build:parser.error('--image requires --build')
     if not re.fullmatch(r'[A-Za-z0-9_@.:-]+',args.host) or args.host.startswith('-'):parser.error('Invalid SSH host')
     info=resolve_game(args.game)
     local_save=args.local_save.expanduser().resolve() if args.local_save else None
     if local_save is not None and not local_save.is_file():
         parser.error('Local save file not found: '+str(local_save))
+    binary = None if args.build else (args.binary or ROOT/'build/rocknix/retro-canvas').resolve()
+    if binary is not None:check_arm64(binary)
     for tool in ('ssh','scp'):
         if not shutil.which(tool):parser.error('Install OpenSSH Client: missing '+tool)
     # No shell=True: Windows paths, spaces and remote paths stay argument values.
     ssh=['ssh','-o','BatchMode=yes','-o','ConnectTimeout=10',args.host]
     run(ssh+['true'])
-    binary=args.binary.resolve() if args.binary else build(args.image)
-    check_arm64(binary)
+    if args.build:
+        binary=build(args.image or 'retro-canvas-build:lua54-ubuntu24.04')
+        check_arm64(binary)
     identifier=uuid.uuid4().hex
     staging='/storage/.cache/retro-canvas-deploy-'+identifier
     with tempfile.TemporaryDirectory(prefix='companion-deploy-') as folder:
