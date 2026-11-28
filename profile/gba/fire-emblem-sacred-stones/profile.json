@@ -1,7 +1,7 @@
 {
   "id": "gba-fire-emblem-sacred-stones",
   "title": "Fire Emblem The Sacred Stones",
-  "kind": "fe8",
+  "initials": "FE",
   "code": "BE8E",
   "revision": 0,
   "sha1": "c25b145e37456171ada4b0d440bf88a19f4d509f",

@@ -1,4 +1,6 @@
 import os
+import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -29,8 +31,13 @@ class CleanSessionsTests(unittest.TestCase):
             ps = fakebin / 'ps'
             ps.write_text('#!/bin/sh\nexit 0\n')
             ps.chmod(0o755)
-            env = {**os.environ, 'RETRO_CANVAS_DATA_DIR': str(data), 'PATH': str(fakebin) + os.pathsep + os.environ['PATH']}
-            command = [sys.executable, str(ROOT / 'scripts/internal/clean_runs.py')]
+            settings_file = root / 'settings.json'
+            settings_file.write_text(json.dumps({'test_sessions': str(data)}))
+            helper = (ROOT / 'scripts/internal/settings.py').read_text().replace("path = path or Path.home() / 'Library/Application Support/Retro Canvas/settings.json'", f'path = path or Path({str(settings_file)!r})')
+            (root / 'settings.py').write_text(helper)
+            shutil.copy(ROOT / 'scripts/internal/clean_runs.py', root / 'clean_runs.py')
+            env = {**os.environ, 'PATH': str(fakebin) + os.pathsep + os.environ['PATH']}
+            command = [sys.executable, str(root / 'clean_runs.py')]
             subprocess.run(command, env=env, check=True, capture_output=True, text=True)
             self.assertTrue(session.exists())
             subprocess.run(command + ['--apply'], env=env, check=True, capture_output=True, text=True)

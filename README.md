@@ -35,11 +35,15 @@ With a compatible ROM and optional save, run one game at a time:
 ```
 
 The launcher opens RetroArch and the companion in separate windows and copies the
-ROM and save into an isolated `~/Documents/Retro-Canvas/testing/session-*` (override with `RETRO_CANVAS_DATA_DIR`) session. Sessions are retained by default with their progress, logs and captures; use
+ROM and save into an isolated the configured test sessions directory (default `~/Documents/Retro-Canvas/testing/session-*`) session. Sessions are retained by default with their progress, logs and captures; use
 `--discard-session` to remove a successful session. Errors preserve the session. The original save is preserved. See the
 [Mac session guide](docs/RETROARCH_COMPANION.md).
 
 ## Designer
+
+The native macOS [Retro Canvas Command Center](command-center/README.md) provides
+buttons for the Workshop, layout validation, game testing, and development tools.
+The Windows application is planned separately.
 
 See the proposed policy on artwork, game resources, and local extraction in
 [art and extraction](docs/ART_AND_EXTRACTION.md). Reference resources must be

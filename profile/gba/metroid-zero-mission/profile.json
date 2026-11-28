@@ -1,11 +1,11 @@
 {
   "id": "gba-metroid-zero-mission",
   "title": "Metroid Zero Mission",
+  "initials": "ZM",
   "code": "BMXE",
   "revision": 0,
   "sha1": "5de8536afe1f0078ee6fe1089f890e8c7aa0a6e8",
   "crc32": "5c61a844",
-  "kind": "metroid",
   "gameplay_mode": 4,
   "gameplay_submode": 2,
   "map_mode": 5,

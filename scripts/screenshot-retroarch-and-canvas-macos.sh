@@ -1,9 +1,11 @@
 #!/bin/bash
 # Capture the running local RetroArch session and a fresh Retro Canvas snapshot.
 set -euo pipefail
-cd "$(dirname "$0")/.."
-data_dir="${RETRO_CANVAS_DATA_DIR:-$HOME/Documents/Retro-Canvas/testing}"
-screens="${RETRO_CANVAS_SCREENSHOTS_DIR:-$HOME/Documents/Retro-Canvas/screenshots}"
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+workspace="$(python3 "$script_dir/internal/settings.py" workspace)"
+cd "$workspace"
+data_dir="$(python3 "$script_dir/internal/settings.py" test_sessions)"
+screens="$(python3 "$script_dir/internal/settings.py" screenshots)"
 if [ "$#" -gt 1 ]; then echo "Usage: $0 [SESSION_DIR]" >&2; exit 2; fi
 if [ "$#" -eq 1 ]; then
   session="$1"
@@ -26,6 +28,9 @@ scale_args=()
 if [ -f "$session/profile-id.txt" ]; then
   scale_args+=(--initial-profile "$(cat "$session/profile-id.txt")")
 fi
+if [ -f "$session/layout-path.txt" ]; then
+  scale_args+=(--layout "$(cat "$session/layout-path.txt")")
+fi
 if [ -f "$session/retroarch.pid" ] && [ -f "$session/game-geometry.txt" ]; then
   read -r game_width game_height game_scale < "$session/game-geometry.txt"
   scale_args+=(--game-scale "$game_scale" --game-pid "$(cat "$session/retroarch.pid")" --game-log "$session/retroarch.log" --game-width "$game_width" --game-height "$game_height" --game-scale "$game_scale")
@@ -39,9 +44,11 @@ import json, sys
 folder = Path(sys.argv[1])
 Path(sys.argv[2]).write_text(json.dumps({p.name: [p.stat().st_mtime_ns, p.stat().st_size] for p in folder.glob('*.png') if p.is_file()}))
 PYBEFORE
-: "${RETROARCH:=/Applications/RetroArch.app/Contents/MacOS/RetroArch}"
-"$RETROARCH" --command "SCREENSHOT;127.0.0.1;$port"
-./build/native/retro-canvas --port "$port" --seconds 2 ${scale_args[@]+"${scale_args[@]}"} --capture-dir "$work/panel"
+retroarch="$(python3 "$script_dir/internal/settings.py" retroarch)"
+"$retroarch" --command "SCREENSHOT;127.0.0.1;$port"
+bundled_binary="$script_dir/../../bin/retro-canvas"
+if [ -x "$bundled_binary" ]; then companion_binary="$bundled_binary"; else companion_binary=./build/native/retro-canvas; fi
+"$companion_binary" --port "$port" --seconds 2 ${scale_args[@]+"${scale_args[@]}"} --capture-dir "$work/panel"
 python3 - "$session/captures" "$work/before.json" "$work/top.png" "$work/panel" "$work/bottom.png" <<'PYCOPY'
 from pathlib import Path
 import json, shutil, sys, time

@@ -1,12 +1,9 @@
 # Retro Canvas development commands
 
-The examples use the zsh variables configured on this Mac: `ROMS_SNES`,
-`ROMS_GBA`, and `RETRO_CANVAS_TEST_SAVES`. These variables are defined in
-`~/.zshrc`; `ROMS_GBA` points to `/Volumes/Liszt/ROMs/gba-canvas`, which
-contains the extracted GBA ROMs, and `RETRO_CANVAS_TEST_SAVES` points to
-`~/Documents/Retro-Canvas/test-saves`. Open a new terminal or run
-`source ~/.zshrc` to load them. The ROM volume must be mounted for paths under
-`/Volumes/Liszt` to work.
+The examples use explicit ROM and save paths. Replace `/path/to/...` with your own files.
+The Command Center and scripts share `~/Library/Application Support/Retro Canvas/settings.json`;
+use Settings in the app to configure the workspace, output folders, RetroArch and console host.
+Changing a folder does not move existing files.
 
 Run the commands below from the project root:
 
@@ -14,7 +11,7 @@ Run the commands below from the project root:
 cd /Users/lincoln/Developer/retro-canvas
 ```
 
-In live game mode, `run-game-macos.sh` opens **RetroArch and Retro Canvas together**. The ROMs for the first three games below were verified at the listed paths against the current profiles.
+In live game mode, `run-game-macos.sh` opens **RetroArch and Retro Canvas together**. The ROM must match a supported profile.
 
 ## Build and deploy
 
@@ -46,14 +43,14 @@ use the test command under [Screenshots and checks](#screenshots-and-checks).
 
 | Example | Command |
 |---|---|
-| Super Metroid with a save, 2× scale | `./scripts/run-game-macos.sh "${ROMS_SNES}/Super Metroid (Japan, USA) (En,Ja).sfc" --save "${RETRO_CANVAS_TEST_SAVES}/snes/super-metroid/jediking12-midgame/Super Metroid.srm" --game-scale 2` |
-| Super Metroid with a 100% save, 3× scale | `./scripts/run-game-macos.sh "${ROMS_SNES}/Super Metroid (Japan, USA) (En,Ja).sfc" --save "${RETRO_CANVAS_TEST_SAVES}/snes/super-metroid/shadow-strider-100-percent/test.srm" --game-scale 3` |
-| Super Metroid starting a new game | `./scripts/run-game-macos.sh "${ROMS_SNES}/Super Metroid (Japan, USA) (En,Ja).sfc" --game-scale 2` |
-| Super Mario World with a save | `./scripts/run-game-macos.sh "${ROMS_SNES}/Super Mario World (U).smc" --save "${RETRO_CANVAS_TEST_SAVES}/snes/super-mario-world/bert-sampson-partial/test.srm" --game-scale 2` |
-| Metroid Fusion with a save | `./scripts/run-game-macos.sh "${ROMS_GBA}/Metroid - Fusion (U)(GBANow).gba" --save "${RETRO_CANVAS_TEST_SAVES}/gba/metroid-fusion/legato-rey-endgame/test.srm" --game-scale 2` |
-| Metroid Zero Mission with a save | `./scripts/run-game-macos.sh "${ROMS_GBA}/Metroid - Zero Mission (U) [!].gba" --save "${RETRO_CANVAS_TEST_SAVES}/gba/metroid-zero-mission/zophar-5904/test.srm" --game-scale 2` |
-| Sacred Stones experimental selected-unit panel | `./scripts/run-game-macos.sh "${ROMS_GBA}/Fire Emblem - The Sacred Stones (U)(TrashMan).gba" --save "${RETRO_CANVAS_TEST_SAVES}/gba/fire-emblem-sacred-stones/zophar-36346/test.srm" --game-scale 2` |
-| Run for 30 seconds, deleting the session if it succeeds | `./scripts/run-game-macos.sh "${ROMS_SNES}/Super Metroid (Japan, USA) (En,Ja).sfc" --game-scale 2 --seconds 30 --discard-session` |
+| Super Metroid with a save, 2× scale | `./scripts/run-game-macos.sh "/path/to/snes-roms/Super Metroid (Japan, USA) (En,Ja).sfc" --save "/path/to/test-saves/snes/super-metroid/jediking12-midgame/Super Metroid.srm" --game-scale 2` |
+| Super Metroid with a 100% save, 3× scale | `./scripts/run-game-macos.sh "/path/to/snes-roms/Super Metroid (Japan, USA) (En,Ja).sfc" --save "/path/to/test-saves/snes/super-metroid/shadow-strider-100-percent/test.srm" --game-scale 3` |
+| Super Metroid starting a new game | `./scripts/run-game-macos.sh "/path/to/snes-roms/Super Metroid (Japan, USA) (En,Ja).sfc" --game-scale 2` |
+| Super Mario World with a save | `./scripts/run-game-macos.sh "/path/to/snes-roms/Super Mario World (U).smc" --save "/path/to/test-saves/snes/super-mario-world/bert-sampson-partial/test.srm" --game-scale 2` |
+| Metroid Fusion with a save | `./scripts/run-game-macos.sh "/path/to/gba-roms/Metroid - Fusion (U)(GBANow).gba" --save "/path/to/test-saves/gba/metroid-fusion/legato-rey-endgame/test.srm" --game-scale 2` |
+| Metroid Zero Mission with a save | `./scripts/run-game-macos.sh "/path/to/gba-roms/Metroid - Zero Mission (U) [!].gba" --save "/path/to/test-saves/gba/metroid-zero-mission/zophar-5904/test.srm" --game-scale 2` |
+| Sacred Stones experimental selected-unit panel | `./scripts/run-game-macos.sh "/path/to/gba-roms/Fire Emblem - The Sacred Stones (U)(TrashMan).gba" --save "/path/to/test-saves/gba/fire-emblem-sacred-stones/zophar-36346/test.srm" --game-scale 2` |
+| Run for 30 seconds, deleting the session if it succeeds | `./scripts/run-game-macos.sh "/path/to/snes-roms/Super Metroid (Japan, USA) (En,Ja).sfc" --game-scale 2 --seconds 30 --discard-session` |
 | Show all launcher options | `./scripts/run-game-macos.sh --help` |
 
 The Fusion, Zero Mission and Sacred Stones files in `gba-canvas` match their

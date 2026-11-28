@@ -1,8 +1,8 @@
 {
   "id": "snes-super-metroid",
   "title": "Super Metroid",
+  "initials": "SM",
   "system": "snes",
-  "kind": "super_metroid",
   "sha1": "da957f0d63d14cb441d215462904c4fa8519c613",
   "crc32": "d63ed5f8",
   "gameplay_mode": 8,

@@ -17,5 +17,5 @@ Edit `workshop/sample-data/gba/gba-fire-emblem-sacred-stones.json` to try differ
 To run the experimental layout alongside the game on macOS:
 
 ```sh
-./scripts/run-game-macos.sh "${ROMS_GBA}/Fire Emblem - The Sacred Stones (U)(TrashMan).gba" --save "${RETRO_CANVAS_TEST_SAVES}/gba/fire-emblem-sacred-stones/zophar-36346/test.srm" --game-scale 2
+./scripts/run-game-macos.sh "/path/to/gba-roms/Fire Emblem - The Sacred Stones (U)(TrashMan).gba" --save "/path/to/test-saves/gba/fire-emblem-sacred-stones/zophar-36346/test.srm" --game-scale 2
 ```

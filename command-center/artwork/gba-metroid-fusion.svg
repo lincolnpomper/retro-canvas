@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="110" viewBox="0 0 160 110">
+  <g font-family="Menlo, monospace">
+    <rect x="5" y="4" width="150" height="102" fill="#3C7792"/>
+    <rect x="9" y="8" width="142" height="94" fill="#0B1928"/>
+    <text x="17" y="19.8" font-size="8" fill="#72D7E1" font-weight="bold">FUSION</text>
+    <text x="17" y="35.95" font-size="7" fill="#EDEAF2">ENERGY</text>
+    <text x="91" y="35.95" font-size="7" fill="#EDEAF2">399 / 499</text>
+    <rect x="17" y="42" width="121" height="5" fill="#3C4054"/>
+    <rect x="17" y="42" width="96.8" height="5" fill="#59D0D4"/>
+    <text x="17" y="60.95" font-size="7" fill="#EDEAF2">MISSILES</text>
+    <text x="98" y="60.95" font-size="7" fill="#EDEAF2">67 / 70</text>
+    <rect x="17" y="67" width="121" height="5" fill="#3C4054"/>
+    <rect x="17" y="67" width="106.48" height="5" fill="#82BAE5"/>
+    <text x="17" y="88.95" font-size="7" fill="#79D1C6" font-weight="bold">SECTOR 4</text>
+  </g>
+</svg>

@@ -44,7 +44,7 @@ def build(game, identity):
         add('difficulty','gDifficulty')
     enums=json.loads((SOURCE/f'json/{game}/enums.json').read_text())
     relevant=[x for x in enums if x['name'] in ('GameMode','GameMode_','SubGameMode','SubGameMode_','Area','Area_','BeamBombFlags_','SuitMiscFlags_')]
-    return dict(identity,kind='metroid',gameplay_mode=1 if game=='mf' else 4,gameplay_submode=2,map_mode=3 if game=='mf' else 5,source={'url':'https://github.com/biosp4rk/mf-zm-info','revision':revision(SOURCE)},fields=fields,enums=relevant)
+    return dict(identity,gameplay_mode=1 if game=='mf' else 4,gameplay_submode=2,map_mode=3 if game=='mf' else 5,source={'url':'https://github.com/biosp4rk/mf-zm-info','revision':revision(SOURCE)},fields=fields,enums=relevant)
 
 if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
@@ -54,8 +54,8 @@ if __name__=='__main__':
     if not (SOURCE / 'json').is_dir():
         parser.error('Source must be an mf-zm-info checkout containing json/')
     identities={
-      'mf':dict(id='gba-metroid-fusion',title='Metroid Fusion',code='AMTE',revision=0,sha1='ca33f4348c2c05dd330d37b97e2c5a69531dfe87',crc32='6c75479c'),
-      'zm':dict(id='gba-metroid-zero-mission',title='Metroid Zero Mission',code='BMXE',revision=0,sha1='5de8536afe1f0078ee6fe1089f890e8c7aa0a6e8',crc32='5c61a844'),
+      'mf':dict(id='gba-metroid-fusion',title='Metroid Fusion',initials='MF',code='AMTE',revision=0,sha1='ca33f4348c2c05dd330d37b97e2c5a69531dfe87',crc32='6c75479c'),
+      'zm':dict(id='gba-metroid-zero-mission',title='Metroid Zero Mission',initials='ZM',code='BMXE',revision=0,sha1='5de8536afe1f0078ee6fe1089f890e8c7aa0a6e8',crc32='5c61a844'),
     }
     for game,identity in identities.items():
         profile=build(game,identity)

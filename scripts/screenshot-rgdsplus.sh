@@ -1,8 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
-screens="${RETRO_CANVAS_SCREENSHOTS_DIR:-$HOME/Documents/Retro-Canvas/screenshots}"
-host="${RETRO_CANVAS_SSH_HOST:-rgdsplus.local}"
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+screens="$(python3 "$script_dir/internal/settings.py" screenshots)"
+host="$(python3 "$script_dir/internal/settings.py" console_host)"
 mkdir -p "$screens"
 work=$(mktemp -d "$screens/.screenshot.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT

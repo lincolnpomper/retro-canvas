@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """List or delete saved test sessions. Original ROMs and saves are outside this directory."""
 import argparse
-import os
 import re
 import shutil
 import subprocess
 from pathlib import Path
+from settings import read_settings
 
 SESSION_NAME = re.compile(r'session-\d{8}-\d{6}-\d{6}-[a-z0-9_]{8}')
 
@@ -32,7 +32,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--apply', action='store_true', help='delete listed sessions and their contents; no backup is created')
     args = parser.parse_args()
-    data = Path(os.environ.get('RETRO_CANVAS_DATA_DIR', str(Path.home() / 'Documents/Retro-Canvas/testing'))).expanduser().resolve()
+    data = Path(read_settings()['test_sessions']).resolve()
     targets = candidates(data)
     print(f'{len(targets)} saved test sessions in {data}.')
     for target in targets:

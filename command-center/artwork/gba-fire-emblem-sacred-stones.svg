@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="110" viewBox="0 0 160 110">
+  <g font-family="Menlo, monospace">
+    <rect x="5" y="4" width="150" height="102" fill="#AD9B71"/>
+    <rect x="9" y="8" width="142" height="94" fill="#14233A"/>
+    <text x="17" y="19.8" font-size="8" fill="#EACB8B" font-weight="bold">FIRE EMBLEM</text>
+    <text x="17" y="36.95" font-size="7" fill="#EDEAF2">HP</text>
+    <text x="94" y="36.95" font-size="7" fill="#FFFFFF" font-weight="bold">24 / 30</text>
+    <rect x="17" y="43" width="121" height="5" fill="#3C4054"/>
+    <rect x="17" y="43" width="96.8" height="5" fill="#77C5A7"/>
+    <text x="17" y="61.95" font-size="7" fill="#EDEAF2">LEVEL</text>
+    <text x="71" y="61.95" font-size="7" fill="#F2D8A0" font-weight="bold">12</text>
+    <text x="89" y="61.95" font-size="7" fill="#EDEAF2">EXP</text>
+    <text x="122" y="61.95" font-size="7" fill="#EDEAF2">65</text>
+    <text x="17" y="81.1" font-size="6" fill="#CEDCED">POWER  14</text>
+    <text x="86" y="81.1" font-size="6" fill="#CEDCED">SPEED  15</text>
+  </g>
+</svg>

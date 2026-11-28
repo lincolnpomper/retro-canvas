@@ -33,15 +33,14 @@ ctest --test-dir build/native --output-on-failure
 ```
 
 The launcher selects a profile by SHA-1, starts separate
-RetroArch and companion windows, and copies ROM/save into `~/Documents/Retro-Canvas/testing/session-*` (override with `RETRO_CANVAS_DATA_DIR`).
+RetroArch and companion windows, and copies ROM/save into the configured test sessions directory (default `~/Documents/Retro-Canvas/testing/session-*`).
 Sessions are preserved by default; `--discard-session` removes a successful session.
 Use `--export-save FILE`
 to copy the resulting save to a new file without overwriting an existing one.
 The source save is checked and preserved. To capture both the game and a fresh
 companion panel snapshot, run `./scripts/screenshot-retroarch-and-canvas-macos.sh`
 (optionally passing the session directory). The two PNGs are written to
-`~/Documents/Retro-Canvas/screenshots` by default; set
-`RETRO_CANVAS_SCREENSHOTS_DIR` to change that folder. The panel is newly rendered,
+`~/Documents/Retro-Canvas/screenshots` by default; change the folder in Command Center Settings or its shared settings file. The panel is newly rendered,
 not captured from the existing window. RetroArch also writes its original game
 capture in the session `captures/` directory. The screenshot script removes Retina backing density from both PNGs while
 preserving the game scale; game captures use the rendered video output, including
@@ -50,8 +49,7 @@ be lost in this normalization. The logical panel
 canvas is 320×240. Capture commands use the latest active or retained session.
 `--export-save` requires a save file produced by the session; export failures
 preserve the session. Do not
-start with another RetroArch instance running. `RETROARCH` and `RETROARCH_CORE`
-can override executable/core paths; `--port` changes the UDP port.
+start with another RetroArch instance running. Configure the RetroArch executable and cores directory in Command Center Settings; `--port` changes the UDP port.
 
 Use `./scripts/clean-runs.sh` to preview saved sessions; `--apply` deletes them
 and their contents, including copied saves, without creating a backup. The script refuses cleanup

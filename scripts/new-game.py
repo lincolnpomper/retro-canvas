@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import sys
 import tempfile
 from pathlib import Path
 
@@ -14,7 +15,7 @@ def dump(value):
     return json.dumps(value, indent=2, ensure_ascii=False) + '\n'
 
 
-def create_game(root, game_id, title, system):
+def create_game(root, game_id, title, system, initials):
     if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', game_id):
         raise ValueError('Game ID must contain lowercase letters, digits and single hyphens.')
     if not re.fullmatch(r'[a-z0-9]+', system):
@@ -26,10 +27,30 @@ def create_game(root, game_id, title, system):
     index = json.loads(index_path.read_text(encoding='utf-8'))
     if not isinstance(index.get('profiles'), dict):
         raise ValueError('Invalid assets index: profiles must be an object.')
+    if not re.fullmatch(r'[A-Za-z]{2,3}', initials):
+        raise ValueError('Game initials must contain two or three letters.')
+    initials = initials.upper()
+    legacy_initials = index.get('initials', {})
+    if not isinstance(legacy_initials, dict) or any(not isinstance(value, str) for value in legacy_initials.values()):
+        raise ValueError('Invalid assets index: initials must be an object of strings.')
+    used_initials = set()
+    for existing_id, layout_path in index['profiles'].items():
+        profile_path = root / 'profile' / Path(layout_path).parent / 'profile.json'
+        profile = json.loads(profile_path.read_text(encoding='utf-8')) if profile_path.is_file() else {}
+        badge = profile.get('initials') or legacy_initials.get(existing_id)
+        if badge is not None and not isinstance(badge, str):
+            raise ValueError(f'Invalid initials in {profile_path}.')
+        if not badge:
+            parts = existing_id.split('-')[1:3]
+            badge = ''.join(part[0] for part in parts if part)
+        used_initials.add(badge.upper())
+    if initials in used_initials:
+        raise ValueError(f'Game initials {initials} are already in use; choose another abbreviation.')
     package = root / 'profile' / system / game_id
     sample = root / 'workshop/sample-data' / system / (composite_id + '.json')
     if composite_id in index['profiles'] or package.exists() or sample.exists():
         raise ValueError('Game ID, asset directory or sample data already exists; nothing was overwritten.')
+    profile = {'id': composite_id, 'title': title, 'initials': initials, 'design_only': True}
     catalog = {'version': 1, 'profile': composite_id, 'components': {}}
     layout = {'$schema': '../../component-layout.schema.json', 'profile': composite_id,
               'width': 320, 'height': 240, 'background-color': '#090E16',
@@ -47,7 +68,7 @@ def create_game(root, game_id, title, system):
     try:
         package.mkdir(parents=True)
         made_package = True
-        for filename, content in [('components.json', dump(catalog)), ('layout.json', dump(layout)), ('components.md', readme)]:
+        for filename, content in [('profile.json', dump(profile)), ('components.json', dump(catalog)), ('layout.json', dump(layout)), ('components.md', readme)]:
             (package / filename).write_text(content, encoding='utf-8')
         sample.parent.mkdir(parents=True, exist_ok=True)
         with sample.open('x', encoding='utf-8') as stream:
@@ -78,10 +99,18 @@ def main():
     parser.add_argument('game_id', help='lowercase identifier, e.g. my-game')
     parser.add_argument('--system', required=True, help='system identifier, e.g. snes or gba')
     parser.add_argument('--title', help='display title (defaults to the identifier as words)')
+    parser.add_argument('--initials', help='unique game abbreviation (2 or 3 letters), e.g. SMW')
     args = parser.parse_args()
+    if args.initials is None:
+        if not sys.stdin.isatty():
+            parser.error('provide --initials when running without an interactive terminal')
+        try:
+            args.initials = input('Game initials (2 or 3 letters, unique): ').strip()
+        except EOFError:
+            parser.error('game initials are required')
     title = args.title or args.game_id.replace('-', ' ').title()
     try:
-        package, sample = create_game(ROOT, args.game_id, title, args.system)
+        package, sample = create_game(ROOT, args.game_id, title, args.system, args.initials)
     except (ValueError, OSError, json.JSONDecodeError) as error:
         parser.exit(1, f'Could not create game scaffold: {error}\n')
     print(f'Created {package.relative_to(ROOT)} and {sample.relative_to(ROOT)}')

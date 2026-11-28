@@ -244,7 +244,10 @@ Layout load_layout(const std::filesystem::path &path, const std::filesystem::pat
 std::filesystem::path resolve_layout(const std::filesystem::path &assets,
                                      const std::string &profile) {
     auto j = document(assets / "index.json");
-    keys(j, {"version", "default", "profiles"});
+    // Older Command Center workspaces stored badges in this optional index field.
+    keys(j, {"version", "default", "profiles", "initials"});
+    if (j.contains("initials") && !j.at("initials").is_object())
+        throw std::runtime_error("initials must be an object");
     number(j, "version", 1, 1);
     if (!j.at("profiles").is_object())
         throw std::runtime_error("profiles must be an object");

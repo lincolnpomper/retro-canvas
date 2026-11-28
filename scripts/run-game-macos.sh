@@ -1,7 +1,9 @@
 #!/bin/bash
 # macOS development session; the companion itself is platform-independent.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+workspace="$(python3 "$script_dir/internal/settings.py" workspace)"
+cd "$workspace"
 ROOT="$PWD"
 usage() {
   cat <<'HELP'
@@ -12,6 +14,8 @@ The matching core and profile are selected by ROM SHA-1.
 
 Options:
   --save FILE         Copy an existing save into the session
+  --layout FILE       Use an alternate layout matching the ROM profile
+  --expected-profile ID  Require the ROM to match this game
   --replay FILE       Play a RetroArch input replay
   --seconds N         Stop the companion after N seconds (0: no limit)
   --frames N          Stop RetroArch after N frames (0: no limit)
@@ -26,14 +30,14 @@ Examples:
   ./scripts/run-game-macos.sh /path/to/game.sfc --save /path/to/game.srm --game-scale 2
 
 Inputs are copied; the original save is not overwritten. Sessions are preserved
-by default; failures are always preserved. RETRO_CANVAS_DATA_DIR selects
-the session directory; RETROARCH and RETROARCH_CORE override executable paths.
+by default; failures are always preserved. Locations are configured in
+~/Library/Application Support/Retro Canvas/settings.json.
 HELP
 }
 [ "$#" -gt 0 ] || { usage >&2; exit 1; }
 case "$1" in -h|--help) usage; exit 0;; esac
 rom="$1"; shift
-save= replay= export_save= discard_session=false seconds=0 frames=0 port=55357 game_scale=1
+save= replay= export_save= layout= expected_profile= discard_session=false seconds=0 frames=0 port=55357 game_scale=1
 while [ "$#" -gt 0 ]; do
   case "$1" in -h|--help) usage; exit 0;; esac
   if [ "$1" = --discard-session ]; then discard_session=true; shift; continue; fi
@@ -41,6 +45,8 @@ while [ "$#" -gt 0 ]; do
   [ "$#" -ge 2 ] || { usage; exit 1; }
   case "$1" in
     --save) save="$2";;
+    --layout) layout="$2";;
+    --expected-profile) expected_profile="$2";;
     --export-save) export_save="$2";;
     --replay) replay="$2";;
     --seconds) seconds="$2";;
@@ -56,7 +62,7 @@ for number in "$seconds" "$frames" "$port" "$game_scale"; do
 done
 [ "$port" -ge 1 ] && [ "$port" -le 65535 ] || { echo 'Invalid port' >&2; exit 1; }
 [ "$game_scale" -ge 1 ] && [ "$game_scale" -le 16 ] || { echo 'Game scale must be 1..16' >&2; exit 1; }
-: "${RETROARCH:=/Applications/RetroArch.app/Contents/MacOS/RetroArch}"
+retroarch="$(python3 "$script_dir/internal/settings.py" retroarch)"
 [ -f "$rom" ] || { echo 'Provide an extracted supported ROM' >&2; exit 1; }
 [ -z "$save" ] || [ -f "$save" ] || { echo 'Save not found' >&2; exit 1; }
 [ -z "$replay" ] || [ -f "$replay" ] || { echo 'Replay not found' >&2; exit 1; }
@@ -73,10 +79,30 @@ case "$sha" in
   6b47bb75d16514b6a476aa0c73a683a2a4c18765) core=snes9x; ext=sfc; profile=snes-super-mario-world;;
   *) echo 'ROM SHA1 is not one of the supported retail profiles (no copier header/hacks)' >&2; exit 1;;
 esac
-: "${RETROARCH_CORE:=$HOME/Library/Application Support/RetroArch/cores/${core}_libretro.dylib}"
-[ -x "$RETROARCH" ] && [ -f "$RETROARCH_CORE" ] || { echo "Install RetroArch and the $core core first" >&2; exit 1; }
-./scripts/build-macos.sh --app-only
-data_dir="${RETRO_CANVAS_DATA_DIR:-$HOME/Documents/Retro-Canvas/testing}"
+if [ -n "$expected_profile" ] && [ "$profile" != "$expected_profile" ]; then
+  echo "The selected ROM does not match the selected game ($expected_profile)." >&2; exit 1
+fi
+if [ -n "$layout" ]; then
+  layout=$(python3 - "$layout" "$profile" <<'PYLAYOUT'
+import json, pathlib, sys
+path = pathlib.Path(sys.argv[1]).resolve(strict=True)
+if json.loads(path.read_text()).get('profile') != sys.argv[2]:
+    raise SystemExit('Layout profile does not match the selected ROM.')
+print(path)
+PYLAYOUT
+  )
+fi
+cores="$(python3 "$script_dir/internal/settings.py" retroarch_cores)"
+retroarch_core="$cores/${core}_libretro.dylib"
+[ -x "$retroarch" ] && [ -f "$retroarch_core" ] || { echo "Install RetroArch and the $core core first" >&2; exit 1; }
+bundled_binary="$script_dir/../../bin/retro-canvas"
+if [ -x "$bundled_binary" ]; then
+  companion_binary="$bundled_binary"
+else
+  ./scripts/build-macos.sh --app-only
+  companion_binary=./build/native/retro-canvas
+fi
+data_dir="$(python3 "$script_dir/internal/settings.py" test_sessions)"
 mkdir -p "$data_dir"
 session=$(python3 - "$data_dir" <<'PYSESSION'
 from datetime import datetime
@@ -156,10 +182,17 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 cp "$rom" "$rom_copy"
+copied_sha=$(shasum -a 1 "$rom_copy"); copied_sha=${copied_sha%% *}
+[ "$copied_sha" = "$sha" ] || { echo 'ROM changed while copying; session cannot start.' >&2; exit 1; }
 [ -z "$save" ] || cp "$save" "$save_copy"
 [ -z "$replay" ] || cp "$replay" "$session/input.bsv"
 printf '%s\n' "$port" > "$session/port.txt"
 printf '%s\n' "$profile" > "$session/profile-id.txt"
+layout_args=()
+if [ -n "$layout" ]; then
+  printf '%s\n' "$layout" > "$session/layout-path.txt"
+  layout_args=(--layout "$layout")
+fi
 printf '%s\n' "ROM SHA1: $sha" > "$session/source.txt"
 if [ -n "$save" ]; then shasum -a 256 "$save" > "$session/save-source-before.sha256"; source_hash_ready=true; fi
 mkdir -p "$session/captures"
@@ -224,14 +257,14 @@ screenshots_in_content_dir = "false"
 sort_screenshots_by_content_enable = "false"
 notification_show_screenshot = "false"
 CONFIG
-args=(-c "$session/retroarch.cfg" -L "$RETROARCH_CORE" "$rom_copy")
+args=(-c "$session/retroarch.cfg" -L "$retroarch_core" "$rom_copy")
 [ "$frames" -eq 0 ] || args+=(--max-frames "$frames" --max-frames-ss --max-frames-ss-path "$session/captures/game-final.png")
 [ -z "$replay" ] || args+=(--play-replay "$session/input.bsv")
 echo "Isolated session: $session"
-"$RETROARCH" "${args[@]}" > "$session/retroarch.log" 2>&1 &
+"$retroarch" "${args[@]}" > "$session/retroarch.log" 2>&1 &
 ra_pid=$!
 printf '%s\n' "$ra_pid" > "$session/retroarch.pid"
 printf '%s %s %s\n' "$width" "$height" "$game_scale" > "$session/game-geometry.txt"
-./build/native/retro-canvas --port "$port" --initial-profile "$profile" --seconds "$seconds" \
+"$companion_binary" --port "$port" --initial-profile "$profile" --seconds "$seconds" ${layout_args[@]+"${layout_args[@]}"} \
   --game-pid "$ra_pid" --game-log "$session/retroarch.log" --game-width "$width" --game-height "$height" --game-scale "$game_scale" \
   --record "$session/companion.jsonl" --capture-dir "$session/captures"

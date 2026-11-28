@@ -1,11 +1,11 @@
 {
   "id": "gba-metroid-fusion",
   "title": "Metroid Fusion",
+  "initials": "MF",
   "code": "AMTE",
   "revision": 0,
   "sha1": "ca33f4348c2c05dd330d37b97e2c5a69531dfe87",
   "crc32": "6c75479c",
-  "kind": "metroid",
   "gameplay_mode": 1,
   "gameplay_submode": 2,
   "map_mode": 3,

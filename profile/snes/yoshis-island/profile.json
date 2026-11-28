@@ -1,7 +1,7 @@
 {
   "id": "snes-yoshis-island",
   "title": "Yoshi's Island",
-  "kind": "research_only",
+  "initials": "YI",
   "system": "snes",
   "region": "USA",
   "revision": "1.0",

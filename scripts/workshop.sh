@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+workspace="$(python3 "$script_dir/internal/settings.py" workspace)"
+cd "$workspace"
 usage() {
   echo 'Usage: scripts/workshop.sh PROFILE [--scale 1..6] [--layout FILE] [--sample-data FILE]'
   echo 'PROFILE is required. Defaults: production layout, sample data, scale 1.'
@@ -29,7 +31,13 @@ case "$scale" in
   1|2|3|4|5|6) ;;
   *) echo 'Workshop scale must be an integer from 1 to 6 (for example: --scale 3).' >&2; exit 2;;
 esac
-./scripts/build-macos.sh --app-only
+bundled_binary="$script_dir/../../bin/retro-canvas"
+if [ -x "$bundled_binary" ]; then
+  binary="$bundled_binary"
+else
+  ./scripts/build-macos.sh --app-only
+  binary=./build/native/retro-canvas
+fi
 args=(--workshop "$profile" --scale "$scale")
 if [ "${#extra[@]}" -gt 0 ]; then args+=("${extra[@]}"); fi
-exec ./build/native/retro-canvas "${args[@]}"
+exec "$binary" "${args[@]}"

@@ -17,7 +17,7 @@ struct Fixture : Reader {
     int polls=0, reads=0; bool changed=false, corrupt=false, fail=false, room_change=false, header_wrong=false, door_during_read=false, unit_change=false, pointer_change=false;
     std::string state="PLAYING", crc, identity_override;
     explicit Fixture(Json p) : profile(std::move(p)), crc(profile.at("crc32")) {
-        if (profile.at("kind")=="fe8") {
+        if (profile.at("id")=="gba-fire-emblem-sacred-stones") {
             std::string code=profile.at("code");
             for (unsigned i=0;i<4;++i) memory[0x080000ac+i]=code[i];
             memory[0x080000bc]=profile.at("revision").get<uint8_t>();
@@ -28,7 +28,7 @@ struct Fixture : Reader {
                 set_unit(key,value);
             return;
         }
-        if (profile.at("kind")=="super_mario_world") {
+        if (profile.at("id")=="snes-super-mario-world") {
             for (const auto& [key,field] : profile.at("fields").items()) set(key,0);
             set("mode",20); set("lives_raw",4); set("timer_hundreds",3); set("coins",12);
             set("mario_score_lo",1234); set("luigi_score_lo",5678);
@@ -68,7 +68,7 @@ struct Fixture : Reader {
         if (pointer_change && ++reads==6) set("active_unit",0);
         if ((room_change || door_during_read) && ++reads==3) {
             if (door_during_read) set("mode",11);
-            else set(profile.at("kind")=="super_mario_world" ? "level" : "room",9);
+            else set(profile.at("id")=="snes-super-mario-world" ? "level" : "room",9);
         }
         Blocks blocks;
         for (auto [address,size] : ranges) {
@@ -97,7 +97,7 @@ int main() {
     rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 3001310 -1 no memory map defined",0x03001310,2); });
     auto profiles=load_profiles(TEST_PROFILE_DIR);
     check(profiles.size()==5,"supported native profiles should load");
-    for (const auto& profile : profiles) if (profile.at("kind")=="fe8") {
+    for (const auto& profile : profiles) if (profile.at("id")=="gba-fire-emblem-sacred-stones") {
         Fixture f(profile);
         auto sample=collect(f,profiles);
         check(sample.state=="LIVE" && sample.values.at("hp")==56 && sample.values.at("max_hp")==56 &&
@@ -121,7 +121,7 @@ int main() {
         check(collect(f,profiles).values.empty(), "pointer changing during sample clears values");
     }
     for (const auto& profile : profiles) {
-        if (profile.at("kind")=="super_mario_world" || profile.at("kind")=="fe8") continue;
+        if (profile.at("id")=="snes-super-mario-world" || profile.at("id")=="gba-fire-emblem-sacred-stones") continue;
         Fixture f(profile); auto sample=collect(f,profiles);
         check(sample.state=="LIVE" && sample.values.at("energy")==499,"gameplay read");
         f.set("missiles",67); check(collect(f,profiles).values.at("missiles")==67,"changed missiles");
@@ -142,7 +142,7 @@ int main() {
         check(sample.state=="DISCONNECTED" && sample.values.empty(),"timeout clears values");
         f.fail=false; f.crc="00000000"; check(collect(f,profiles).values.empty(),"unknown ROM rejected");
     }
-    for (const auto& profile : profiles) if (profile.at("kind") != "super_mario_world" && profile.at("kind") != "fe8") {
+    for (const auto& profile : profiles) if (profile.at("id") != "snes-super-mario-world" && profile.at("id") != "gba-fire-emblem-sacred-stones") {
         Fixture f(profile);
         const bool snes = profile.value("system", "gba") == "snes";
         const int missile_limit = snes ? 230 : (profile.at("id") == "gba-metroid-fusion" ? 255 : 999);
@@ -167,7 +167,7 @@ int main() {
             check(collect(f, profiles).state == "MAP", "Metroid map accepts its submode");
         }
     }
-    for (const auto& profile : profiles) if (profile.at("kind")=="super_metroid") {
+    for (const auto& profile : profiles) if (profile.at("id")=="snes-super-metroid") {
         using Clock = std::chrono::steady_clock;
         const auto now = Clock::now();
         Fixture f(profile);
@@ -194,7 +194,7 @@ int main() {
         auto changing=collect(f,profiles);
         check(changing.state=="HOLD" && changing.values.empty(), "guard changes in a door transition never expose partial data");
     }
-    for (const auto& profile : profiles) if (profile.at("kind")=="super_metroid") {
+    for (const auto& profile : profiles) if (profile.at("id")=="snes-super-metroid") {
         Fixture f(profile);
         const std::vector<std::string> names{"CRATERIA", "BRINSTAR", "NORFAIR", "WRECKED SHIP", "MARIDIA", "TOURIAN", "CERES"};
         for (size_t area=0; area<names.size(); ++area) {
@@ -206,7 +206,7 @@ int main() {
         f.set("area", 7);
         check(collect(f,profiles).state=="WAITING", "unknown Super Metroid area rejected");
     }
-    for (const auto& profile : profiles) if (profile.at("kind")=="super_metroid") {
+    for (const auto& profile : profiles) if (profile.at("id")=="snes-super-metroid") {
         Fixture f(profile); f.set("mode",0x2a);
         check(collect(f,profiles).values.empty(),"attract-mode demo must not become live gameplay");
         f.set("mode",8); f.set("supers",6); f.set("max_supers",5);
@@ -224,7 +224,7 @@ int main() {
     }
     check(UdpReader::parse_memory("READ_CORE_RAM 9c2 63 00",0x9c2,2,"READ_CORE_RAM")==Bytes({99,0}),"SNES RAM response");
     rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 9c2 63 00",0x9c2,2,"READ_CORE_RAM"); });
-    for (const auto& profile : profiles) if (profile.at("kind")=="super_mario_world") {
+    for (const auto& profile : profiles) if (profile.at("id")=="snes-super-mario-world") {
         Fixture f(profile); auto sample=collect(f,profiles);
         check(sample.state=="LIVE" && sample.values.at("lives")==5,"Mario lives are stored minus one");
         check(sample.values.at("score")==1234 && sample.values.at("time")==300,"Mario score and timer decode");
@@ -263,7 +263,7 @@ int main() {
     script_rejected("return function() return 'LIVE', {name = '\\0'} end");
     script_rejected("return function() return 'BOGUS', {} end");
     std::filesystem::remove(script_path);
-    auto metroid=std::find_if(profiles.begin(),profiles.end(),[](const Json& p){return p.at("kind")=="metroid";});
+    auto metroid=std::find_if(profiles.begin(),profiles.end(),[](const Json& p){return p.at("id")=="gba-metroid-fusion";});
     Fixture signed_fixture(*metroid);
     Json fields={{"signed",{{"address","0x02000000"},{"size",2},{"signed",true}}}};
     signed_fixture.memory[0x02000000]=0xff; signed_fixture.memory[0x02000001]=0xff;

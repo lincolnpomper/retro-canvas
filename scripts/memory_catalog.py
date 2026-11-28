@@ -8,11 +8,16 @@ lines=['# Memory catalog — US profiles','',
        'Addresses are on the GBA bus, not RetroAchievements offsets.','']
 for path in sorted((ROOT/'profile').glob('*/*/profile.json')):
  p=json.loads(path.read_text())
+ if p.get('design_only') is True:
+  continue  # A Workshop-only scaffold does not describe a ROM or memory.
  if p.get('system') == 'snes':
   continue  # SNES profiles are described in docs/MEMORY_SOURCES.md.
+ profile_id = p['id']
+ if profile_id not in {'gba-metroid-fusion', 'gba-metroid-zero-mission', 'gba-fire-emblem-sacred-stones'}:
+  raise ValueError(f'No memory catalog format configured for {profile_id} ({path})')
  lines += [f"## {p['title']}",'',f"ROM: `{p['code']}`, revision {p['revision']}; SHA1 `{p['sha1']}`, CRC32 `{p['crc32']}`.",'',
     f"Source: {p['source']['url']} — revision `{p['source']['revision']}`.",'']
- if p['kind']=='metroid':
+ if profile_id in {'gba-metroid-fusion', 'gba-metroid-zero-mission'}:
   lines += [f"Gameplay: mode {p['gameplay_mode']}, submode {p['gameplay_submode']}; map: mode {p['map_mode']}.",'',
             '| Field | Address | Bytes | Symbol |','|---|---|---:|---|']
   for name,spec in p['fields'].items():lines.append(f"| {name} | `{spec['address']}` | {spec['size']} | `{spec['symbol']}` |")
