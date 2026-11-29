@@ -23,11 +23,11 @@ struct AppSettings: Codable, Equatable {
     static func read(from url: URL = fileURL) throws -> AppSettings {
         guard FileManager.default.fileExists(atPath: url.path) else { return defaults }
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url))
-        guard let values = object as? [String: Any] else { throw SettingsError.invalid("Settings must be a JSON object.") }
+        guard let values = object as? [String: Any] else { throw SettingsError.invalid(L("message.settings_must_be_a_json_object")) }
         var result = defaults
         for key in ["workspace", "layout_projects", "test_sessions", "screenshots", "console_host", "retroarch", "retroarch_cores"] {
             guard let raw = values[key] else { continue }
-            guard let value = raw as? String else { throw SettingsError.invalid("Invalid setting: \(key).") }
+            guard let value = raw as? String else { throw SettingsError.invalid(L("settings.invalid_key", ["key": key])) }
             switch key {
             case "workspace": result.workspace = value
             case "layout_projects": result.layout_projects = value
@@ -44,8 +44,8 @@ struct AppSettings: Codable, Equatable {
     }
     func validate() throws {
         let paths = [workspace, layout_projects, test_sessions, screenshots, retroarch, retroarch_cores]
-        guard paths.allSatisfy({ $0.hasPrefix("/") && !$0.contains("\n") && !$0.contains("\r") && !$0.contains("\0") }) else { throw SettingsError.invalid("Paths must be absolute and cannot contain line breaks.") }
-        guard !console_host.hasPrefix("-"), console_host.range(of: "^[A-Za-z0-9_@.:-]+$", options: .regularExpression) != nil else { throw SettingsError.invalid("Enter a valid console host.") }
+        guard paths.allSatisfy({ $0.hasPrefix("/") && !$0.contains("\n") && !$0.contains("\r") && !$0.contains("\0") }) else { throw SettingsError.invalid(L("message.paths_must_be_absolute_and_cannot_contain_line_breaks")) }
+        guard !console_host.hasPrefix("-"), console_host.range(of: "^[A-Za-z0-9_@.:-]+$", options: .regularExpression) != nil else { throw SettingsError.invalid(L("message.enter_a_valid_console_host")) }
     }
     func save(to url: URL = Self.fileURL) throws {
         try validate()

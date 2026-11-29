@@ -14,7 +14,7 @@ enum ROMValidation {
         let json = try JSONSerialization.jsonObject(with: Data(contentsOf: path))
         guard let profile = json as? [String: Any], profile["id"] as? String == game.id,
               let hash = profile["sha1"] as? String, hash.range(of: "^[a-fA-F0-9]{40}$", options: .regularExpression) != nil else {
-            throw NSError(domain: "RetroCanvas", code: 1, userInfo: [NSLocalizedDescriptionKey: "The selected game's profile has no valid SHA-1 hash."])
+            throw NSError(domain: "RetroCanvas", code: 1, userInfo: [NSLocalizedDescriptionKey: L("rom.invalid_profile_hash")])
         }
         return hash.lowercased()
     }

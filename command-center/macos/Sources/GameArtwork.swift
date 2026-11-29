@@ -19,7 +19,7 @@ struct GameArtwork: View {
             }
         }
         .aspectRatio(160 / 110, contentMode: .fit)
-        .accessibilityLabel("Decorative illustration for \(gameID)")
+        .accessibilityLabel(L("artwork.accessibility", ["game": gameID]))
     }
 }
 

@@ -31,6 +31,40 @@ struct Game: Identifiable, Hashable {
     var folder: String { (layout as NSString).deletingLastPathComponent }
 }
 
+struct CaptureResult: Identifiable {
+    let id = UUID()
+    let top: URL
+    let bottom: URL
+
+    static func fromOutput(_ output: String, directory: String) -> CaptureResult? {
+        let folder = URL(fileURLWithPath: directory, isDirectory: true).standardizedFileURL
+        var top: URL?, bottom: URL?
+        for line in output.components(separatedBy: .newlines) {
+            guard let data = line.data(using: .utf8), let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  object["version"] as? Int == 1, object["event"] as? String == "capture_complete",
+                  let topPath = object["top"] as? String, let bottomPath = object["bottom"] as? String,
+                  topPath.hasPrefix("/"), bottomPath.hasPrefix("/") else { continue }
+            let topURL = URL(fileURLWithPath: topPath).standardizedFileURL
+            let bottomURL = URL(fileURLWithPath: bottomPath).standardizedFileURL
+            guard topURL.deletingLastPathComponent() == folder, bottomURL.deletingLastPathComponent() == folder,
+                  topURL.lastPathComponent.hasPrefix("screenshot-"), bottomURL.lastPathComponent.hasPrefix("screenshot-"),
+                  topURL.lastPathComponent.hasSuffix("-top.png"), bottomURL.lastPathComponent.hasSuffix("-bottom.png") else { continue }
+            top = topURL; bottom = bottomURL
+        }
+        guard let top, let bottom,
+              top.lastPathComponent.dropLast("-top.png".count) == bottom.lastPathComponent.dropLast("-bottom.png".count),
+              NSImage(contentsOf: top) != nil, NSImage(contentsOf: bottom) != nil else { return nil }
+        return CaptureResult(top: top, bottom: bottom)
+    }
+}
+
+private final class ProcessOutputBuffer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+    func append(_ value: Data) { lock.lock(); data.append(value); lock.unlock() }
+    func text() -> String { lock.lock(); defer { lock.unlock() }; return String(decoding: data, as: UTF8.self) }
+}
+
 @MainActor final class Center: ObservableObject {
     @Published var root: URL?
     @Published var games: [Game] = []
@@ -44,7 +78,7 @@ struct Game: Identifiable, Hashable {
         selected = filteredGames.first
     }
     @Published var output = ""
-    @Published var status = "Choose your Retro Canvas project folder to begin."
+    @Published var status = L("message.choose_your_retro_canvas_project_folder_to_begin")
     @Published var running = false
     @Published var gameRunning = false
     @Published var captureRunning = false
@@ -54,10 +88,14 @@ struct Game: Identifiable, Hashable {
     @Published var gameSessionPath: String?
     var busy: Bool { running || captureRunning }
     var canCapture: Bool { !captureRunning && (!running || (gameRunning && gameSessionPath != nil)) }
+    var canCaptureMac: Bool { canCapture && gameRunning && gameSessionPath != nil && checks.captureMac.isEmpty }
     @Published var showOutput = false
     @Published var gameSheet = false
     @Published var deploySheet = false
     @Published var captureSheet = false
+    @Published var captureResult: CaptureResult?
+    @Published var sessionsGame: Game?
+    @Published var filesGame: Game?
     @Published var settings = AppSettings.defaults
     @Published var editingSettings = AppSettings.defaults
     @Published var settingsSheet = false
@@ -70,17 +108,39 @@ struct Game: Identifiable, Hashable {
     private var romCheckID = UUID()
     @Published var save: URL?
     @Published var scale = 2
+    @Published var testScale = 2
+    @Published var savedTestPreference: GameTestPreference?
+    @Published var gameSettingsError = ""
+    var testPreferences = GameTestPreferences()
     @Published var remoteROM = ""
-    @Published var buildBeforeDeploy = false
+    @Published var remoteSave = ""
     private var active: Process?
     private var activeCapture: Process?
     private var activeWorkshop: Process?
     private var gameOutputBuffer = Data()
+    private func displayLine(_ line: String) -> String {
+        guard let data = line.data(using: .utf8), let event = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], event["version"] as? Int == 1,
+              let type = event["event"] as? String else { return line }
+        if type == "session_started", let path = event["path"] as? String, path.hasPrefix("/") {
+            gameSessionPath = path; return L("events.session_started", ["path": path])
+        }
+        if type == "capture_complete", let top = event["top"] as? String, let bottom = event["bottom"] as? String {
+            return L("events.capture_complete", ["top": top, "bottom": bottom])
+        }
+        if type == "error", let detail = event["detail"] as? String { return L("events.error", ["detail": detail]) }
+        return line
+    }
+    private func appendGameOutput(_ data: Data, finish: Bool = false) {
+        gameOutputBuffer.append(data)
+        while let end = gameOutputBuffer.firstIndex(of: 10) {
+            let line = String(decoding: gameOutputBuffer[..<end], as: UTF8.self)
+            gameOutputBuffer.removeSubrange(...end); output += displayLine(line) + "\n"
+        }
+        if finish && !gameOutputBuffer.isEmpty { output += displayLine(String(decoding: gameOutputBuffer, as: UTF8.self)); gameOutputBuffer.removeAll() }
+    }
     func recheckRequirements() {
         guard let game = selected, let root, let resources = Bundle.main.resourceURL else { checks = RuntimeChecks(); return }
         checks = RuntimeChecks.evaluate(game: game, workspace: root, settings: settings, resources: resources,
-                                        python: CommandAvailability.hasCommand("python3"),
-                                        swift: CommandAvailability.hasCommand("swift"),
                                         ssh: CommandAvailability.hasCommand("ssh"))
     }
     var setupIssues: [RuntimeIssue] {
@@ -93,7 +153,7 @@ struct Game: Identifiable, Hashable {
         shouldPrepareWorkspace = initializeWorkspace
         guard initializeWorkspace else { return }
         do { settings = try AppSettings.read() }
-        catch { status = "Could not read settings: \(error.localizedDescription)"; output = status; showOutput = true; shouldPrepareWorkspace = false }
+        catch { status = L("errors.read_settings", ["error": error.localizedDescription]); output = status; showOutput = true; shouldPrepareWorkspace = false }
     }
     func prepareInitialWorkspace() {
         guard shouldPrepareWorkspace else { return }
@@ -102,10 +162,10 @@ struct Game: Identifiable, Hashable {
         activateWorkspace()
     }
     private func workspaceManager() throws -> WorkspaceManager {
-        guard let resources = Bundle.main.resourceURL else { throw SettingsError.invalid("Application resources are missing.") }
+        guard let resources = Bundle.main.resourceURL else { throw SettingsError.invalid(L("error.app_resources_missing")) }
         let template = resources.appendingPathComponent("Workspace", isDirectory: true)
         let content = try String(contentsOf: resources.appendingPathComponent("WorkspaceContentID.txt"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !content.isEmpty else { throw SettingsError.invalid("The workspace content identifier is missing.") }
+        guard !content.isEmpty else { throw SettingsError.invalid(L("error.workspace_identifier_missing")) }
         return WorkspaceManager(template: template, content: content)
     }
     private func setWideMessage(_ text: String, on alert: NSAlert) {
@@ -125,7 +185,7 @@ struct Game: Identifiable, Hashable {
         do {
             try editingSettings.validate()
             if workshopRunning && editingSettings.workspace != settings.workspace {
-                throw SettingsError.invalid("Close the open Workshop before changing the workspace.")
+                throw SettingsError.invalid(L("error.close_workshop"))
             }
             let url = URL(fileURLWithPath: editingSettings.workspace, isDirectory: true)
             let manager = try workspaceManager()
@@ -134,20 +194,20 @@ struct Game: Identifiable, Hashable {
                 try manager.install(at: url)
             case .unrecognized:
                 let alert = NSAlert(); alert.alertStyle = .warning
-                alert.messageText = "This folder already contains files"
-                setWideMessage("\(url.path) is not a recognized Retro Canvas workspace. Using it will replace any matching game and tool folders. Existing items will be backed up in .retro-canvas-backups. Other files, including screenshots and test sessions, will remain.", on: alert)
-                alert.addButton(withTitle: "Use This Folder"); alert.addButton(withTitle: "Choose Another…"); alert.addButton(withTitle: "Cancel")
+                alert.messageText = L("message.this_folder_already_contains_files")
+                setWideMessage(L("workspace.unrecognized", ["path": url.path]), on: alert)
+                alert.addButton(withTitle: L("message.use_this_folder")); alert.addButton(withTitle: L("message.choose_another")); alert.addButton(withTitle: L("ui.cancel"))
                 let response = alert.runModal()
                 if response == .alertSecondButtonReturn { settingsSheet = false; chooseProject(); return }
                 guard response == .alertFirstButtonReturn else { return }
                 try manager.install(at: url)
             case .updateAvailable:
                 let alert = NSAlert(); alert.alertStyle = .informational
-                alert.messageText = "Workspace Update Available"
-                setWideMessage("This version includes updated games or tools. Update \(url.path)? Game layouts and tools will be replaced by the bundled versions, and the previous files will be saved in .retro-canvas-backups. Screenshots and test sessions will remain.", on: alert)
-                alert.addButton(withTitle: "Update Workspace"); alert.addButton(withTitle: "Later")
+                alert.messageText = L("message.workspace_update_available")
+                setWideMessage(L("workspace.update_prompt", ["path": url.path]), on: alert)
+                alert.addButton(withTitle: L("message.update_workspace")); alert.addButton(withTitle: L("message.later"))
                 if alert.runModal() == .alertFirstButtonReturn {
-                    guard !workshopRunning && !busy && !gameRunning else { throw SettingsError.invalid("Close running tools before updating the workspace.") }
+                    guard !workshopRunning && !busy && !gameRunning else { throw SettingsError.invalid(L("error.close_running_tools")) }
                     try manager.install(at: url)
                 }
             case .current: break
@@ -156,13 +216,13 @@ struct Game: Identifiable, Hashable {
             try editingSettings.save(); settings = editingSettings; settingsSheet = false; load(url)
         } catch {
             settingsError = error.localizedDescription
-            status = "Could not prepare workspace: \(error.localizedDescription)"
+            status = L("errors.prepare_workspace", ["error": error.localizedDescription])
             output = status; showOutput = true
         }
     }
     func chooseProject() {
         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false
-        panel.message = "Choose the Retro Canvas workspace folder."
+        panel.message = L("ui.choose_workspace_folder")
         if panel.runModal() == .OK, let url = panel.url {
             editingSettings = settings; editingSettings.workspace = url.path; saveSettings()
         }
@@ -182,7 +242,7 @@ struct Game: Identifiable, Hashable {
         do {
             let data = try Data(contentsOf: url.appendingPathComponent("profile/index.json"))
             let index = try JSONDecoder().decode(Index.self, from: data)
-            guard FileManager.default.fileExists(atPath: url.appendingPathComponent("scripts/workshop.sh").path) else { throw NSError(domain: "RetroCanvas", code: 1, userInfo: [NSLocalizedDescriptionKey: "This folder does not contain the Retro Canvas scripts."]) }
+            guard FileManager.default.fileExists(atPath: url.appendingPathComponent("workshop/sample-data").path) else { throw NSError(domain: "RetroCanvas", code: 1, userInfo: [NSLocalizedDescriptionKey: L("error.sample_missing")]) }
             let entries = index.profiles.map { id, layout in
                 let path = url.appendingPathComponent("profile/\((layout as NSString).deletingLastPathComponent)/profile.json")
                 let data = try? Data(contentsOf: path)
@@ -192,19 +252,37 @@ struct Game: Identifiable, Hashable {
             root = url; games = entries; selected = entries.first(where: { $0.id == selected?.id }) ?? entries.first
             applySystemFilter()
             recheckRequirements()
-            status = "Project loaded · \(entries.count) games"
-        } catch { status = "Could not open project: \(error.localizedDescription)"; showOutput = true; output = status }
+            status = L("status.project_loaded", ["count": String(entries.count)])
+        } catch { status = L("errors.open_project", ["error": error.localizedDescription]); showOutput = true; output = status }
     }
     struct Index: Decodable { let profiles: [String: String]; let initials: [String: String]? }
     struct DisplayProfile: Decodable { let initials: String? }
     func chooseFile(_ title: String, intoSave: Bool = false) {
         let panel = NSOpenPanel(); panel.message = title; panel.canChooseFiles = true; panel.canChooseDirectories = false
-        if panel.runModal() == .OK { if intoSave { save = panel.url } else { rom = panel.url; verifyROM() } }
+        if panel.runModal() == .OK { gameSettingsError = ""; if intoSave { save = panel.url } else { rom = panel.url; verifyROM() } }
     }
-    func verifyROM() {
+    private func regularFile(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true && FileManager.default.isReadableFile(atPath: url.path)
+    }
+    func loadGameTestPreference() {
+        romCheckID = UUID(); romChecking = false; romValid = false; romStatus = ""; gameSettingsError = ""
+        rom = nil; save = nil; testScale = 2; savedTestPreference = nil
+        guard let game = selected else { return }
+        do {
+            guard let preference = try testPreferences.all()[game.id], regularFile(URL(fileURLWithPath: preference.rom)) else { return }
+            savedTestPreference = preference; rom = URL(fileURLWithPath: preference.rom)
+            save = preference.save.map { URL(fileURLWithPath: $0) }; testScale = preference.scale
+        } catch { gameSettingsError = L("errors.read_game_settings", ["error": error.localizedDescription]) }
+    }
+    func openGameSettings() {
+        loadGameTestPreference()
+        gameSheet = true
+        if rom != nil { verifyROM() }
+    }
+    func verifyROM(thenSave: Bool = false, thenPlay: Bool = false) {
         let checkID = UUID(); romCheckID = checkID; romValid = false
         guard let rom, let game = selected, let root else { romChecking = false; romStatus = ""; return }
-        romChecking = true; romStatus = "Checking ROM hash…"
+        romChecking = true; romStatus = L("message.checking_rom_hash")
         Task {
             let result = await Task.detached(priority: .userInitiated) { () -> Result<Bool, Error> in
                 Result { try ROMValidation.sha1(rom) == ROMValidation.expectedHash(workspace: root, game: game) }
@@ -212,9 +290,16 @@ struct Game: Identifiable, Hashable {
             guard romCheckID == checkID, self.rom == rom, selected == game else { return }
             romChecking = false
             switch result {
-            case .success(true): romValid = true; romStatus = "ROM verified for \(game.name)."
-            case .success(false): romStatus = "The SHA-1 does not match \(game.name) or its supported revision. Choose a compatible ROM."
-            case .failure(let error): romStatus = "Could not verify ROM: \(error.localizedDescription)"
+            case .success(true):
+                romValid = true; romStatus = L("rom.verified", ["game": game.name])
+                if thenSave && gameSheet { self.saveGameSettings(game: game, rom: rom) }
+                if thenPlay { self.launchVerifiedGame(game: game, rom: rom) }
+            case .success(false):
+                romStatus = L("rom.mismatch", ["game": game.name])
+                if thenPlay { gameSheet = true }
+            case .failure(let error):
+                romStatus = L("rom.verify_error", ["error": error.localizedDescription])
+                if thenPlay { gameSheet = true }
             }
         }
     }
@@ -222,12 +307,12 @@ struct Game: Identifiable, Hashable {
         guard let root else { return }
         let url = root.appendingPathComponent(path)
         if FileManager.default.fileExists(atPath: url.path) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
-        else { status = "File not found: \(url.path)" }
+        else { status = L("errors.file_not_found", ["path": url.path]) }
     }
     func openFile(_ path: String) {
         guard let root else { return }
         let url = root.appendingPathComponent(path)
-        if !NSWorkspace.shared.open(url) { status = "Could not open \(url.lastPathComponent)." }
+        if !NSWorkspace.shared.open(url) { status = L("errors.open_file", ["name": url.lastPathComponent]) }
     }
     enum TaskKind { case regular, game, capture, workshop }
     func run(_ title: String, _ executable: String = "/bin/bash", _ arguments: [String], kind: TaskKind = .regular) {
@@ -237,47 +322,48 @@ struct Game: Identifiable, Hashable {
         else { guard !busy else { return } }
         let process = Process(); process.executableURL = URL(fileURLWithPath: executable)
         var resolvedArguments = arguments
-        let bundledScripts = ["scripts/workshop.sh", "scripts/run-game-macos.sh", "scripts/screenshot-retroarch-and-canvas-macos.sh", "scripts/screenshot-rgdsplus.sh", "scripts/internal/clean_runs.py"]
+        let bundledScripts = ["scripts/workshop.sh", "scripts/run-game-macos.sh", "scripts/screenshot-retroarch-and-canvas-macos.sh", "scripts/screenshot-rgdsplus.sh"]
         if let first = arguments.first, bundledScripts.contains(first), let resources = Bundle.main.resourceURL { resolvedArguments[0] = resources.appendingPathComponent("Workspace/\(first)").path }
         process.arguments = resolvedArguments; process.currentDirectoryURL = root
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + (env["PATH"] ?? "")
         process.environment = env
         let pipe = Pipe(); process.standardOutput = pipe; process.standardError = pipe
+        let processOutput = ProcessOutputBuffer()
+        let screenshotsDirectory = settings.screenshots
         if busy || workshopRunning { output += "\n\(title)\n\n" } else { output = "\(title)\n\n" }
-        status = "Running \(title)…"; showOutput = true
+        status = L("status.running", ["title": title]); showOutput = true
         if kind == .capture { captureRunning = true; activeCapture = process }
         else if kind == .workshop { workshopRunning = true; activeWorkshop = process }
         else { running = true; gameRunning = kind == .game; gameSessionPath = nil; gameOutputBuffer = Data(); active = process }
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             guard !data.isEmpty else { return }
+            if kind == .capture { processOutput.append(data) }
             Task { @MainActor in
                 guard let self else { return }
-                self.output += String(decoding: data, as: UTF8.self)
                 if kind == .game {
-                    self.gameOutputBuffer.append(data)
-                    while let end = self.gameOutputBuffer.firstIndex(of: 10) {
-                        let line = String(decoding: self.gameOutputBuffer[..<end], as: UTF8.self)
-                        self.gameOutputBuffer.removeSubrange(...end)
-                        if line.hasPrefix("Isolated session: ") {
-                            let path = String(line.dropFirst("Isolated session: ".count))
-                            if path.hasPrefix("/") { self.gameSessionPath = path }
-                        }
-                    }
-                }
+                    self.appendGameOutput(data)
+                } else if kind != .capture { self.output += String(decoding: data, as: UTF8.self) }
             }
         }
         process.terminationHandler = { [weak self] process in
             pipe.fileHandleForReading.readabilityHandler = nil
             let rest = pipe.fileHandleForReading.readDataToEndOfFile()
+            if kind == .capture { processOutput.append(rest) }
+            let capturedOutput = processOutput.text()
             Task { @MainActor in
                 guard let self else { return }
-                if let text = String(data: rest, encoding: .utf8) { self.output += text }
-                if kind == .capture { self.captureRunning = false; self.activeCapture = nil }
+                if kind == .game { self.appendGameOutput(rest, finish: true) }
+                else if kind == .capture { self.output += capturedOutput.components(separatedBy: "\n").map { self.displayLine($0) }.joined(separator: "\n") }
+                else if let text = String(data: rest, encoding: .utf8) { self.output += text }
+                if kind == .capture {
+                    self.captureRunning = false; self.activeCapture = nil
+                    if process.terminationStatus == 0 { self.captureResult = CaptureResult.fromOutput(capturedOutput, directory: screenshotsDirectory) }
+                }
                 else if kind == .workshop { self.workshopRunning = false; self.activeWorkshop = nil; self.workshopGameName = nil }
                 else { self.running = false; self.gameRunning = false; self.gameSessionPath = nil; self.active = nil }
-                self.status = process.terminationStatus == 0 ? "\(title) finished." : "\(title) failed (exit \(process.terminationStatus))."
+                self.status = process.terminationStatus == 0 ? L("status.finished", ["title": title]) : L("status.failed", ["title": title, "code": String(process.terminationStatus)])
                 self.output += "\n\(self.status)\n"
             }
         }
@@ -286,47 +372,68 @@ struct Game: Identifiable, Hashable {
             if kind == .capture { activeCapture = nil; captureRunning = false }
             else if kind == .workshop { activeWorkshop = nil; workshopRunning = false; workshopGameName = nil }
             else { active = nil; running = false; gameRunning = false; gameSessionPath = nil }
-            status = "Could not start \(title): \(error.localizedDescription)"; output += status
+            status = L("errors.start_process", ["title": title, "error": error.localizedDescription]); output += status
         }
     }
     func workshopArguments(for game: Game) -> [String] {
-        ["--workshop", game.id, "--scale", String(scale)]
+        ["--workspace", root?.path ?? "", "workshop", game.id, "--scale", String(scale)]
     }
     func openWorkshop(for game: Game) {
         if workshopRunning { workshopAlreadyOpen = true; return }
         recheckRequirements()
         guard !busy, checks.workshop.isEmpty else { return }
-        guard let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas").path,
+        guard let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli").path,
               FileManager.default.isExecutableFile(atPath: executable) else {
-            status = "The bundled Workshop executable is unavailable. Reinstall the app."
+            status = L("message.the_bundled_workshop_executable_is_unavailable_reinstall_the")
             output = status; showOutput = true; return
         }
         let args = workshopArguments(for: game)
         workshopGameName = game.name
-        run("Workshop", executable, args, kind: .workshop)
+        run(L("message.workshop"), executable, args, kind: .workshop)
     }
-    func startGame() {
-        guard let rom, romValid, let game = selected else { return }
+    func confirmGameSettings() { gameSettingsError = ""; verifyROM(thenSave: true) }
+    private func saveGameSettings(game: Game, rom: URL) {
+        if let save, !regularFile(save) { gameSettingsError = L("message.the_selected_save_is_missing_or_unreadable_choose_another_sa"); return }
+        let preference = GameTestPreference(rom: rom.path, save: save?.path, scale: testScale)
+        do { try testPreferences.save(preference, for: game.id); savedTestPreference = preference; gameSheet = false }
+        catch { gameSettingsError = L("errors.save_game_settings", ["error": error.localizedDescription]) }
+    }
+    func playGame() {
+        loadGameTestPreference()
+        guard let rom, regularFile(rom), savedTestPreference != nil else { gameSheet = true; return }
+        if let save, !regularFile(save) { gameSettingsError = L("message.the_saved_test_save_is_missing_or_unreadable_choose_another_"); gameSheet = true; verifyROM(); return }
+        verifyROM(thenPlay: true)
+    }
+    private func launchVerifiedGame(game: Game, rom: URL) {
         recheckRequirements()
-        guard checks.live.isEmpty else { gameSheet = false; return }
-        var args = ["scripts/run-game-macos.sh", rom.path, "--expected-profile", game.id, "--game-scale", String(scale)]
+        guard checks.live.isEmpty, !busy, selected == game else { return }
+        if let save, !regularFile(save) { gameSettingsError = L("message.the_selected_save_is_missing_or_unreadable_choose_another_sa"); gameSheet = true; return }
+        guard let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli").path, let root else { return }
+        var args = ["--workspace", root.path, "game", "mac", rom.path, "--expected", game.id, "--game-scale", String(testScale), "--events-json"]
         if let save { args += ["--save", save.path] }
-        gameSheet = false; run("Game session", "/bin/bash", args, kind: .game)
+        gameSheet = false; run(L("message.game_session"), executable, args, kind: .game)
     }
     func captureMacArguments() -> [String] {
-        var args = ["scripts/screenshot-retroarch-and-canvas-macos.sh"]
-        if gameRunning, let gameSessionPath { args.append(gameSessionPath) }
+        var args = ["--workspace", root?.path ?? "", "capture", "mac", "--json"]
+        if gameRunning, let gameSessionPath { args += ["--session", gameSessionPath] }
         return args
     }
     func captureMac() {
+        guard canCaptureMac else { return }
+        guard let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli").path else { return }
         let args = captureMacArguments()
-        captureSheet = false; run("Capture Mac screens", "/bin/bash", args, kind: .capture)
+        captureSheet = false; run(L("message.capture_mac_screens"), executable, args, kind: .capture)
     }
     func deploy() {
-        guard let selected, !settings.console_host.isEmpty, !remoteROM.isEmpty else { return }
-        var args = ["scripts/deploy-console.py", "--host", settings.console_host, "--game", selected.id, "--rom", remoteROM]
-        if buildBeforeDeploy { args.append("--build") }
-        deploySheet = false; run("Deploy to console", "/usr/bin/python3", args)
+        guard let selected, let root, let resources = Bundle.main.resourceURL, !settings.console_host.isEmpty, !remoteROM.isEmpty else { return }
+        let executable = resources.appendingPathComponent("bin/retro-canvas-cli").path
+        let console = resources.appendingPathComponent("console")
+        var args = ["--workspace", root.path, "console-deploy", "--host", settings.console_host, "--game", selected.id, "--rom", remoteROM,
+                    "--renderer", console.appendingPathComponent("retro-canvas").path,
+                    "--launcher", console.appendingPathComponent("retro-canvas-console-launcher").path,
+                    "--installer", console.appendingPathComponent("retro-canvas-console-installer").path]
+        if !remoteSave.isEmpty { args += ["--save", remoteSave] }
+        deploySheet = false; run(L("ui.deploy_to_console_2"), executable, args)
     }
 }
 
@@ -337,116 +444,270 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             VStack(alignment: .leading, spacing: 10) {
-                HStack { Text("GAMES").font(.caption.weight(.semibold)).foregroundStyle(.secondary); Spacer(); Button(action: { if let root = model.root { model.load(root) } }) { Image(systemName: "arrow.clockwise") }.help("Refresh games").disabled(model.root == nil) }
+                HStack { Text(L("ui.games")).font(.caption.weight(.semibold)).foregroundStyle(.secondary); Spacer(); Button(action: { if let root = model.root { model.load(root) } }) { Image(systemName: "arrow.clockwise") }.help(L("ui.refresh_games")).disabled(model.root == nil) }
                 List(model.filteredGames, selection: $model.selected) { game in
                     HStack(spacing: 10) {
                         GameBadge(initials: game.initials)
                         VStack(alignment: .leading, spacing: 3) { Text(game.name).fontWeight(.medium); Text(game.system).font(.caption).foregroundStyle(.secondary) }
                     }.padding(.vertical, 3).tag(game)
-                }.listStyle(.sidebar).onChange(of: model.selected) { model.recheckRequirements(); validation.select(workspace: model.root, game: model.selected) }
+                }.listStyle(.sidebar).onChange(of: model.selected) { model.loadGameTestPreference(); model.recheckRequirements(); validation.select(workspace: model.root, game: model.selected) }
                 Divider()
-                Picker("System", selection: $model.systemFilter) {
-                    Text("All Systems").tag("All Systems")
-                    Text("SNES").tag("SNES")
-                    Text("GBA").tag("GBA")
+                Picker(L("ui.system"), selection: $model.systemFilter) {
+                    Text(L("ui.all_systems")).tag("All Systems")
+                    Text(L("ui.snes")).tag("SNES")
+                    Text(L("ui.gba")).tag("GBA")
                 }.labelsHidden().onChange(of: model.systemFilter) { model.applySystemFilter() }
-                Button(action: model.showSettings) { Label("Settings…", systemImage: "gearshape") }.buttonStyle(.plain).disabled(model.busy)
             }.padding(12).navigationSplitViewColumnWidth(min: 190, ideal: 225)
         } detail: {
             if let game = model.selected, model.root != nil { gameView(game) }
-            else { VStack(spacing: 14) { Image(systemName: "gamecontroller").font(.largeTitle).foregroundStyle(.secondary); Text("Retro Canvas Command Center").font(.title2.bold()); Text(model.status).foregroundStyle(.secondary); Button("Choose Workspace…", action: model.chooseProject) }.frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else { VStack(spacing: 14) { Image(systemName: "gamecontroller").font(.largeTitle).foregroundStyle(.secondary); Text(L("ui.retro_canvas_command_center")).font(.title2.bold()); Text(model.status).foregroundStyle(.secondary); Button(L("ui.choose_workspace"), action: model.chooseProject) }.frame(maxWidth: .infinity, maxHeight: .infinity).overlay(alignment: .topTrailing) { Button(action: model.showSettings) { Label(L("ui.settings"), systemImage: "gearshape") }.disabled(model.busy).padding(28) } }
         }
         .frame(minWidth: 830, minHeight: 640)
         .sheet(isPresented: $model.gameSheet) { gameDialog }
         .sheet(isPresented: $model.deploySheet) { deployDialog }
         .sheet(isPresented: $model.captureSheet) { captureDialog }
+        .sheet(item: $model.captureResult) { result in captureResultDialog(result) }
+        .sheet(item: $model.sessionsGame) { game in SessionManagementView(model: model, game: game) }
+        .sheet(item: $model.filesGame) { game in openFilesDialog(game) }
         .sheet(isPresented: $model.settingsSheet) { settingsDialog }
-        .onAppear { model.prepareInitialWorkspace(); validation.select(workspace: model.root, game: model.selected) }
-        .onChange(of: model.root) { validation.select(workspace: model.root, game: model.selected) }
-        .onChange(of: scenePhase) { if scenePhase == .active { model.recheckRequirements(); validation.validateNow() } }
-        .alert("Workshop Already Open", isPresented: $model.workshopAlreadyOpen) { Button("OK", role: .cancel) {} } message: { Text("Close the current Workshop before opening another one.") }
+        .onAppear { model.prepareInitialWorkspace(); model.loadGameTestPreference(); validation.select(workspace: model.root, game: model.selected) }
+        .onChange(of: model.root) { model.loadGameTestPreference(); validation.select(workspace: model.root, game: model.selected) }
+        .onChange(of: scenePhase) { if scenePhase == .active { model.recheckRequirements(); validation.validateNow(); if !model.gameSheet { model.loadGameTestPreference() } } }
+        .alert(L("ui.workshop_already_open"), isPresented: $model.workshopAlreadyOpen) { Button(L("ui.ok"), role: .cancel) {} } message: { Text(L("ui.close_the_current_workshop_before_opening_another_one")) }
     }
     func gameView(_ game: Game) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                HStack { Text("GAMES / \(game.name.uppercased())").font(.caption.weight(.semibold)).foregroundStyle(.secondary); Spacer(); Button("Change Workspace…", action: model.chooseProject).disabled(model.busy || model.workshopRunning) }
-                HStack(alignment: .top) { VStack(alignment: .leading, spacing: 5) { Text(game.system).font(.caption.weight(.semibold)).foregroundStyle(.secondary); Text(game.name).font(.largeTitle.bold()); Text("Design, preview, and validate this game’s panel.").foregroundStyle(.secondary) }; Spacer(); Text(game.id == "snes-yoshis-island" ? "Simulation only" : "Preview available").font(.caption).padding(8).background(.quaternary, in: Capsule()) }
+                HStack { Text(L("ui.game_breadcrumb", ["game": game.name.uppercased()])).font(.caption.weight(.semibold)).foregroundStyle(.secondary); Spacer(); Button(action: model.showSettings) { Label(L("ui.settings"), systemImage: "gearshape") }.disabled(model.busy) }
+                HStack(alignment: .top) { VStack(alignment: .leading, spacing: 5) { Text(game.system).font(.caption.weight(.semibold)).foregroundStyle(.secondary); Text(game.name).font(.largeTitle.bold()); Text(L("ui.design_preview_and_validate_this_games_panel")).foregroundStyle(.secondary) }; Spacer(); if model.checks.workshopOnly { Text(L("ui.workshop_only")).font(.caption).padding(8).background(.quaternary, in: Capsule()) } }
                 if !model.setupIssues.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Label("Some features need attention", systemImage: "exclamationmark.triangle.fill").font(.headline)
+                        Label(L("ui.some_features_need_attention"), systemImage: "exclamationmark.triangle.fill").font(.headline)
                         ForEach(model.setupIssues) { issue in Text("• \(issue.message)").font(.callout).fixedSize(horizontal: false, vertical: true) }
-                        HStack { Button("Settings…", action: model.showSettings).disabled(model.busy); Button("Recheck") { model.recheckRequirements() } }
+                        HStack { Button(L("ui.settings"), action: model.showSettings).disabled(model.busy); Button(L("ui.recheck")) { model.recheckRequirements() } }
                     }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                 }
                 HStack(spacing: 24) {
                     GameArtwork(gameID: game.id)
                         .frame(width: 160, height: 110)
-                    VStack(alignment: .leading, spacing: 9) { Text("WORKSHOP").font(.caption.weight(.semibold)).foregroundStyle(.secondary); Text("Preview your layout").font(.title3.bold()); Text("Preview the panel with simulated data. Saved changes appear automatically.").foregroundStyle(.secondary); HStack { Button("Open Workshop") { model.openWorkshop(for: game) }.buttonStyle(.borderedProminent).disabled(!model.workshopRunning && (model.busy || !model.checks.workshop.isEmpty)); Text("No ROM required").font(.caption).foregroundStyle(.secondary); Spacer(); Picker("Scale", selection: $model.scale) { ForEach(1...6, id: \.self) { Text("\($0)×").tag($0) } }.frame(width: 115) } }
+                    VStack(alignment: .leading, spacing: 9) { Text(L("ui.workshop")).font(.caption.weight(.semibold)).foregroundStyle(.secondary); Text(L("ui.preview_your_layout")).font(.title3.bold()); Text(L("ui.preview_the_panel_with_simulated_data_saved_changes_appear_a")).foregroundStyle(.secondary); HStack { Button(L("ui.open_workshop")) { model.openWorkshop(for: game) }.buttonStyle(.borderedProminent).disabled(!model.workshopRunning && (model.busy || !model.checks.workshop.isEmpty)); Text(L("ui.no_rom_required")).font(.caption).foregroundStyle(.secondary); Spacer(); Picker(L("ui.scale"), selection: $model.scale) { ForEach(1...6, id: \.self) { Text("\($0)×").tag($0) } }.frame(width: 115) } }
                 }.padding(20).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
                 if model.workshopRunning {
-                    Label("Workshop open: \(model.workshopGameName ?? "Game")", systemImage: "macwindow").font(.caption).foregroundStyle(.secondary)
+                    Label(L("ui.workshop_open", ["game": model.workshopGameName ?? L("ui.game")]), systemImage: "macwindow").font(.caption).foregroundStyle(.secondary)
                 }
                 DisclosureGroup {
                     VStack(alignment: .leading, spacing: 10) {
-                        if let date = validation.checkedAt { Text("Last checked: \(date.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary) }
-                        Text(validation.details.isEmpty ? "No validation report yet." : validation.details).font(.system(.caption, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                        Button("Validate now") { validation.validateNow() }
+                        if let date = validation.checkedAt { Text(L("ui.last_checked", ["time": date.formatted(date: .omitted, time: .shortened)])).font(.caption).foregroundStyle(.secondary) }
+                        Text(validation.details.isEmpty ? L("validation.no_report_yet") : validation.details).font(.system(.caption, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        Button(L("ui.validate_now")) { validation.validateNow() }
                     }.padding(.top, 8)
                 } label: {
                     switch validation.state {
-                    case .waiting: Label("Waiting to validate", systemImage: "clock")
-                    case .validating: Label("Validating layout…", systemImage: "hourglass")
-                    case .valid: Label("Layout valid", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                    case .issues: Label("Layout issues found", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                    case .unavailable: Label("Validation unavailable", systemImage: "exclamationmark.circle.fill").foregroundStyle(.orange)
+                    case .waiting: Label(L("ui.waiting_to_validate"), systemImage: "clock")
+                    case .validating: Label(L("ui.validating_layout"), systemImage: "hourglass")
+                    case .valid: Label(L("ui.layout_valid"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    case .issues: Label(L("ui.layout_issues_found"), systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    case .unavailable: Label(L("ui.validation_unavailable"), systemImage: "exclamationmark.circle.fill").foregroundStyle(.orange)
                     }
                 }
-                Text("Game tools").font(.headline)
+                Text(L("ui.game_tools")).font(.headline)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                    Menu { Button("Show game folder") { model.reveal("profile/\(game.folder)") }; Button("Open layout.json") { model.openFile("profile/\(game.layout)") }; Button("Open components.json") { model.openFile("profile/\(game.folder)/components.json") }; Button("Open sample data") { model.openFile("workshop/sample-data/\(game.system.lowercased())/\(game.id).json") } } label: { tile("Open files", "Layout, components, and images", "folder") }.menuStyle(.borderlessButton)
-                    Button { model.rom = nil; model.romValid = false; model.romChecking = false; model.romStatus = ""; model.save = nil; model.gameSheet = true } label: { tile("Test with game", "Choose a ROM and optional save", "play.circle") }.buttonStyle(.plain).disabled(model.busy || !model.checks.live.isEmpty)
-                    Button { model.captureSheet = true } label: { tile("Capture screens", "Capture a running session", "camera") }.buttonStyle(.plain).disabled(!model.canCapture || (!model.checks.captureMac.isEmpty && !model.checks.captureConsole.isEmpty))
+                    Button { model.filesGame = game } label: { tile(L("ui.open_files"), L("ui.layout_components_and_images"), "folder") }.buttonStyle(.plain)
+                    HStack(spacing: 8) {
+                        Button { if model.savedTestPreference == nil { model.openGameSettings() } else { model.playGame() } } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "play.circle").font(.title3).foregroundStyle(.tint).frame(width: 34, height: 34).background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(L("ui.test_with_game")).fontWeight(.semibold)
+                                    Text(model.romChecking ? L("ui.checking_rom") : (model.savedTestPreference.map { L("ui.saved_rom_scale", ["name": URL(fileURLWithPath: $0.rom).lastPathComponent, "scale": String($0.scale)]) } ?? L("ui.choose_rom_save")))
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer(minLength: 0)
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain).disabled(model.busy || !model.checks.live.isEmpty || model.romChecking)
+                        if model.savedTestPreference != nil {
+                            Button(L("ui.settings")) { model.openGameSettings() }.buttonStyle(.borderless).disabled(model.busy || model.romChecking)
+                        } else { Image(systemName: "chevron.right").foregroundStyle(.secondary) }
+                    }.padding(12).frame(maxWidth: .infinity, minHeight: 66).background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+                    Button { model.captureSheet = true } label: { tile(L("ui.capture_screens"), L("ui.capture_a_running_session"), "camera") }.buttonStyle(.plain).disabled(!model.canCapture || (!model.checks.captureMac.isEmpty && !model.checks.captureConsole.isEmpty))
+                    Button { model.sessionsGame = game } label: { tile(L("ui.manage_test_sessions"), L("ui.review_saved_test_sessions"), "clock.arrow.circlepath") }.buttonStyle(.plain)
                 }
-                DisclosureGroup("Developer tools") {
+                DisclosureGroup(L("ui.developer_tools")) {
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack { Button("Build Mac") { model.run("Build Mac", "/bin/bash", ["scripts/build-macos.sh"]) }; Button("Build app only") { model.run("Build app", "/bin/bash", ["scripts/build-macos.sh", "--app-only"]) }; Button("Run tests") { model.run("Tests", "/usr/bin/env", ["ctest", "--test-dir", "build/native", "--output-on-failure"]) }; Button("Validate all layouts") { model.run("Validate all layouts", "/bin/bash", ["scripts/validate-layouts.sh"]) } }
-                        HStack { Button("Build console") { model.run("Build console", "/bin/bash", ["scripts/build-rocknix-local.sh"]) }; Button("Deploy to console…") { model.deploySheet = true }; Button("List old sessions") { model.run("List sessions", "/usr/bin/python3", ["scripts/internal/clean_runs.py"]) } }
+                        HStack { Button(L("ui.build_mac")) { model.run(L("ui.build_mac"), "/bin/bash", ["scripts/build-macos.sh"]) }; Button(L("ui.build_app_only")) { model.run(L("message.build_app"), "/bin/bash", ["scripts/build-macos.sh", "--app-only"]) }; Button(L("ui.run_tests")) { model.run(L("message.tests"), "/usr/bin/env", ["ctest", "--test-dir", "build/native", "--output-on-failure"]) }; Button(L("ui.validate_all_layouts")) { if let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli").path, let root = model.root { model.run(L("ui.validate_all_layouts"), executable, ["--workspace", root.path, "validate"]) } } }
+                        HStack { Button(L("ui.build_console")) { model.run(L("ui.build_console"), "/bin/bash", ["scripts/build-rocknix-local.sh"]) }; Button(L("ui.deploy_to_console")) { model.deploySheet = true }; Button(L("ui.list_old_sessions")) { if let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli").path { model.run(L("message.list_sessions"), executable, ["sessions", "list"]) } } }
                     }.padding(.top, 10).disabled(model.busy)
                 }
                 Divider()
-                HStack { if model.busy { ProgressView().controlSize(.small) }; Text(model.status).font(.caption).foregroundStyle(.secondary); Spacer(); Button(model.showOutput ? "Hide Output" : "Show Output") { model.showOutput.toggle() } }
-                if model.showOutput { ScrollView { Text(model.output.isEmpty ? "No output yet." : model.output).font(.system(.caption, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }.frame(minHeight: 100, maxHeight: 230).padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8)) }
+                HStack { if model.busy { ProgressView().controlSize(.small) }; Text(model.status).font(.caption).foregroundStyle(.secondary); Spacer(); Button(model.showOutput ? L("ui.hide_output") : L("ui.show_output")) { model.showOutput.toggle() } }
+                if model.showOutput { ScrollView { Text(model.output.isEmpty ? L("ui.no_output_yet") : model.output).font(.system(.caption, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }.frame(minHeight: 100, maxHeight: 230).padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8)) }
             }.padding(28)
         }
     }
     func tile(_ title: String, _ subtitle: String, _ icon: String) -> some View {
         HStack(spacing: 12) { Image(systemName: icon).font(.title3).foregroundStyle(.tint).frame(width: 34, height: 34).background(.quaternary, in: RoundedRectangle(cornerRadius: 7)); VStack(alignment: .leading, spacing: 3) { Text(title).fontWeight(.semibold); Text(subtitle).font(.caption).foregroundStyle(.secondary) }; Spacer(); Image(systemName: "chevron.right").foregroundStyle(.secondary) }.padding(12).frame(maxWidth: .infinity, minHeight: 66, alignment: .leading).background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
     }
+    func openFilesDialog(_ game: Game) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(L("ui.open_files")).font(.title2.bold())
+            Text(game.name).font(.headline)
+            Text(L("ui.open_files_in_your_preferred_editor_or_show_the_game_folder_")).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 8) {
+                Button { model.reveal("profile/\(game.folder)") } label: { fileAction(L("ui.game_folder"), L("ui.layouts_images_and_other_game_files"), "folder") }
+                Button { model.openFile("profile/\(game.layout)") } label: { fileAction(L("ui.layout"), L("ui.open_layout_json"), "rectangle.on.rectangle") }
+                Button { model.openFile("profile/\(game.folder)/components.json") } label: { fileAction(L("ui.components"), L("ui.open_components_json"), "square.stack.3d.up") }
+                Button { model.openFile("workshop/sample-data/\(game.system.lowercased())/\(game.id).json") } label: { fileAction(L("ui.sample_data"), L("ui.open_workshop_sample_data"), "doc.text") }
+            }.buttonStyle(.plain)
+            HStack { Spacer(); Button(L("ui.done")) { model.filesGame = nil }.keyboardShortcut(.defaultAction) }
+        }.padding(24).frame(width: 530)
+    }
+    func fileAction(_ title: String, _ subtitle: String, _ icon: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundStyle(.tint).frame(width: 26)
+            VStack(alignment: .leading, spacing: 2) { Text(title).fontWeight(.medium); Text(subtitle).font(.caption).foregroundStyle(.secondary) }
+            Spacer(); Image(systemName: "arrow.up.right").foregroundStyle(.secondary)
+        }.padding(10).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 7))
+    }
     var gameDialog: some View {
-        VStack(alignment: .leading, spacing: 15) { Text("Test with game").font(.title2.bold()); Text("Choose a ROM for the selected game. The original save is not modified.").foregroundStyle(.secondary); HStack { Button("Choose ROM…") { model.chooseFile("Choose a supported ROM") }; Text(model.rom?.lastPathComponent ?? "No ROM selected").lineLimit(1) }; if !model.romStatus.isEmpty { Label(model.romStatus, systemImage: model.romValid ? "checkmark.circle" : (model.romChecking ? "hourglass" : "exclamationmark.triangle.fill")).foregroundStyle(model.romValid ? Color.green : (model.romChecking ? Color.secondary : Color.orange)).fixedSize(horizontal: false, vertical: true) }; HStack { Button("Choose Save…") { model.chooseFile("Choose a save", intoSave: true) }; Text(model.save?.lastPathComponent ?? "Optional").lineLimit(1); if model.save != nil { Button("Clear") { model.save = nil } } }; Picker("Game scale", selection: $model.scale) { ForEach(1...6, id: \.self) { Text("\($0)×").tag($0) } }; HStack { Spacer(); Button("Cancel") { model.gameSheet = false }; Button("Start") { model.startGame() }.keyboardShortcut(.defaultAction).disabled(!model.romValid || model.romChecking) } }.padding(24).frame(width: 500)
+        VStack(alignment: .leading, spacing: 15) { Text(L("ui.test_with_game")).font(.title2.bold()); Text(L("ui.choose_a_rom_for_the_selected_game_the_original_save_is_not_")).foregroundStyle(.secondary); HStack { Button(L("ui.choose_rom")) { model.chooseFile(L("ui.choose_a_supported_rom")) }; Text(model.rom?.lastPathComponent ?? L("message.no_rom_selected")).lineLimit(1) }; if !model.romStatus.isEmpty { Label(model.romStatus, systemImage: model.romValid ? "checkmark.circle" : (model.romChecking ? "hourglass" : "exclamationmark.triangle.fill")).foregroundStyle(model.romValid ? Color.green : (model.romChecking ? Color.secondary : Color.orange)).fixedSize(horizontal: false, vertical: true) }; HStack { Button(L("ui.choose_save")) { model.chooseFile(L("ui.choose_a_save"), intoSave: true) }; Text(model.save?.lastPathComponent ?? L("message.optional")).lineLimit(1); if model.save != nil { Button(L("ui.clear")) { model.save = nil; model.gameSettingsError = "" } } }; if !model.gameSettingsError.isEmpty { Label(model.gameSettingsError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }; Picker(L("ui.game_scale"), selection: $model.testScale) { ForEach(1...6, id: \.self) { Text("\($0)×").tag($0) } }; HStack { Spacer(); Button(L("ui.cancel")) { model.gameSheet = false }; Button(L("ui.ok")) { model.confirmGameSettings() }.keyboardShortcut(.defaultAction).disabled(!model.romValid || model.romChecking) } }.padding(24).frame(width: 500)
     }
     var deployDialog: some View {
-        VStack(alignment: .leading, spacing: 15) { Text("Deploy to console").font(.title2.bold()); Text("Deploys a separate test Port for the selected game.").foregroundStyle(.secondary); Text("Console: \(model.settings.console_host)"); TextField("ROM path on console", text: $model.remoteROM); Toggle("Build console executable first", isOn: $model.buildBeforeDeploy); HStack { Spacer(); Button("Cancel") { model.deploySheet = false }; Button("Deploy") { model.deploy() }.disabled(model.remoteROM.isEmpty) } }.padding(24).frame(width: 500)
+        VStack(alignment: .leading, spacing: 15) { Text(L("ui.deploy_to_console_2")).font(.title2.bold()); Text(L("ui.deploys_a_separate_test_port_for_the_selected_game_the_rom_m")).foregroundStyle(.secondary); Text(L("ui.console_host", ["host": model.settings.console_host])); TextField(L("ui.rom_path_on_console"), text: $model.remoteROM); TextField(L("ui.save_path_on_console_optional"), text: $model.remoteSave); HStack { Spacer(); Button(L("ui.cancel")) { model.deploySheet = false }; Button(L("ui.deploy")) { model.deploy() }.disabled(model.remoteROM.isEmpty) } }.padding(24).frame(width: 500)
     }
     var captureDialog: some View {
-        VStack(alignment: .leading, spacing: 15) { Text("Capture screens").font(.title2.bold()); Text("Capture an existing Mac session or the connected console.").foregroundStyle(.secondary); Text("Console: \(model.settings.console_host)"); Text("Save to: \(model.settings.screenshots)").font(.caption).textSelection(.enabled); HStack { Button("Capture Mac") { model.captureMac() }.disabled(!model.checks.captureMac.isEmpty); Button("Capture Console") { model.captureSheet = false; model.run("Capture console screens", "/bin/bash", ["scripts/screenshot-rgdsplus.sh"], kind: .capture) }.disabled(!model.checks.captureConsole.isEmpty); Spacer(); Button("Cancel") { model.captureSheet = false } } }.padding(24).frame(width: 500)
+        VStack(alignment: .leading, spacing: 15) {
+            Text(L("ui.capture_screens")).font(.title2.bold())
+            Text(L("ui.capture_a_game_test_on_this_mac_or_both_screens_of_the_conne")).foregroundStyle(.secondary)
+            if !model.gameRunning || model.gameSessionPath == nil {
+                Label(L("ui.no_game_test_started_by_command_center_is_active_use_test_wi"), systemImage: "info.circle")
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else if !model.checks.captureMac.isEmpty {
+                Label(model.checks.captureMac[0].message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+            Text(L("ui.console_host", ["host": model.settings.console_host]))
+            Text(L("ui.save_to", ["path": model.settings.screenshots])).font(.caption).textSelection(.enabled)
+            HStack {
+                Button(L("ui.capture_mac")) { model.captureMac() }.disabled(!model.canCaptureMac)
+                Button(L("ui.capture_console")) { model.captureSheet = false; if let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli").path, let root = model.root { model.run(L("message.capture_console_screens"), executable, ["--workspace", root.path, "capture", "console", "--json"], kind: .capture) } }.disabled(!model.canCapture || !model.checks.captureConsole.isEmpty)
+                Spacer(); Button(L("ui.cancel")) { model.captureSheet = false }
+            }
+        }.padding(24).frame(width: 540)
+    }
+    func captureResultDialog(_ result: CaptureResult) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(L("ui.screens_captured")).font(.title2.bold())
+            Text(L("ui.saved_to", ["path": result.top.deletingLastPathComponent().path])).foregroundStyle(.secondary).textSelection(.enabled)
+            HStack(alignment: .top, spacing: 16) {
+                captureThumbnail(L("ui.top_screen"), result.top)
+                captureThumbnail(L("ui.bottom_screen"), result.bottom)
+            }
+            HStack {
+                Button(L("ui.show_in_finder")) { NSWorkspace.shared.activateFileViewerSelecting([result.top, result.bottom]) }
+                Spacer()
+                Button(L("ui.close")) { model.captureResult = nil }.keyboardShortcut(.defaultAction)
+            }
+        }.padding(24).frame(width: 720)
+    }
+    func captureThumbnail(_ title: String, _ url: URL) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            if let image = NSImage(contentsOf: url) {
+                Image(nsImage: image).resizable().interpolation(.none).aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: 250).background(.black, in: RoundedRectangle(cornerRadius: 6))
+            }
+            Button(L("ui.open_image")) { NSWorkspace.shared.open(url) }.buttonStyle(.link)
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
     func settingsRow(_ label: String, _ key: WritableKeyPath<AppSettings, String>, file: Bool = false) -> some View {
-        HStack { Text(label).frame(width: 125, alignment: .leading); TextField(label, text: Binding(get: { model.editingSettings[keyPath: key] }, set: { model.editingSettings[keyPath: key] = $0 })).textFieldStyle(.roundedBorder); Button("Choose…") { model.pickSetting(key, file: file) } }
+        HStack { Text(label).frame(width: 125, alignment: .leading); TextField(label, text: Binding(get: { model.editingSettings[keyPath: key] }, set: { model.editingSettings[keyPath: key] = $0 })).textFieldStyle(.roundedBorder); Button(L("ui.choose")) { model.pickSetting(key, file: file) } }
     }
     var settingsDialog: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Settings").font(.title2.bold())
-            Text("These settings are shared with the command-line tools. Changing a folder does not move existing files.").foregroundStyle(.secondary)
-            settingsRow("Workspace", \.workspace)
-            settingsRow("Test sessions", \.test_sessions)
-            settingsRow("Screenshots", \.screenshots)
-            settingsRow("RetroArch", \.retroarch, file: true)
-            settingsRow("RetroArch cores", \.retroarch_cores)
-            HStack { Text("Console host").frame(width: 125, alignment: .leading); TextField("Console host", text: $model.editingSettings.console_host).textFieldStyle(.roundedBorder) }
+            Text(L("ui.settings_2")).font(.title2.bold())
+            Text(L("ui.these_settings_are_shared_with_the_command_line_tools_changi")).foregroundStyle(.secondary)
+            settingsRow(L("ui.workspace"), \.workspace)
+            settingsRow(L("ui.test_sessions"), \.test_sessions)
+            settingsRow(L("ui.screenshots"), \.screenshots)
+            settingsRow(L("ui.retroarch"), \.retroarch, file: true)
+            settingsRow(L("ui.retroarch_cores"), \.retroarch_cores)
+            HStack { Text(L("ui.console_host")).frame(width: 125, alignment: .leading); TextField(L("ui.console_host"), text: $model.editingSettings.console_host).textFieldStyle(.roundedBorder) }
             if !model.settingsError.isEmpty { Text(model.settingsError).foregroundStyle(.red).font(.caption) }
-            HStack { Button("Restore Defaults") { model.editingSettings = .defaults }; Spacer(); Button("Cancel") { model.settingsSheet = false }; Button("Save") { model.saveSettings() }.keyboardShortcut(.defaultAction) }
+            HStack { Button(L("ui.restore_defaults")) { model.editingSettings = .defaults }; Spacer(); Button(L("ui.cancel")) { model.settingsSheet = false }; Button(L("ui.save")) { model.saveSettings() }.keyboardShortcut(.defaultAction) }
         }.padding(24).frame(width: 720)
+    }
+}
+
+@MainActor final class SessionListState: ObservableObject {
+    @Published var sessions: [SavedSession] = []
+    @Published var selected: Set<String> = []
+    @Published var errorMessage = ""
+    @Published var confirmDeletion = false
+    func refresh(_ manager: SessionManagement) {
+        do { sessions = try manager.list(); selected = []; errorMessage = "" }
+        catch { sessions = []; selected = []; errorMessage = error.localizedDescription }
+    }
+    func deleteSelected(_ manager: SessionManagement) {
+        do { try manager.trash(sessions.filter { selected.contains($0.id) }); refresh(manager) }
+        catch { let message = error.localizedDescription; refresh(manager); errorMessage = message }
+    }
+}
+
+struct SessionManagementView: View {
+    @ObservedObject var model: Center
+    let game: Game
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var state = SessionListState()
+
+    private var manager: SessionManagement {
+        SessionManagement(root: URL(fileURLWithPath: model.settings.test_sessions, isDirectory: true), gameID: game.id,
+                          activePath: model.gameRunning ? model.gameSessionPath : nil,
+                          gameStarting: model.gameRunning && model.gameSessionPath == nil,
+                          cli: Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli"))
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(L("ui.manage_test_sessions")).font(.title2.bold())
+            Text(game.name).font(.headline)
+            Text(L("ui.saved_test_sessions_for_this_game_moving_a_session_to_trash_"))
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if !state.errorMessage.isEmpty {
+                Label(state.errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+            if state.sessions.isEmpty {
+                ContentUnavailableView(L("ui.no_test_sessions"), systemImage: "clock", description: Text(L("ui.run_a_game_test_to_create_a_session")))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(state.sessions) { session in
+                    HStack(spacing: 12) {
+                        Toggle(L("ui.select_session"), isOn: Binding(get: { state.selected.contains(session.id) }, set: { checked in
+                            if checked { state.selected.insert(session.id) } else { state.selected.remove(session.id) }
+                        })).labelsHidden().disabled(session.isActive)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(session.date.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? session.url.lastPathComponent).fontWeight(.medium)
+                            Text(session.isActive ? L("sessions.running") : (session.hasSave ? L("sessions.save_available") : L("sessions.no_save")))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button(L("ui.show_in_finder")) { NSWorkspace.shared.activateFileViewerSelecting([session.url]) }.buttonStyle(.link)
+                    }.padding(.vertical, 4)
+                }
+            }
+            HStack {
+                Button(L("ui.refresh")) { state.refresh(manager) }
+                Button(L("ui.move_to_trash")) { state.confirmDeletion = true }.disabled(state.selected.isEmpty)
+                Spacer()
+                Button(L("ui.done")) { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24).frame(width: 650, height: 510)
+        .onAppear { state.refresh(manager) }
+        .onChange(of: model.gameRunning) { state.refresh(manager) }
+        .onChange(of: model.gameSessionPath) { state.refresh(manager) }
+        .confirmationDialog(L("ui.move_selected_sessions_to_trash"), isPresented: $state.confirmDeletion, titleVisibility: .visible) {
+            Button(L("sessions.move_count", ["count": String(state.selected.count)]), role: .destructive) { state.deleteSelected(manager) }
+            Button(L("ui.cancel"), role: .cancel) {}
+        } message: { Text(L("ui.their_copied_roms_saves_captures_and_logs_will_move_to_trash")) }
     }
 }
 final class AppDelegate: NSObject, NSApplicationDelegate {

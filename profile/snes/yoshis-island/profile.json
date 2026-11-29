@@ -2,6 +2,7 @@
   "id": "snes-yoshis-island",
   "title": "Yoshi's Island",
   "initials": "YI",
+  "capabilities": {"macos": {"game_test": false}},
   "system": "snes",
   "region": "USA",
   "revision": "1.0",

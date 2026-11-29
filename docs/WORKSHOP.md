@@ -32,12 +32,12 @@ catalogs in `profile/<system>/<game>/components.md` list available components.
 ## Start a design for a new game
 
 ```sh
-python3 scripts/new-game.py my-game --system snes --title "My Game" --initials MG
+./build/native/retro-canvas-cli --workspace "$PWD" new-game my-game --system snes --title "My Game" --initials MG
 ./scripts/workshop.sh snes-my-game
 ./scripts/validate-layouts.sh profile/snes/my-game/layout.json
 ```
 
-The scaffold asks for a unique two- or three-letter game abbreviation if `--initials` is omitted in an interactive terminal. For scripts, pass `--initials` explicitly. The scaffold stores this abbreviation in the game’s `profile.json`; the Command Center uses it for the game badge. The generated profile is marked `design_only` until live game support is implemented.
+Pass a unique two- or three-letter game abbreviation with `--initials`. The scaffold stores this abbreviation in the game’s `profile.json`; the Command Center uses it for the game badge. The generated profile is marked `design_only` until live game support is implemented.
 
 The command creates a game asset directory, a layout with a fixed title in `texts`,
 and simulated Workshop data, then registers the default layout in `profile/index.json`.
@@ -54,7 +54,7 @@ developer must research and validate those before adding real components.
 ./scripts/validate-layouts.sh /path/to/layouts-in-progress/snes/super-mario-world.json
 ./scripts/validate-layouts.sh --self-test
 ./scripts/validate-layouts.sh --json > layout-validation.json
-python3 scripts/test_workshop_reload.py
+ctest --test-dir build/native -R workshop-reload-tests --output-on-failure
 ```
 
 The Python standard-library validator checks JSON, PNGs, positions, bounds and

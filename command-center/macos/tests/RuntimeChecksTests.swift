@@ -18,13 +18,15 @@ import Foundation
         try file(workspace, "profile/snes/super-metroid/layout.json", "{}")
         try file(workspace, "profile/shared/font.png")
         try file(workspace, "profile/snes/super-metroid/components.json", "{}")
-        try file(workspace, "profile/snes/super-metroid/profile.json", #"{"id":"snes-super-metroid","interpreter":"super-metroid.lua"}"#)
+        try file(workspace, "profile/snes/super-metroid/profile.json", #"{"id":"snes-super-metroid","interpreter":"super-metroid.lua","capabilities":{"macos":{"game_test":true}}}"#)
         try file(workspace, "profile/snes/super-metroid/super-metroid.lua")
         try file(workspace, "workshop/sample-data/snes/snes-super-metroid.json", "{}")
         try file(workspace, "scripts/validate-layouts.sh")
         try file(workspace, "scripts/internal/validate_layouts.py")
         try file(workspace, "scripts/internal/screenshot-logical-size.swift")
         try file(resources, "bin/retro-canvas", executable: true)
+        try file(resources, "bin/retro-canvas-cli", executable: true)
+        try file(resources, "bin/screenshot-logical-size", executable: true)
         try file(resources, "Workspace/scripts/internal/settings.py")
         try file(resources, "Workspace/scripts/run-game-macos.sh")
         try file(resources, "Workspace/scripts/screenshot-retroarch-and-canvas-macos.sh")
@@ -34,14 +36,16 @@ import Foundation
         var settings = AppSettings.defaults
         settings.retroarch = tmp.appendingPathComponent("RetroArch").path
         settings.retroarch_cores = cores.path
-        func evaluate(_ game: Game = game, python: Bool = true, swift: Bool = true, ssh: Bool = true) -> RuntimeChecks {
-            RuntimeChecks.evaluate(game: game, workspace: workspace, settings: settings, resources: resources, python: python, swift: swift, ssh: ssh)
+        func evaluate(_ game: Game = game, ssh: Bool = true) -> RuntimeChecks {
+            RuntimeChecks.evaluate(game: game, workspace: workspace, settings: settings, resources: resources, ssh: ssh)
         }
         let ready = evaluate()
         precondition(ready.workshop.isEmpty && ready.live.isEmpty && ready.validation.isEmpty && ready.captureMac.isEmpty && ready.captureConsole.isEmpty)
+        precondition(!ready.workshopOnly)
         try fm.removeItem(at: cores.appendingPathComponent("snes9x_libretro.dylib"))
         let missingCore = evaluate()
         precondition(missingCore.live.contains { $0.id == "core" } && missingCore.workshop.isEmpty && missingCore.validation.isEmpty)
+        precondition(!missingCore.workshopOnly, "A missing core does not make the game Workshop-only")
         try file(cores, "snes9x_libretro.dylib")
         settings.retroarch = tmp.appendingPathComponent("missing").path
         let missingRetroArch = evaluate()
@@ -50,15 +54,29 @@ import Foundation
         settings.retroarch = tmp.path // Directories must not count as executable applications.
         precondition(evaluate().live.contains { $0.id == "retroarch" })
         settings.retroarch = tmp.appendingPathComponent("RetroArch").path
-        let missingPython = evaluate(python: false)
-        precondition(missingPython.live.contains { $0.id == "python" } && missingPython.validation.contains { $0.id == "python" })
-        precondition(missingPython.workshop.isEmpty && !missingPython.captureMac.isEmpty && !missingPython.captureConsole.isEmpty)
-        let missingSwift = evaluate(swift: false)
-        precondition(missingSwift.captureMac.contains { $0.id == "swift" } && missingSwift.captureConsole.isEmpty && missingSwift.live.isEmpty)
-        let yoshi = Game(id: "snes-yoshis-island", layout: game.layout)
+        let missingSSH = evaluate(ssh: false)
+        precondition(missingSSH.captureConsole.contains { $0.id == "ssh" } && missingSSH.workshop.isEmpty && missingSSH.live.isEmpty)
+        try fm.removeItem(at: resources.appendingPathComponent("bin/screenshot-logical-size"))
+        precondition(evaluate().captureMac.contains { $0.id == "capture-helper" })
+        try file(resources, "bin/screenshot-logical-size", executable: true)
+        let yoshi = Game(id: "snes-yoshis-island", layout: "snes/yoshis-island/layout.json")
+        try file(workspace, "profile/snes/yoshis-island/profile.json", #"{"id":"snes-yoshis-island","capabilities":{"macos":{"game_test":false}}}"#)
         precondition(evaluate(yoshi).live.contains { $0.id == "live-profile" })
+        precondition(evaluate(yoshi).workshopOnly)
+        let newGame = Game(id: "snes-new-game", layout: "snes/new-game/layout.json")
+        try file(workspace, "profile/snes/new-game/profile.json", #"{"id":"snes-new-game","interpreter":"new.lua","capabilities":{"macos":{"game_test":true}}}"#)
+        try file(workspace, "profile/snes/new-game/new.lua")
+        precondition(!evaluate(newGame).workshopOnly, "Game capabilities must not require a hard-coded game ID")
+        let oldGame = Game(id: "snes-old", layout: "snes/old/layout.json")
+        try file(workspace, "profile/snes/old/profile.json", #"{"id":"snes-old","sha1":"abc","interpreter":"old.lua"}"#)
+        try file(resources, "Workspace/profile/snes/old/profile.json", #"{"id":"snes-old","sha1":"abc","interpreter":"old.lua","capabilities":{"macos":{"game_test":true}}}"#)
+        precondition(!evaluate(oldGame).workshopOnly, "Matching older profiles should use packaged capabilities")
+        try file(workspace, "profile/snes/old/profile.json", #"{"id":"snes-old","sha1":"different","interpreter":"old.lua"}"#)
+        precondition(evaluate(oldGame).workshopOnly, "Different identities must not inherit capabilities")
+        try file(workspace, "profile/snes/old/profile.json", #"{"id":"snes-old","sha1":"abc","interpreter":"old.lua","capabilities":{"macos":{"game_test":false}}}"#)
+        precondition(evaluate(oldGame).workshopOnly, "Explicit false must override bundled capability")
         try fm.removeItem(at: workspace.appendingPathComponent("profile/snes/super-metroid/layout.json"))
         precondition(evaluate().workshop.contains { $0.id == "layout" } && evaluate().validation.contains { $0.id == "layout" })
-        print("PASS: game-specific prerequisites, independent actions, missing paths, Python and simulated-only games")
+        print("PASS: game-specific prerequisites, independent actions, missing paths, SSH and simulated-only games")
     }
 }

@@ -1,0 +1,38 @@
+#include "console_prepare.hpp"
+#include "console_transfer.hpp"
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#include <vector>
+namespace fs=std::filesystem;
+using companion::Json;
+void write(const fs::path &p,const std::string &s){fs::create_directories(p.parent_path());std::ofstream f(p,std::ios::binary);f<<s;if(!f)throw std::runtime_error("fixture write failed");}
+int main(){
+ auto root=fs::temp_directory_path()/("retro-transfer-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+ try {
+  auto ws=root/"workspace", game=ws/"profile/gba/demo", bin=root/"binary", out=root/"prepared";
+  std::string elf(20,'\0');elf[0]=0x7f;elf[1]='E';elf[2]='L';elf[3]='F';elf[4]=2;elf[5]=1;elf[18]=static_cast<char>(183);write(bin,elf);
+  write(ws/"profile/index.json",Json{{"version",1},{"default","gba/demo/layout.json"},{"profiles",{{"gba-demo","gba/demo/layout.json"}}}}.dump());
+  write(game/"layout.json","{}");write(game/"demo.lua","-- test");write(game/"images/icon.png","png");write(ws/"profile/shared/font.png","font");
+  write(game/"profile.json",Json{{"id","gba-demo"},{"title","Demo"},{"sha1",std::string(40,'a')},{"interpreter","demo.lua"}}.dump());
+  write(game/"components.json",Json{{"components",{{"icon",{{"file","images/icon.png"}}}}}}.dump());
+  cli::prepare_console(ws,"gba-demo",bin,bin,out,std::string(32,'a'),"/roms/demo.gba","/usr/lib/libretro/mgba_libretro.so");
+  for(int fail=-1;fail<7;++fail){
+   std::vector<std::vector<std::string>> calls;
+   bool error=false;
+   try{cli::transfer_console(out,bin,"rgdsplus.local",[&](const auto &args){calls.push_back(args);return static_cast<int>(calls.size())-1==fail?1:0;});}catch(const std::exception &){error=true;}
+   if(error!=(fail>=0))throw std::runtime_error("incorrect transfer result");
+   bool cleanup=!calls.empty() && calls.back().back().find("rm -rf -- /storage/.cache/retro-canvas-deploy-")==0;
+   if(cleanup!=(fail<0 || fail>=2))throw std::runtime_error("unsafe or missing cleanup");
+  }
+  int calls=0;bool error=false;
+  try{cli::transfer_console(out,bin,"bad;host",[&](const auto &){++calls;return 0;});}catch(const std::exception &){error=true;}
+  if(!error||calls)throw std::runtime_error("unsafe host accepted");
+  write(out/"payload/profile/gba/demo/layout.json","modified");error=false;
+  try{cli::transfer_console(out,bin,"rgdsplus.local",[&](const auto &){++calls;return 0;});}catch(const std::exception &){error=true;}
+  if(!error||calls)throw std::runtime_error("modified payload accepted");
+  fs::remove_all(root);std::cout<<"PASS: simulated SSH transfer, failure cleanup, host and payload checks\n";return 0;
+ }catch(const std::exception &e){std::cerr<<e.what()<<'\n';fs::remove_all(root);return 1;}
+}

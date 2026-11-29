@@ -27,13 +27,11 @@ redistribute their content. Keep local reference copies and their manifest outsi
 package. When a local manifest is available, pass its directory explicitly:
 
 ```sh
-python3 scripts/fetch_memory_references.py --directory /path/to/memory-references
-python3 scripts/fetch_memory_references.py --directory /path/to/memory-references --verify
+./build/native/retro-canvas-cli --workspace "$PWD" memory-references --directory /path/to/memory-references
+./build/native/retro-canvas-cli --workspace "$PWD" memory-references --directory /path/to/memory-references --verify
 ```
 
-To regenerate the Metroid profiles, provide a local `mf-zm-info` Git checkout to
-`python3 scripts/import_memory_maps.py --source /path/to/mf-zm-info` and review
-the generated files before using them. This research checkout is not required
+The binary CLI downloads references using `curl`. To prepare Metroid profiles without replacing the workspace files, use `retro-canvas-cli --workspace /absolute/workspace memory-import --source /path/to/mf-zm-info --output-dir /path/to/new-output`. The output folder must not already exist. Review and integrate the generated files manually. This research checkout is not required
 to build or run Retro Canvas.
 
 For Super Metroid, Snes9x `READ_CORE_RAM` uses the SNES WRAM bus address minus

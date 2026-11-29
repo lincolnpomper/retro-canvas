@@ -45,7 +45,7 @@ not to commit or publish.
 
 ## Build and verify
 
-- Use `scripts/new-game.py GAME_ID --system SYSTEM --title "Game Title"` when a new simulated
+- Use `./build/native/retro-canvas-cli --workspace "$PWD" new-game GAME_ID --system SYSTEM --title "Game Title" --initials ABC` when a new simulated
   design scaffold is useful. It does not discover memory, identify a ROM, or
   implement live support. Avoid creating a second scaffold if the game exists.
 - Make the requested game work end to end within the available evidence: profile

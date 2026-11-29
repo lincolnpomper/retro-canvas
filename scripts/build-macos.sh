@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 args=()
-targets=(retro-canvas native-tests layout-tests layout-scenario-tests make-test-replay)
-if [ "${1:-}" = --app-only ]; then targets=(retro-canvas); shift; fi
+build_targets=()
+if [ "${1:-}" = --app-only ]; then build_targets=(--target retro-canvas retro-canvas-cli); shift; fi
 if [ "$(uname -s)" = Darwin ]; then
   # Prefer the native Homebrew tools over cross-architecture remote tooling.
   if [ -x /opt/homebrew/bin/cmake ]; then export PATH="/opt/homebrew/bin:$PATH"; fi
@@ -14,4 +14,7 @@ if [ "$(uname -s)" = Darwin ]; then
   fi
 fi
 cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release "${args[@]}" "$@"
-cmake --build build/native --target "${targets[@]}" -j4
+cmake --build build/native "${build_targets[@]}" -j4
+if [ "$(uname -s)" = Darwin ]; then
+  swiftc -O scripts/internal/screenshot-logical-size.swift -o build/native/screenshot-logical-size
+fi

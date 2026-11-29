@@ -30,6 +30,6 @@ flower, star or feather. Saving the file updates the preview automatically.
 The normal validator command explicitly allows and reports the intentional
 `reserve.box` / `reserve.item` overlap. Other component pairs remain checked.
 
-The source utility is `scripts/create-mario-placeholder-assets.py`. It uses only
-Python's standard library and refuses to overwrite existing PNGs, protecting
-later designer replacements. It is not required to run Workshop or the game.
+The native `retro-canvas-cli mario-placeholders` command creates placeholder
+images without overwriting existing PNGs, protecting later designer replacements.
+It is not required to run Workshop or the game.

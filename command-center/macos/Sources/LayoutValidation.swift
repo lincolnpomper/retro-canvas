@@ -46,6 +46,10 @@ final class WorkspaceChanges {
     private var workspace: URL?
     private var game: Game?
     private var monitoring = false
+    private let executable: URL?
+    init(executable: URL? = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli")) {
+        self.executable = executable
+    }
 
     func select(workspace: URL?, game: Game?) {
         pending?.cancel(); generation = UUID()
@@ -63,11 +67,28 @@ final class WorkspaceChanges {
         generation = UUID()
         if let process, process.isRunning { process.terminate() }
         process = nil
-        state = .waiting; details = "Files changed. Validation will run shortly."
+        state = .waiting; details = L("validation.files_changed")
         pending?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.validateNow() }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+    }
+    private static func reportText(_ text: String) -> String {
+        guard let data = text.data(using: .utf8), let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return text.isEmpty ? L("validation.no_report") : text
+        }
+        if let error = json["error"] as? String { return L("validation.error", ["error": error]) }
+        guard let reports = json["layouts"] as? [[String: Any]], let report = reports.first else { return text }
+        if let error = report["error"] as? String { return L("validation.error", ["error": error]) }
+        let issues = report["issues"] as? [[String: Any]] ?? []
+        let allowed = report["allowed_overlaps"] as? [[String: Any]] ?? []
+        var lines = issues.isEmpty ? [L("validation.passed")] : [L("validation.issue_count", ["count": String(issues.count)])]
+        for issue in issues {
+            if let name = issue["component"] as? String { lines.append(L("validation.outside", ["name": name])) }
+            else if let names = issue["components"] as? [String] { lines.append(L("validation.overlap", ["names": names.joined(separator: " + ")])) }
+        }
+        if !allowed.isEmpty { lines.append(L("validation.allowed", ["count": String(allowed.count)])) }
+        return lines.joined(separator: "\n")
     }
     func validateNow() {
         pending?.cancel()
@@ -75,18 +96,19 @@ final class WorkspaceChanges {
         generation = UUID(); let current = generation
         if let process, process.isRunning { process.terminate() }
         let task = Process(); self.process = task
-        task.executableURL = URL(fileURLWithPath: "/bin/bash")
-        task.arguments = ["scripts/validate-layouts.sh", "profile/\(game.layout)"]
+        guard let executable else { state = .unavailable; details = L("validation.tool_missing"); process = nil; return }
+        task.executableURL = executable
+        task.arguments = ["--workspace", workspace.path, "validate", game.id, "--json"]
         task.currentDirectoryURL = workspace
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + (environment["PATH"] ?? "")
         task.environment = environment
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("rc-validation-\(UUID().uuidString)")
         guard FileManager.default.createFile(atPath: temporary.path, contents: nil), let output = try? FileHandle(forWritingTo: temporary) else {
-            state = .unavailable; details = "Could not prepare validation output."; return
+            state = .unavailable; details = L("validation.output_error"); return
         }
         task.standardOutput = output; task.standardError = output
-        state = .validating; details = "Validating layout…"
+        state = .validating; details = L("validation.running")
         task.terminationHandler = { [weak self] completed in
             try? output.close()
             let text = (try? String(contentsOf: temporary, encoding: .utf8)) ?? ""
@@ -94,10 +116,10 @@ final class WorkspaceChanges {
             Task { @MainActor [weak self] in
                 guard let self, self.generation == current else { return }
                 self.process = nil; self.checkedAt = Date()
-                self.details = text.isEmpty ? "Validation ended without a report." : text
+                self.details = Self.reportText(text)
                 if !self.monitoring {
                     self.state = .unavailable
-                    self.details = "Automatic monitoring is unavailable. Use Validate now to check again.\n\n" + self.details
+                    self.details = L("validation.monitor_unavailable") + self.details
                 } else if completed.terminationReason != .exit || completed.terminationStatus > 2 {
                     self.state = .unavailable
                 } else {
@@ -106,6 +128,6 @@ final class WorkspaceChanges {
             }
         }
         do { try task.run() }
-        catch { try? output.close(); try? FileManager.default.removeItem(at: temporary); process = nil; state = .unavailable; details = "Could not start validation: \(error.localizedDescription)" }
+        catch { try? output.close(); try? FileManager.default.removeItem(at: temporary); process = nil; state = .unavailable; details = L("validation.start_error", ["error": error.localizedDescription]) }
     }
 }

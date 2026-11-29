@@ -21,19 +21,20 @@ struct Game: Equatable {
         try fm.createDirectory(at: root.appendingPathComponent("profile/snes/game"), withIntermediateDirectories: true)
         try fm.createDirectory(at: root.appendingPathComponent("scripts"), withIntermediateDirectories: true)
         let script = root.appendingPathComponent("scripts/validate-layouts.sh")
-        try Data("#!/bin/bash\necho check >> checks.txt\nif grep -q BAD profile/snes/game/layout.json; then echo OUTSIDE; exit 1; fi\necho PASS\n".utf8).write(to: script)
+        try Data("#!/bin/bash\necho check >> checks.txt\nif grep -q BAD profile/snes/game/layout.json; then echo '{\"ok\":false,\"layouts\":[{\"issues\":[{\"kind\":\"outside_canvas\",\"component\":\"sprite\"}],\"allowed_overlaps\":[]}]}'; exit 1; fi\necho '{\"ok\":true,\"layouts\":[{\"issues\":[],\"allowed_overlaps\":[]}]}'\n".utf8).write(to: script)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         let layout = root.appendingPathComponent("profile/snes/game/layout.json")
         try Data("OK".utf8).write(to: layout)
-        let validator = LayoutValidation()
+        let validator = LayoutValidation(executable: script)
         validator.select(workspace: root, game: Game(id: "snes-game", layout: "snes/game/layout.json"))
         try await waitFor { validator.state == .valid }
         print("Initial validation completed")
         try Data("BAD".utf8).write(to: layout, options: .atomic)
         try await waitFor { validator.state == .issues }
         print("File change detected")
-        precondition(validator.details.contains("OUTSIDE"))
+        precondition(validator.details.contains("Outside canvas"))
         try Data("OK".utf8).write(to: layout, options: .atomic)
-        try await waitFor { validator.state == .valid && validator.details.contains("PASS") }
+        try await waitFor { validator.state == .valid && validator.details.contains("passed validation") }
         validator.select(workspace: nil, game: nil)
         precondition(validator.state == .waiting)
         print("PASS: native file events, atomic replacement, validation and issue recovery")

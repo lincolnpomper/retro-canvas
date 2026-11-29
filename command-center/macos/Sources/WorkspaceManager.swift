@@ -20,7 +20,7 @@ struct WorkspaceManager {
     func state(at workspace: URL) throws -> WorkspaceState {
         var directory: ObjCBool = false
         guard fm.fileExists(atPath: workspace.path, isDirectory: &directory) else { return .empty }
-        guard directory.boolValue else { throw SettingsError.invalid("The workspace path is not a folder: \(workspace.path)") }
+        guard directory.boolValue else { throw SettingsError.invalid(L("workspace.not_folder", ["path": workspace.path])) }
         let entries = try fm.contentsOfDirectory(atPath: workspace.path)
         if entries.isEmpty { return .empty }
         let markerURL = workspace.appendingPathComponent(Self.markerName)
@@ -28,7 +28,7 @@ struct WorkspaceManager {
               let marker = try? JSONDecoder().decode(WorkspaceMarker.self, from: data),
               marker.type == "retro-canvas-workspace", marker.version == 1,
               fm.fileExists(atPath: workspace.appendingPathComponent("profile/index.json").path),
-              fm.fileExists(atPath: workspace.appendingPathComponent("scripts/workshop.sh").path) else { return .unrecognized }
+              fm.fileExists(atPath: workspace.appendingPathComponent("workshop/sample-data").path) else { return .unrecognized }
         return marker.content == content ? .current : .updateAvailable
     }
 
@@ -41,7 +41,7 @@ struct WorkspaceManager {
         try fm.createDirectory(at: stage, withIntermediateDirectories: false)
         for name in Self.managed {
             let source = template.appendingPathComponent(name)
-            guard fm.fileExists(atPath: source.path) else { throw SettingsError.invalid("The bundled workspace is missing \(name).") }
+            guard fm.fileExists(atPath: source.path) else { throw SettingsError.invalid(L("workspace.missing_item", ["name": name])) }
             try fm.copyItem(at: source, to: stage.appendingPathComponent(name))
         }
         let marker = WorkspaceMarker(type: "retro-canvas-workspace", version: 1, content: content)

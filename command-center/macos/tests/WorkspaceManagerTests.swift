@@ -15,6 +15,7 @@ import Foundation
         }
         try Data("{}".utf8).write(to: template.appendingPathComponent("profile/index.json"))
         try Data("script".utf8).write(to: template.appendingPathComponent("scripts/workshop.sh"))
+        try fm.createDirectory(at: template.appendingPathComponent("workshop/sample-data"), withIntermediateDirectories: true)
         let first = WorkspaceManager(template: template, content: "first")
         guard case .empty = try first.state(at: workspace) else { fatalError("new workspace") }
         try first.install(at: workspace)

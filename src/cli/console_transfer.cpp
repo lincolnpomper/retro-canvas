@@ -1,0 +1,36 @@
+#include "console_transfer.hpp"
+#include "console_check.hpp"
+#include "console_install.hpp"
+#include <exception>
+#include <fstream>
+#include <regex>
+#include <stdexcept>
+namespace fs=std::filesystem;
+using companion::Json;
+namespace cli {
+void transfer_console(const fs::path &prepared,const fs::path &installer,const std::string &host,const TransferRunner &runner){
+    if(host.empty() || host.front()=='-' || !std::regex_match(host,std::regex("[A-Za-z0-9_@.:-]+")))throw std::runtime_error("Invalid SSH host.");
+    auto root=fs::absolute(prepared),payload=root/"payload",request_file=root/"request.json";
+    if(fs::is_symlink(fs::symlink_status(request_file)) || !fs::is_regular_file(request_file) || !fs::is_directory(payload))throw std::runtime_error("Prepared deployment is incomplete.");
+    std::ifstream in(request_file);auto request=Json::parse(in);
+    auto version=request.at("version").get<std::string>();
+    if(!std::regex_match(version,std::regex("[a-f0-9]{32}")))throw std::runtime_error("Invalid deployment version.");
+    verify_console_payload(payload,request.at("files"));verify_console_binary(installer);
+    const auto remote="/storage/.cache/retro-canvas-deploy-"+version;
+    const std::vector<std::string> ssh={"ssh","-o","BatchMode=yes","-o","ConnectTimeout=10",host};
+    auto command=[&](const std::string &remote_command){auto args=ssh;args.push_back(remote_command);return runner(args);};
+    if(command("true")!=0)throw std::runtime_error("Could not connect to console.");
+    if(command("mkdir -- "+remote)!=0)throw std::runtime_error("Could not create a new console staging directory.");
+    std::exception_ptr failure;
+    try{
+        if(runner({"scp","-q","-r",payload.string(),host+":"+remote+"/payload"})!=0)throw std::runtime_error("Could not transfer deployment payload.");
+        if(runner({"scp","-q",request_file.string(),host+":"+remote+"/request.json"})!=0)throw std::runtime_error("Could not transfer deployment request.");
+        if(runner({"scp","-q",fs::absolute(installer).string(),host+":"+remote+"/installer"})!=0)throw std::runtime_error("Could not transfer native installer.");
+        if(command("chmod 700 -- "+remote+"/installer && "+remote+"/installer "+remote)!=0)throw std::runtime_error("Console installation failed.");
+    }catch(...){failure=std::current_exception();}
+    int cleanup=1;
+    try{cleanup=command("rm -rf -- "+remote);}catch(...){cleanup=1;}
+    if(cleanup!=0)throw std::runtime_error("Could not remove console staging directory: "+remote+(failure?"; deployment also failed.":""));
+    if(failure)std::rethrow_exception(failure);
+}
+}

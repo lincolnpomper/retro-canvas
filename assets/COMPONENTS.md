@@ -10,7 +10,7 @@ Each game has a folder under `profile/<system>/<game>/` with `components.md` (fi
 Workshop sample data is in `workshop/`. Keep layouts in progress outside the
 checkout; they use the production catalogs and PNGs; see the [Workshop guide](../docs/WORKSHOP.md).
 To start a simulated-only package for a new game, use
-`python3 scripts/new-game.py my-game --system snes --title "My Game" --initials MG`; live data requires
+`./build/native/retro-canvas-cli --workspace "$PWD" new-game my-game --system snes --title "My Game" --initials MG`; live data requires
 a separately implemented and validated game profile.
 
 ## Naming

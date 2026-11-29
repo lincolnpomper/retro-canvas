@@ -10,8 +10,8 @@ Install clang-format 19 (for example, `brew install clang-format` on macOS),
 then run the following commands from the project root:
 
 ```sh
-python3 scripts/format-cpp.py
-python3 scripts/format-cpp.py --check
+./build/native/retro-canvas-cli --workspace "$PWD" format
+./build/native/retro-canvas-cli --workspace "$PWD" format --check
 ```
 
 The formatter uses `.clang-format`. It controls code layout, not program behavior

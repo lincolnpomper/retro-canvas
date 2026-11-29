@@ -32,7 +32,7 @@ and installer requirements, and checks each bundled binary and its dependencies.
 The local package remains ad-hoc signed, unsigned as an installer and not
 notarized: no Developer ID signing identities were available on the build Mac.
 The signed release path and installation on a second Mac remain unverified.
-See `macos/build.sh`, `macos/verify-bundle.py` and the build instructions.
+See `macos/build.sh`, `macos/BuildTools/BuildChecks.swift` and the build instructions.
 
 ### 3. Existing workspaces do not receive tool or game updates
 

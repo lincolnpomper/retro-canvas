@@ -2,6 +2,7 @@
   "id": "gba-metroid-fusion",
   "title": "Metroid Fusion",
   "initials": "MF",
+  "capabilities": {"macos": {"game_test": true}},
   "code": "AMTE",
   "revision": 0,
   "sha1": "ca33f4348c2c05dd330d37b97e2c5a69531dfe87",

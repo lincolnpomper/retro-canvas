@@ -1,0 +1,29 @@
+# Command Center shared contracts
+
+These formats describe the current macOS implementation and the boundary for a future Windows interface. Native platform adapters own file pickers, directory notifications, process management and the OS Trash/Recycle Bin. Windows has not yet been implemented or validated.
+
+## CLI messages
+
+CLI callers normally receive human-readable output. Machine consumers explicitly request structured data; event objects are UTF-8 JSON, one object per line, with `version: 1` and an `event` name. Unknown event names and unsupported versions must not be interpreted as successful results. The exit code remains authoritative. Human-readable diagnostic output can appear alongside events; consumers must not parse the wording.
+
+- `game mac ROM ... --events-json` emits `{"version":1,"event":"session_started","path":"/absolute/session"}` once the child processes have started. The process keeps running until the session finishes. A started event is not proof of a successful session.
+- `capture mac --json [--session DIR]` and `capture console --json` emit `{"version":1,"event":"capture_complete","top":"/absolute/top.png","bottom":"/absolute/bottom.png"}` only after both images are written. Human mode keeps its two path lines.
+- Structured game and capture errors emit `{"version":1,"event":"error","code":"command.failed","detail":"..."}` on standard error and return a nonzero exit code. `detail` is diagnostic text, not an identifier. The generic code intentionally does not promise a more specific classification yet.
+- `sessions list --game GAME --directory DIR --json` returns an object with `version`, `directory`, `game` and `sessions`. The absolute `--directory` is optional; without it the configured session directory is used. Each entry has `name`, absolute `path` and Boolean `has_save`. Only directories with a valid session name and a matching, non-symlink `profile-id.txt` are listed. This command is read-only. GUI code must independently protect active sessions and use the platform's Trash/Recycle Bin; `sessions clean --apply` is a separate, permanent-delete command and must not be used as the GUI's Trash action.
+- `validate GAME --json` and `rom identify FILE --expected GAME --json` retain their documented JSON objects and process exit codes. `list --json` retains its existing game-to-layout mapping. These existing JSON outputs predate the versioned event format.
+
+Localized text must never be used as a protocol identifier. Only the generic structured error code is defined for game and capture; other CLI commands must use exit codes and show diagnostics without interpreting their English wording.
+
+## Profiles and game capability
+
+Each game retains its composite ID, `initials`, ROM SHA-1 and interpreter in `profile/<system>/<game>/profile.json`. `capabilities.macos.game_test` must explicitly be true before a Mac live test is offered or launched. For a workspace profile created before `capabilities` existed, the packaged profile may supply the capability only when ID, SHA-1 and interpreter match; the user's profile is not rewritten. Explicit false or invalid capability data is not approval. Adding an interpreter alone does not claim platform validation. Future platforms must define their own capability and tests rather than infer support from the Mac setting. The Workshop can use design-only profiles without this capability.
+
+## Settings and sessions
+
+`settings.json` is a JSON object of absolute, platform-native paths and `console_host`; see `AppSettings` and `src/cli/settings.cpp`. `game-test-settings.json` is currently an object keyed by composite game ID, each value containing absolute `rom`, optional `save` (string or null), and integer `scale` from 1 to 6. Paths are machine-local; they are not portable project assets. Readers reject invalid files and writers preserve entries for other games. Do not silently rewrite a malformed file. The formats are currently unversioned: adding a version requires an explicit migration rather than changing this structure in place.
+
+A test session is a directory under the configured `test_sessions` root named `session-YYYYMMDD-HHMMSS-ffffff-xxxxxxxx`. `profile-id.txt` contains the game ID and `retroarch.pid` may identify a running process. A copied save may be named `<game-id>.srm`. Session folders and sources must not be followed through symbolic links for deletion. The platform adapter rechecks the selection and the active process immediately before moving to Trash. The GUI never treats a missing game ID as proof of ownership.
+
+## Localization
+
+`command-center/localization/en.json` is the shared English catalog. Interfaces resolve stable keys to text. Curly-braced named placeholders are for presentation only; localization strings must not be interpreted as commands, paths, or protocol fields. English is the only language currently supplied. Do not add a second language without handling locale-specific plural rules and date/number formatting. Some diagnostics from legacy commands and underlying operating systems remain in their original language.
