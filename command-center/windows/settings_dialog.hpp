@@ -1,7 +1,7 @@
 #pragma once
-#include <windows.h>
 #include <functional>
 #include <nlohmann/json.hpp>
+#include <winrt/Microsoft.UI.Xaml.h>
 
-bool showSettingsDialog(HWND owner, const nlohmann::json& initial,
+void showSettingsDialog(const winrt::Microsoft::UI::Xaml::Window& window, const nlohmann::json& initial,
                         const std::function<void(const nlohmann::json&)>& save);

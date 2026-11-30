@@ -11,12 +11,12 @@ core workflows remain incomplete.
 
 | Area | macOS reference | Windows status and evidence |
 | --- | --- | --- |
-| Interface | SwiftUI app with game navigation and artwork | C++/WinUI development preview lists and filters games, displays artwork and offers native dialogs. Layout and controls are not yet visually equivalent; accessibility, scaling and window sizes need broader checks. |
+| Interface | SwiftUI app with game navigation and artwork | C++/WinUI development preview uses standard WinUI resources and controls for navigation and Settings, with native file and folder pickers. Artwork and game filters work. Visual parity, themes, accessibility, scaling and window sizes need broader checks. |
 | Workshop and validation | Workshop, file access and automatic validation | Workshop, file access, validation and debounced native file monitoring work in the preview. A simulated Fire Emblem Workshop was checked; diagnostic presentation and wider interaction testing remain. |
-| Settings and workspace | Settings, first-run workspace creation and managed updates with backups | Settings dialog saves paths and can switch an existing workspace; switching, restart and invalid-path handling were checked with temporary data. Creating and safely updating a workspace, backup and recovery are pending. Some configured paths are not yet consumed by UI features. |
+| Settings and workspace | Settings, first-run workspace creation and managed updates with backups | Settings can switch an existing workspace or create a new designer workspace in a nonexistent folder after confirmation, copying profiles and Workshop data from the development repository. Creation uses a staging folder and refuses existing destinations and source links; the UI and Workshop were checked with temporary settings. Updates, backups, recovery and a packaged workspace template remain pending. |
 | ROM, save and scale | Per-game selection and saved preferences | Extracted ROMs are checked against the selected game before saving; save selection and scale persist. Matching and mismatched ROMs and preference editing were checked with temporary settings. ZIP selection in this flow is not implemented. |
 | Live game test | Isolated local sessions for enabled profiles | Experimental UI launcher supports the three configured GBA profiles, with a five-minute limit, copied ROM/save and per-game scale. Zero Mission was launched through the UI and the user confirmed live data; the original save hash remained unchanged. Broader game and lifecycle coverage and SNES sessions remain pending. |
-| RetroArch | Configurable executable and cores | Configurable paths; the portable development build was tested. When neither path is configured, Windows suggests the first installation found in a limited set of standard and common portable locations. This does not establish compatibility or find custom Steam libraries. The current experimental launcher rejects the installed Steam build, so support for both remains a priority. |
+| RetroArch | Configurable executable and cores | Configurable paths; the portable development build was tested. When neither path is configured, Windows suggests the first installation found in a limited set of standard and common portable locations. This does not establish compatibility or find custom Steam libraries. The current experimental launcher rejects the installed Steam build; broader Steam compatibility is deferred. |
 | Sessions and captures | Session listing and Trash; Mac and console capture where available | Session management and capture are disabled in the Windows UI. Safe handling of active sessions and Recycle Bin integration remain pending. |
 | Requirements and diagnostics | Prerequisite checks and action-specific feedback | Partial validation and launch errors are displayed; a complete requirements screen and actionable diagnostics are pending. |
 | Console tools | Mac app can deploy to and capture from the console | Windows Command Center integration is pending; do not infer console support from the Mac implementation. |
@@ -24,16 +24,16 @@ core workflows remain incomplete.
 
 ## Priorities
 
-1. Simplify and validate RetroArch compatibility across standalone and Steam
-   installations, including discovery, identity and network behavior. Avoid
-   maintaining two independent application implementations.
-2. Complete safe workspace creation and updates, with backup and recovery.
-3. Extend and validate game sessions, especially SNES; remove experimental
+1. Complete safe workspace updates, with backup and recovery, and package a
+   workspace template for use outside a development checkout.
+2. Extend and validate game sessions, especially SNES; remove experimental
    limits only after lifecycle, isolation, errors and save preservation are tested.
-4. Implement session listing, active-session protection, Recycle Bin and
+3. Implement session listing, active-session protection, Recycle Bin and
    captures; improve requirements and error reporting.
-5. Finish Windows appearance, responsiveness, accessibility and localization;
+4. Finish Windows appearance, responsiveness, accessibility and localization;
    package and validate an installer on a clean machine.
+5. Improve RetroArch discovery and compatibility, including custom Steam libraries
+   and the installed Steam build, without maintaining separate application cores.
 
 ## Shared and macOS follow-up
 

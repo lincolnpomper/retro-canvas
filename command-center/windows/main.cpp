@@ -14,6 +14,7 @@
 #include "game_preferences.hpp"
 #include "app_settings.hpp"
 #include "settings_dialog.hpp"
+#include "workspace_create.hpp"
 #include <nlohmann/json.hpp>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
@@ -23,6 +24,7 @@
 #include <winrt/Microsoft.UI.Xaml.Controls.Primitives.h>
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
 #include <winrt/Microsoft.UI.Xaml.Markup.h>
+#include <winrt/Microsoft.UI.Xaml.XamlTypeInfo.h>
 #include <winrt/Microsoft.UI.Xaml.Media.h>
 #include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
 #include <winrt/Microsoft.UI.Dispatching.h>
@@ -40,9 +42,10 @@ using namespace Microsoft::UI::Xaml::Media;
 struct Game { std::wstring id, title, initials, system; fs::path folder; };
 
 struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvider> {
-    Microsoft::UI::Xaml::Markup::IXamlType GetXamlType(Windows::UI::Xaml::Interop::TypeName const&) { return nullptr; }
-    Microsoft::UI::Xaml::Markup::IXamlType GetXamlType(hstring const&) { return nullptr; }
-    com_array<Microsoft::UI::Xaml::Markup::XmlnsDefinition> GetXmlnsDefinitions() { return {}; }
+    Microsoft::UI::Xaml::XamlTypeInfo::XamlControlsXamlMetaDataProvider metadata{};
+    Microsoft::UI::Xaml::Markup::IXamlType GetXamlType(Windows::UI::Xaml::Interop::TypeName const& name) { return metadata.GetXamlType(name); }
+    Microsoft::UI::Xaml::Markup::IXamlType GetXamlType(hstring const& name) { return metadata.GetXamlType(name); }
+    com_array<Microsoft::UI::Xaml::Markup::XmlnsDefinition> GetXmlnsDefinitions() { return metadata.GetXmlnsDefinitions(); }
 
     Window window{nullptr}; StackPanel sidebar{nullptr}, content{nullptr}; TextBlock status{nullptr}, validation{nullptr}, monitorStatus{nullptr}, preferenceSummary{nullptr}; ComboBox filter{nullptr}, gameScale{nullptr}; Button chooseSaveButton{nullptr}, clearSaveButton{nullptr};
     std::vector<Game> games; size_t selected = 0; fs::path root, toolRoot; HANDLE workshop = nullptr, gameSession = nullptr;
@@ -378,7 +381,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         auto card = StackPanel(); card.Spacing(10); card.Padding(Thickness{24,24,24,24});
         card.Children().Append(label(text("ui.workshop", L"WORKSHOP"), 13)); card.Children().Append(label(text("ui.preview_your_layout", L"Preview your layout"), 22));
         card.Children().Append(label(text("ui.preview_the_panel_with_simulated_data_saved_changes_appear_a", L"Preview the panel with simulated data. Saved changes appear automatically.")));
-        auto run = button(text("ui.open_workshop", L"Open Workshop")); run.Background(SolidColorBrush(Windows::UI::Color{255,84,66,145})); run.Foreground(SolidColorBrush(Windows::UI::Color{255,255,255,255})); run.Click([this](auto&&, auto&&){ launch(); }); card.Children().Append(run);
+        auto run = button(text("ui.open_workshop", L"Open Workshop")); run.Style(Resources().Lookup(box_value(L"AccentButtonStyle")).as<Style>()); run.Click([this](auto&&, auto&&){ launch(); }); card.Children().Append(run);
         auto scales = ComboBox(); for (int i=1; i<=6; ++i) scales.Items().Append(box_value(std::to_wstring(i) + L"×"));
         scales.SelectedIndex(workshopScale - 1); scales.SelectionChanged([this](auto&& sender, auto&&){ workshopScale = sender.template as<ComboBox>().SelectedIndex() + 1; }); card.Children().Append(scales);
         Border cardFrame; cardFrame.Background(SolidColorBrush(Windows::UI::Color{255,244,244,246})); cardFrame.CornerRadius(CornerRadius{12,12,12,12});
@@ -414,7 +417,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         for (int i=0; i<4; ++i) tiles.RowDefinitions().Append(RowDefinition());
         auto makeTile = [&](std::wstring const& heading, std::wstring const& detail, int column, int row) {
             StackPanel body; body.Spacing(4); auto name = label(heading, 16); name.FontWeight(Windows::UI::Text::FontWeights::SemiBold()); body.Children().Append(name); body.Children().Append(label(detail, 12));
-            Button tile; tile.Content(body); tile.HorizontalAlignment(HorizontalAlignment::Stretch); tile.HorizontalContentAlignment(HorizontalAlignment::Left); tile.Padding(Thickness{16,14,16,14});
+            Button tile; tile.Style(Resources().Lookup(box_value(L"SubtleButtonStyle")).as<Style>()); tile.Content(body); tile.HorizontalAlignment(HorizontalAlignment::Stretch); tile.HorizontalContentAlignment(HorizontalAlignment::Left); tile.Padding(Thickness{16,14,16,14}); tile.CornerRadius(CornerRadius{8,8,8,8}); tile.Background(SolidColorBrush(Windows::UI::Color{255,246,246,247}));
             Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(tile, heading + L". " + detail);
             Grid::SetColumn(tile, column); Grid::SetRow(tile, row); tiles.Children().Append(tile); return tile;
         };
@@ -466,9 +469,21 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             auto file = settingsFile();
             auto values = readAppSettings(file, envPath(L"USERPROFILE"));
             if (!fs::exists(file) && !root.empty()) values["workspace"] = to_string(root.wstring());
-            showSettingsDialog(GetActiveWindow(), values, [this, file](const nlohmann::json& updated) {
+            showSettingsDialog(window, values, [this, file](const nlohmann::json& updated) {
                 auto workspace = fs::u8path(updated.at("workspace").get<std::string>());
-                if (!validWorkspace(workspace)) throw std::runtime_error("Workspace must contain profile/index.json and workshop/sample-data.");
+                if (!workspace.is_absolute()) throw std::runtime_error("Workspace must be an absolute path.");
+                if (root != workspace && ((workshop && WaitForSingleObject(workshop, 0) == WAIT_TIMEOUT) ||
+                    (gameSession && WaitForSingleObject(gameSession, 0) == WAIT_TIMEOUT)))
+                    throw std::runtime_error("Close the Workshop and game test before changing workspace.");
+                if (!validWorkspace(workspace)) {
+                    if (fs::exists(workspace)) throw std::runtime_error("The selected folder is not a workspace. Choose an existing workspace or a new folder path.");
+                    const auto message = L"Create a new workspace at:\n\n" + workspace.wstring() +
+                        L"\n\nGame profiles and Workshop sample data will be copied from the development repository. Existing folders are never replaced.";
+                    if (MessageBoxW(GetActiveWindow(), message.c_str(), L"Create workspace?", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
+                        throw std::runtime_error("Workspace creation cancelled; settings were not saved.");
+                    createDesignerWorkspace(toolRoot, workspace);
+                    if (!validWorkspace(workspace)) throw std::runtime_error("Created workspace could not be validated. Settings were not saved.");
+                }
                 writeAppSettings(file, updated);
                 const bool changed = root != workspace; startupWarning.clear();
                 if (changed) { root = std::move(workspace); load(); showGames(); showGame(); }
@@ -481,6 +496,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
     }
     void showGames() {
         sidebar.Children().Clear(); sidebar.Children().Append(label(text("ui.games", L"GAMES"), 14));
+        ListView list; list.SelectionMode(ListViewSelectionMode::Single);
         auto choice = filter.SelectedIndex();
         for (size_t i=0; i<games.size(); ++i) {
             if (choice == 1 && games[i].system != L"GBA") continue;
@@ -488,14 +504,20 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             auto row = StackPanel(); row.Orientation(Orientation::Horizontal); row.Spacing(10);
             Border badge; badge.Background(SolidColorBrush(Windows::UI::Color{255,255,255,255})); badge.CornerRadius(CornerRadius{8,8,8,8}); badge.Padding(Thickness{9,7,9,7}); auto initials = label(games[i].initials, 13); initials.Foreground(SolidColorBrush(Windows::UI::Color{255,84,66,145})); badge.Child(initials); row.Children().Append(badge);
             StackPanel names; auto name = label(games[i].title, 14); name.MaxWidth(145); name.TextWrapping(TextWrapping::NoWrap); name.TextTrimming(TextTrimming::CharacterEllipsis); names.Children().Append(name); names.Children().Append(label(games[i].system, 12)); row.Children().Append(names);
-            Button b; b.Content(row); b.Padding(Thickness{6,6,6,6}); b.HorizontalContentAlignment(HorizontalAlignment::Left);
-            Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(b, games[i].title + L", " + games[i].system);
-            if (i == selected) b.Background(SolidColorBrush(Windows::UI::Color{255,222,218,237}));
-            b.HorizontalAlignment(HorizontalAlignment::Stretch);
-            b.Click([this,i](auto&&,auto&&){ selected=i; showGames(); showGame(); }); sidebar.Children().Append(b);
+            ListViewItem item; item.Content(row); item.Tag(box_value(static_cast<uint32_t>(i))); item.Padding(Thickness{6,6,6,6});
+            item.HorizontalContentAlignment(HorizontalAlignment::Stretch);
+            Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(item, games[i].title + L", " + games[i].system);
+            list.Items().Append(item); if (i == selected) list.SelectedItem(item);
         }
+        list.SelectionChanged([this](auto&& sender, auto&&) {
+            auto item = sender.template as<ListView>().SelectedItem().template try_as<ListViewItem>();
+            if (!item) return; auto index = unbox_value<uint32_t>(item.Tag());
+            if (index < games.size() && selected != index) { selected = index; showGame(); }
+        });
+        sidebar.Children().Append(list);
     }
     void OnLaunched(LaunchActivatedEventArgs const&) {
+        Resources().MergedDictionaries().Append(Microsoft::UI::Xaml::Controls::XamlControlsResources{});
         toolRoot = findWorkspace(); root = toolRoot;
         try {
             auto file = settingsFile();
