@@ -4,12 +4,14 @@
 #include <shellapi.h>
 #include <commctrl.h>
 #include <commdlg.h>
+#include <microsoft.ui.xaml.window.h>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
 #include <algorithm>
 #include <thread>
+#include "session_dialog.hpp"
 #include "workspace_watch.hpp"
 #include "game_preferences.hpp"
 #include "app_settings.hpp"
@@ -64,6 +66,11 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         TextBlock t; t.Text(value); t.FontSize(size); t.TextWrapping(TextWrapping::Wrap); return t;
     }
     static Button button(std::wstring const& value) { Button b; b.Content(box_value(value)); return b; }
+    static Border cardSurface() {
+        // ThemeResource keeps the card legible when Windows changes theme or contrast.
+        return Microsoft::UI::Xaml::Markup::XamlReader::Load(
+            LR"(<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" />)").as<Border>();
+    }
     static std::wstring wide(std::string const& s) { return to_hstring(s).c_str(); }
     static fs::path envPath(const wchar_t* name) {
         DWORD size = GetEnvironmentVariableW(name, nullptr, 0);
@@ -376,17 +383,29 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         content.Children().Clear();
         if (games.empty()) { content.Children().Append(label(L"No workspace found. This development build needs the Retro Canvas repository and its profiles.", 18)); return; }
         auto const& g = games[selected];
-        content.Children().Append(label(L"GAMES / " + g.title, 13));
-        content.Children().Append(label(g.system, 13));
-        auto title = label(g.title, 32); title.FontWeight(Windows::UI::Text::FontWeights::SemiBold()); content.Children().Append(title);
+        Grid heading; heading.ColumnSpacing(16); ColumnDefinition titleColumn, systemColumn;
+        titleColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); systemColumn.Width(GridLengthHelper::Auto());
+        heading.ColumnDefinitions().Append(titleColumn); heading.ColumnDefinitions().Append(systemColumn);
+        auto title = label(g.title, 32); title.FontWeight(Windows::UI::Text::FontWeights::SemiBold()); heading.Children().Append(title);
+        auto system = label(g.system, 14); system.VerticalAlignment(VerticalAlignment::Center); Grid::SetColumn(system, 1); heading.Children().Append(system); content.Children().Append(heading);
         content.Children().Append(label(text("ui.design_preview_and_validate_this_games_panel", L"Design, preview, and validate this game's panel."), 16));
         auto card = StackPanel(); card.Spacing(10); card.Padding(Thickness{24,24,24,24});
         card.Children().Append(label(text("ui.workshop", L"WORKSHOP"), 13)); card.Children().Append(label(text("ui.preview_your_layout", L"Preview your layout"), 22));
         card.Children().Append(label(text("ui.preview_the_panel_with_simulated_data_saved_changes_appear_a", L"Preview the panel with simulated data. Saved changes appear automatically.")));
-        auto run = button(text("ui.open_workshop", L"Open Workshop")); run.Style(Resources().Lookup(box_value(L"AccentButtonStyle")).as<Style>()); run.Click([this](auto&&, auto&&){ launch(); }); card.Children().Append(run);
+        auto run = button(text("ui.open_workshop", L"Open Workshop")); run.Style(Resources().Lookup(box_value(L"AccentButtonStyle")).as<Style>()); run.Click([this](auto&&, auto&&){ launch(); });
         auto scales = ComboBox(); for (int i=1; i<=6; ++i) scales.Items().Append(box_value(std::to_wstring(i) + L"×"));
-        scales.SelectedIndex(workshopScale - 1); scales.SelectionChanged([this](auto&& sender, auto&&){ workshopScale = sender.template as<ComboBox>().SelectedIndex() + 1; }); card.Children().Append(scales);
-        Border cardFrame; cardFrame.Background(SolidColorBrush(Windows::UI::Color{255,244,244,246})); cardFrame.CornerRadius(CornerRadius{12,12,12,12});
+        scales.SelectedIndex(workshopScale - 1); scales.SelectionChanged([this](auto&& sender, auto&&){ workshopScale = sender.template as<ComboBox>().SelectedIndex() + 1; });
+        Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(scales, L"Workshop scale");
+        Grid actions; actions.ColumnSpacing(12); actions.RowSpacing(8); ColumnDefinition runColumn, scaleColumn;
+        runColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); scaleColumn.Width(GridLengthHelper::Auto());
+        actions.ColumnDefinitions().Append(runColumn); actions.ColumnDefinitions().Append(scaleColumn);
+        actions.RowDefinitions().Append(RowDefinition()); actions.RowDefinitions().Append(RowDefinition());
+        run.HorizontalAlignment(HorizontalAlignment::Left); actions.Children().Append(run); Grid::SetColumn(scales, 1); actions.Children().Append(scales);
+        auto weakScale = make_weak(scales); actions.SizeChanged([weakScale](auto&&, SizeChangedEventArgs const& e) {
+            if (auto scale = weakScale.get()) { bool compact = e.NewSize().Width < 260; Grid::SetColumn(scale, compact ? 0 : 1); Grid::SetRow(scale, compact ? 1 : 0); }
+        });
+        card.Children().Append(actions);
+        Border cardFrame = cardSurface(); cardFrame.CornerRadius(CornerRadius{12,12,12,12});
         Grid cardLayout; ColumnDefinition illustrationColumn, detailsColumn;
         illustrationColumn.Width(GridLengthHelper::FromValueAndType(192, GridUnitType::Pixel)); detailsColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
         cardLayout.ColumnDefinitions().Append(illustrationColumn); cardLayout.ColumnDefinitions().Append(detailsColumn);
@@ -410,18 +429,21 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             });
         }
         Grid::SetColumn(card, 1); cardLayout.Children().Append(card); cardFrame.Child(cardLayout); content.Children().Append(cardFrame);
-        validation = label(L"Waiting to validate", 15); content.Children().Append(validation);
-        monitorStatus = label(L"", 13); content.Children().Append(monitorStatus);
-        auto validateButton = button(L"Validate now"); validateButton.Click([this](auto&&, auto&&){ validate(); }); content.Children().Append(validateButton);
+        Grid validationRow; validationRow.ColumnSpacing(12); ColumnDefinition statusColumn, validateColumn;
+        statusColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); validateColumn.Width(GridLengthHelper::Auto());
+        validationRow.ColumnDefinitions().Append(statusColumn); validationRow.ColumnDefinitions().Append(validateColumn);
+        validation = label(L"Waiting to validate", 15); validation.VerticalAlignment(VerticalAlignment::Center); validationRow.Children().Append(validation);
+        auto validateButton = button(L"Validate now"); validateButton.Click([this](auto&&, auto&&){ validate(); }); Grid::SetColumn(validateButton, 1); validationRow.Children().Append(validateButton); content.Children().Append(validationRow);
+        monitorStatus = label(L"", 13); monitorStatus.Visibility(Visibility::Collapsed); content.Children().Append(monitorStatus);
         content.Children().Append(label(text("ui.game_tools", L"Game tools"), 20));
         auto tiles = Grid(); tiles.ColumnSpacing(12); tiles.RowSpacing(12);
         ColumnDefinition firstColumn, secondColumn; firstColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); secondColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); tiles.ColumnDefinitions().Append(firstColumn); tiles.ColumnDefinitions().Append(secondColumn);
         for (int i=0; i<4; ++i) tiles.RowDefinitions().Append(RowDefinition());
         auto makeTile = [&](std::wstring const& heading, std::wstring const& detail, int column, int row) {
             StackPanel body; body.Spacing(4); auto name = label(heading, 16); name.FontWeight(Windows::UI::Text::FontWeights::SemiBold()); body.Children().Append(name); body.Children().Append(label(detail, 12));
-            Button tile; tile.Style(Resources().Lookup(box_value(L"SubtleButtonStyle")).as<Style>()); tile.Content(body); tile.HorizontalAlignment(HorizontalAlignment::Stretch); tile.HorizontalContentAlignment(HorizontalAlignment::Left); tile.Padding(Thickness{16,14,16,14}); tile.CornerRadius(CornerRadius{8,8,8,8}); tile.Background(SolidColorBrush(Windows::UI::Color{255,246,246,247}));
+            Button tile; tile.Style(Resources().Lookup(box_value(L"SubtleButtonStyle")).as<Style>()); tile.Content(body); tile.HorizontalAlignment(HorizontalAlignment::Stretch); tile.HorizontalContentAlignment(HorizontalAlignment::Left); tile.Padding(Thickness{16,14,16,14}); tile.CornerRadius(CornerRadius{8,8,8,8});
             Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(tile, heading + L". " + detail);
-            Grid::SetColumn(tile, column); Grid::SetRow(tile, row); tiles.Children().Append(tile); return tile;
+            auto frame = cardSurface(); frame.Child(tile); Grid::SetColumn(frame, column); Grid::SetRow(frame, row); tiles.Children().Append(frame); return tile;
         };
         auto open = makeTile(L"Open files", L"Layout, components, images and sample data", 0, 0); auto game = g; auto workspace = root;
         open.Click([game, workspace](auto&&, auto&&){ openFiles(game, workspace); });
@@ -430,8 +452,8 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         auto gameTile = makeTile(L"Test with game", gameTesting ? L"Experimental · uses a copy · up to 5 minutes" : L"Not yet available for this game", 1, 0);
         gameTile.IsEnabled(gameTesting); gameTile.Click([this](auto&&, auto&&){ launchGame(); });
         auto captureTile = makeTile(L"Capture screens", L"Not yet available on Windows", 0, 1); captureTile.IsEnabled(false);
-        auto sessionsTile = makeTile(L"Manage test sessions", L"Not yet available on Windows", 1, 1); sessionsTile.IsEnabled(false);
-        auto a = make_weak(open), b = make_weak(gameTile), c = make_weak(captureTile), d = make_weak(sessionsTile); auto second = make_weak(secondColumn);
+        auto sessionsTile = makeTile(L"Manage test sessions", L"Review and move saved sessions", 1, 1); sessionsTile.Click([this, game](auto&&, auto&&) { showSessions(game); });
+        auto a = make_weak(open.Parent().as<Border>()), b = make_weak(gameTile.Parent().as<Border>()), c = make_weak(captureTile.Parent().as<Border>()), d = make_weak(sessionsTile.Parent().as<Border>()); auto second = make_weak(secondColumn);
         tiles.SizeChanged([a,b,c,d,second](auto&&, SizeChangedEventArgs const& e) {
             auto t0=a.get(), t1=b.get(), t2=c.get(), t3=d.get(); auto column = second.get(); if (!t0 || !t1 || !t2 || !t3 || !column) return;
             bool compact = e.NewSize().Width < 600;
@@ -452,19 +474,33 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         gameScale = ComboBox(); for (int i = 1; i <= 6; ++i) gameScale.Items().Append(box_value(std::to_wstring(i) + L"×"));
         gameScale.SelectionChanged([this](auto&& sender, auto&&) { changeGameScale(sender.template as<ComboBox>().SelectedIndex() + 1); });
         content.Children().Append(gameScale);
-        content.Children().Append(label(L"Game tests are experimental and end after 5 minutes. Session management and captures are not yet available."));
+        content.Children().Append(label(L"Game tests are experimental and end after 5 minutes. Captures are not yet available."));
         refreshGamePreferences();
         auto weak = get_weak(); auto dispatcher = window.DispatcherQueue(); auto currentWatcher = watcherGeneration;
         watcher = std::make_unique<WorkspaceWatch>(root, g.folder, [weak, dispatcher, currentWatcher](bool ok) {
             dispatcher.TryEnqueue([weak, currentWatcher, ok] {
                 if (auto self = weak.get(); self && self->watcherGeneration == currentWatcher) {
                     if (ok) self->validate();
-                    else self->monitorStatus.Text(L"Automatic monitoring is unavailable. Use Validate now.");
+                    else { self->monitorStatus.Text(L"Automatic monitoring is unavailable. Use Validate now."); self->monitorStatus.Visibility(Visibility::Visible); }
                 }
             });
         });
-        if (!watcher->available()) monitorStatus.Text(L"Automatic monitoring is unavailable. Use Validate now.");
+        if (!watcher->available()) { monitorStatus.Text(L"Automatic monitoring is unavailable. Use Validate now."); monitorStatus.Visibility(Visibility::Visible); }
         validate();
+    }
+    void showSessions(const Game& game) {
+        try {
+            auto settings = readAppSettings(settingsFile(), envPath(L"USERPROFILE"));
+            auto folder = fs::u8path(settings.at("test_sessions").get<std::string>());
+            auto weak = get_weak();
+            showSessionDialog(window, folder, game.id, game.title, [weak] {
+                auto self = weak.get();
+                return !self || (self->gameSession && WaitForSingleObject(self->gameSession, 0) != WAIT_OBJECT_0);
+            });
+        } catch (const std::exception& e) {
+            auto message = L"Could not list test sessions: " + wide(e.what());
+            MessageBoxW(GetActiveWindow(), message.c_str(), L"Retro Canvas", MB_OK | MB_ICONERROR);
+        }
     }
     void showSettings() {
         try {
@@ -500,16 +536,24 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         updatingNavigation = true;
         navigation.MenuItems().Clear();
         auto choice = filter.SelectedIndex();
-        for (size_t i=0; i<games.size(); ++i) {
-            if (choice == 1 && games[i].system != L"GBA") continue;
-            if (choice == 2 && games[i].system != L"SNES") continue;
-            StackPanel names; names.HorizontalAlignment(HorizontalAlignment::Left); names.Visibility(navigation.IsPaneOpen() ? Visibility::Visible : Visibility::Collapsed);
-            auto name = label(games[i].title, 14); name.MaxWidth(145); name.HorizontalAlignment(HorizontalAlignment::Left); name.TextWrapping(TextWrapping::NoWrap); name.TextTrimming(TextTrimming::CharacterEllipsis); names.Children().Append(name); names.Children().Append(label(games[i].system, 12));
-            FontIcon icon; icon.FontFamily(FontFamily(L"Segoe UI")); icon.FontSize(games[i].initials.size() > 2 ? 12 : 14); icon.FontWeight(Windows::UI::Text::FontWeights::SemiBold()); icon.Glyph(games[i].initials);
-            NavigationViewItem item; item.MinHeight(56); item.Icon(icon); item.Content(names); item.Tag(box_value(static_cast<uint32_t>(i)));
-            Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(item, games[i].title + L", " + games[i].system);
-            ToolTipService::SetToolTip(item, box_value(games[i].title));
-            navigation.MenuItems().Append(item); if (i == selected) navigation.SelectedItem(item);
+        std::vector<std::wstring> systems;
+        for (const auto& game : games) {
+            if (choice == 1 && game.system != L"GBA") continue;
+            if (choice == 2 && game.system != L"SNES") continue;
+            if (std::find(systems.begin(), systems.end(), game.system) == systems.end()) systems.push_back(game.system);
+        }
+        for (const auto& system : systems) {
+            NavigationViewItemHeader header; header.Content(box_value(system)); navigation.MenuItems().Append(header);
+            for (size_t i=0; i<games.size(); ++i) {
+                if (games[i].system != system) continue;
+                StackPanel names; names.HorizontalAlignment(HorizontalAlignment::Left); names.Visibility(navigation.IsPaneOpen() ? Visibility::Visible : Visibility::Collapsed);
+                auto name = label(games[i].title, 14); name.MaxWidth(145); name.HorizontalAlignment(HorizontalAlignment::Left); name.TextWrapping(TextWrapping::NoWrap); name.TextTrimming(TextTrimming::CharacterEllipsis); names.Children().Append(name);
+                FontIcon icon; icon.FontFamily(FontFamily(L"Segoe UI")); icon.FontSize(games[i].initials.size() > 2 ? 12 : 14); icon.FontWeight(Windows::UI::Text::FontWeights::SemiBold()); icon.Glyph(games[i].initials);
+                NavigationViewItem item; item.Icon(icon); item.Content(names); item.Tag(box_value(static_cast<uint32_t>(i)));
+                Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(item, games[i].title + L", " + games[i].system);
+                ToolTipService::SetToolTip(item, box_value(games[i].title));
+                navigation.MenuItems().Append(item); if (i == selected) navigation.SelectedItem(item);
+            }
         }
         updatingNavigation = false;
     }
@@ -536,6 +580,13 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             load();
         }
         window = Window(); window.Title(L"Retro Canvas Command Center — development preview");
+        // Match the reference window in effective pixels while fitting smaller displays.
+        HWND hwnd{}; check_hresult(window.as<IWindowNative>()->get_WindowHandle(&hwnd));
+        const auto dpi = GetDpiForWindow(hwnd);
+        auto appWindow = window.AppWindow();
+        auto display = Microsoft::UI::Windowing::DisplayArea::GetFromWindowId(appWindow.Id(), Microsoft::UI::Windowing::DisplayAreaFallback::Nearest);
+        auto workArea = display.WorkArea();
+        appWindow.Resize({std::min(MulDiv(1055, dpi, 96), workArea.Width), std::min(MulDiv(750, dpi, 96), workArea.Height)});
         navigation = NavigationView();
         navigation.PaneDisplayMode(NavigationViewPaneDisplayMode::Auto);
         navigation.OpenPaneLength(260); navigation.IsBackButtonVisible(NavigationViewBackButtonVisible::Collapsed);
@@ -545,6 +596,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(filter, L"Filter games by system");
         filter.SelectionChanged([this](auto&&,auto&&){ showGames(); });
         auto updatePane = [this](bool open) {
+            filter.Visibility(open ? Visibility::Visible : Visibility::Collapsed);
             for (auto const& entry : navigation.MenuItems()) {
                 auto item = entry.try_as<NavigationViewItem>();
                 auto names = item ? item.Content().try_as<StackPanel>() : nullptr;
@@ -560,25 +612,28 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             auto index = unbox_value<uint32_t>(item.Tag());
             if (index < games.size() && selected != index) { selected = index; showGame(); }
         });
+        FontIcon systemsIcon; systemsIcon.Glyph(L"\uE71D");
+        NavigationViewItem systems; systems.Icon(systemsIcon); systems.Content(filter); systems.SelectsOnInvoked(false);
+        Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(systems, L"Filter games by system");
+        ToolTipService::SetToolTip(systems, box_value(L"Filter games by system"));
+        navigation.FooterMenuItems().Append(systems);
         NavigationViewItem settings; settings.Content(box_value(L"Settings")); settings.Icon(SymbolIcon(Symbol::Setting)); settings.SelectsOnInvoked(false);
         navigation.FooterMenuItems().Append(settings);
-        navigation.ItemInvoked([this, settings](NavigationView const&, NavigationViewItemInvokedEventArgs const& args) {
+        navigation.ItemInvoked([this, settings, systems](NavigationView const&, NavigationViewItemInvokedEventArgs const& args) {
             if (args.InvokedItemContainer() == settings) showSettings();
+            else if (args.InvokedItemContainer() == systems && !navigation.IsPaneOpen()) navigation.IsPaneOpen(true);
         });
-        auto pane = ScrollViewer(); content = StackPanel(); content.Padding(Thickness{32,16,32,28}); content.Spacing(16); pane.Content(content);
+        auto pane = ScrollViewer(); content = StackPanel(); content.Padding(Thickness{32,16,32,28}); content.Spacing(16); pane.Content(content); navigation.Content(pane);
         Grid layout; RowDefinition titleRow, contentRow; titleRow.Height(GridLengthHelper::Auto()); contentRow.Height(GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
         layout.RowDefinitions().Append(titleRow); layout.RowDefinitions().Append(contentRow);
         Grid::SetRow(navigation, 1); layout.Children().Append(navigation);
         if (Microsoft::UI::Windowing::AppWindowTitleBar::IsCustomizationSupported()) {
-            TitleBar title; title.Title(L"Retro Canvas Command Center"); title.IsPaneToggleButtonVisible(true); title.Height(48); title.Content(filter); navigation.Content(pane);
+            TitleBar title; title.Title(L"Retro Canvas Command Center"); title.IsPaneToggleButtonVisible(true); title.Height(48);
             title.PaneToggleRequested([this](auto&&, auto&&) { navigation.IsPaneOpen(!navigation.IsPaneOpen()); });
             navigation.IsPaneToggleButtonVisible(false); layout.Children().Append(title);
             window.ExtendsContentIntoTitleBar(true); window.SystemBackdrop(MicaBackdrop()); window.Content(layout); window.SetTitleBar(title);
             window.AppWindow().TitleBar().PreferredHeightOption(Microsoft::UI::Windowing::TitleBarHeightOption::Tall);
         } else {
-            StackPanel filterBar; filterBar.Padding(Thickness{32,16,32,0}); filterBar.Children().Append(filter);
-            Grid body; RowDefinition filterRow, gameRow; filterRow.Height(GridLengthHelper::Auto()); gameRow.Height(GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
-            body.RowDefinitions().Append(filterRow); body.RowDefinitions().Append(gameRow); body.Children().Append(filterBar); Grid::SetRow(pane, 1); body.Children().Append(pane); navigation.Content(body);
             navigation.IsPaneToggleButtonVisible(true); window.Content(layout);
         }
         showGames(); showGame(); window.Activate();

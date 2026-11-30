@@ -66,3 +66,6 @@ ctest --test-dir build/native --output-on-failure -j 4
 ```
 
 The initial run passed 21 of 22 native tests, including headless CLI Workshop and Workshop reload. `layout-tests` initially failed because `profile/snes/super-metroid/images/border.png` was missing; after commit `aaf8aa2` added it, the test passed on rerun. Python tests were not configured because a working Python interpreter was not found. Console deployment is explicitly unavailable on Windows. These results do not validate a packaged application, a real ROM or RetroArch session, console integration, or the Windows App SDK.
+
+
+The session manager lists the selected game's sessions and lets the user select inactive sessions. Before moving each one, it rechecks its identity, profile and process status. Missing or inaccessible PIDs block selection; PID reuse may block an inactive session. The Shell is asked to use the Recycle Bin and warn before permanent deletion if recycling is unavailable. Temporary fixtures validated the dialog and a local-volume backend operation reached the Recycle Bin; the unavailable-bin warning and final UI operation remain unverified.
