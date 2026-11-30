@@ -27,6 +27,7 @@
 #include <winrt/Microsoft.UI.Xaml.XamlTypeInfo.h>
 #include <winrt/Microsoft.UI.Xaml.Media.h>
 #include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
+#include <winrt/Microsoft.UI.Windowing.h>
 #include <winrt/Microsoft.UI.Dispatching.h>
 #include <winrt/Windows.UI.Xaml.Interop.h>
 
@@ -47,13 +48,14 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
     Microsoft::UI::Xaml::Markup::IXamlType GetXamlType(hstring const& name) { return metadata.GetXamlType(name); }
     com_array<Microsoft::UI::Xaml::Markup::XmlnsDefinition> GetXmlnsDefinitions() { return metadata.GetXmlnsDefinitions(); }
 
-    Window window{nullptr}; StackPanel sidebar{nullptr}, content{nullptr}; TextBlock status{nullptr}, validation{nullptr}, monitorStatus{nullptr}, preferenceSummary{nullptr}; ComboBox filter{nullptr}, gameScale{nullptr}; Button chooseSaveButton{nullptr}, clearSaveButton{nullptr};
+    Window window{nullptr}; NavigationView navigation{nullptr}; StackPanel content{nullptr}; TextBlock status{nullptr}, validation{nullptr}, monitorStatus{nullptr}, preferenceSummary{nullptr}; ComboBox filter{nullptr}, gameScale{nullptr}; Button chooseSaveButton{nullptr}, clearSaveButton{nullptr};
     std::vector<Game> games; size_t selected = 0; fs::path root, toolRoot; HANDLE workshop = nullptr, gameSession = nullptr;
     int workshopScale = 2; std::wstring workshopTitle, startupWarning, gameSessionTitle;
     uint64_t workshopGeneration = 0;
     uint64_t validationGeneration = 0;
     uint64_t watcherGeneration = 0;
     uint64_t gameSessionGeneration = 0;
+    bool updatingNavigation = false;
     std::unique_ptr<WorkspaceWatch> watcher;
     nlohmann::json strings = nlohmann::json::object();
     ~App() { if (workshop) CloseHandle(workshop); if (gameSession) CloseHandle(gameSession); }
@@ -495,26 +497,21 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         }
     }
     void showGames() {
-        sidebar.Children().Clear(); sidebar.Children().Append(label(text("ui.games", L"GAMES"), 14));
-        ListView list; list.SelectionMode(ListViewSelectionMode::Single);
+        updatingNavigation = true;
+        navigation.MenuItems().Clear();
         auto choice = filter.SelectedIndex();
         for (size_t i=0; i<games.size(); ++i) {
             if (choice == 1 && games[i].system != L"GBA") continue;
             if (choice == 2 && games[i].system != L"SNES") continue;
-            auto row = StackPanel(); row.Orientation(Orientation::Horizontal); row.Spacing(10);
-            Border badge; badge.Background(SolidColorBrush(Windows::UI::Color{255,255,255,255})); badge.CornerRadius(CornerRadius{8,8,8,8}); badge.Padding(Thickness{9,7,9,7}); auto initials = label(games[i].initials, 13); initials.Foreground(SolidColorBrush(Windows::UI::Color{255,84,66,145})); badge.Child(initials); row.Children().Append(badge);
-            StackPanel names; auto name = label(games[i].title, 14); name.MaxWidth(145); name.TextWrapping(TextWrapping::NoWrap); name.TextTrimming(TextTrimming::CharacterEllipsis); names.Children().Append(name); names.Children().Append(label(games[i].system, 12)); row.Children().Append(names);
-            ListViewItem item; item.Content(row); item.Tag(box_value(static_cast<uint32_t>(i))); item.Padding(Thickness{6,6,6,6});
-            item.HorizontalContentAlignment(HorizontalAlignment::Stretch);
+            StackPanel names; names.HorizontalAlignment(HorizontalAlignment::Left); names.Visibility(navigation.IsPaneOpen() ? Visibility::Visible : Visibility::Collapsed);
+            auto name = label(games[i].title, 14); name.MaxWidth(145); name.HorizontalAlignment(HorizontalAlignment::Left); name.TextWrapping(TextWrapping::NoWrap); name.TextTrimming(TextTrimming::CharacterEllipsis); names.Children().Append(name); names.Children().Append(label(games[i].system, 12));
+            FontIcon icon; icon.FontFamily(FontFamily(L"Segoe UI")); icon.FontSize(games[i].initials.size() > 2 ? 12 : 14); icon.FontWeight(Windows::UI::Text::FontWeights::SemiBold()); icon.Glyph(games[i].initials);
+            NavigationViewItem item; item.MinHeight(56); item.Icon(icon); item.Content(names); item.Tag(box_value(static_cast<uint32_t>(i)));
             Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(item, games[i].title + L", " + games[i].system);
-            list.Items().Append(item); if (i == selected) list.SelectedItem(item);
+            ToolTipService::SetToolTip(item, box_value(games[i].title));
+            navigation.MenuItems().Append(item); if (i == selected) navigation.SelectedItem(item);
         }
-        list.SelectionChanged([this](auto&& sender, auto&&) {
-            auto item = sender.template as<ListView>().SelectedItem().template try_as<ListViewItem>();
-            if (!item) return; auto index = unbox_value<uint32_t>(item.Tag());
-            if (index < games.size() && selected != index) { selected = index; showGame(); }
-        });
-        sidebar.Children().Append(list);
+        updatingNavigation = false;
     }
     void OnLaunched(LaunchActivatedEventArgs const&) {
         Resources().MergedDictionaries().Append(Microsoft::UI::Xaml::Controls::XamlControlsResources{});
@@ -539,13 +536,52 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             load();
         }
         window = Window(); window.Title(L"Retro Canvas Command Center — development preview");
-        auto layout = Grid(); ColumnDefinition left, right; left.Width(GridLengthHelper::FromValueAndType(260, GridUnitType::Pixel)); right.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); layout.ColumnDefinitions().Append(left); layout.ColumnDefinitions().Append(right);
-        auto nav = StackPanel(); nav.Padding(Thickness{20,24,20,20}); nav.Spacing(14); nav.Background(SolidColorBrush(Windows::UI::Color{255,239,239,242}));
-        sidebar = StackPanel(); sidebar.Spacing(6); nav.Children().Append(sidebar);
-        filter = ComboBox(); filter.Items().Append(box_value(L"All Systems")); filter.Items().Append(box_value(L"GBA")); filter.Items().Append(box_value(L"SNES")); filter.SelectedIndex(0); filter.SelectionChanged([this](auto&&,auto&&){ showGames(); }); nav.Children().Append(filter);
-        auto settings = button(L"Settings"); settings.HorizontalAlignment(HorizontalAlignment::Stretch); settings.Click([this](auto&&, auto&&) { showSettings(); }); nav.Children().Append(settings);
-        auto pane = ScrollViewer(); content = StackPanel(); content.Padding(Thickness{32,28,32,28}); content.Spacing(16); pane.Content(content); Grid::SetColumn(pane,1);
-        layout.Children().Append(nav); layout.Children().Append(pane); window.Content(layout); showGames(); showGame(); window.Activate();
+        navigation = NavigationView();
+        navigation.PaneDisplayMode(NavigationViewPaneDisplayMode::Auto);
+        navigation.OpenPaneLength(260); navigation.IsBackButtonVisible(NavigationViewBackButtonVisible::Collapsed);
+        navigation.IsSettingsVisible(false); navigation.AlwaysShowHeader(false);
+        filter = ComboBox(); filter.Items().Append(box_value(L"All Systems")); filter.Items().Append(box_value(L"GBA")); filter.Items().Append(box_value(L"SNES")); filter.SelectedIndex(0);
+        filter.MinWidth(160); filter.HorizontalAlignment(HorizontalAlignment::Left);
+        Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(filter, L"Filter games by system");
+        filter.SelectionChanged([this](auto&&,auto&&){ showGames(); });
+        auto updatePane = [this](bool open) {
+            for (auto const& entry : navigation.MenuItems()) {
+                auto item = entry.try_as<NavigationViewItem>();
+                auto names = item ? item.Content().try_as<StackPanel>() : nullptr;
+                if (names) names.Visibility(open ? Visibility::Visible : Visibility::Collapsed);
+            }
+        };
+        navigation.PaneOpened([updatePane](auto&&,auto&&){ updatePane(true); });
+        navigation.PaneClosed([updatePane](auto&&,auto&&){ updatePane(false); });
+        navigation.SelectionChanged([this](NavigationView const&, NavigationViewSelectionChangedEventArgs const& args) {
+            if (updatingNavigation) return;
+            auto item = args.SelectedItem().try_as<NavigationViewItem>();
+            if (!item || !item.Tag()) return;
+            auto index = unbox_value<uint32_t>(item.Tag());
+            if (index < games.size() && selected != index) { selected = index; showGame(); }
+        });
+        NavigationViewItem settings; settings.Content(box_value(L"Settings")); settings.Icon(SymbolIcon(Symbol::Setting)); settings.SelectsOnInvoked(false);
+        navigation.FooterMenuItems().Append(settings);
+        navigation.ItemInvoked([this, settings](NavigationView const&, NavigationViewItemInvokedEventArgs const& args) {
+            if (args.InvokedItemContainer() == settings) showSettings();
+        });
+        auto pane = ScrollViewer(); content = StackPanel(); content.Padding(Thickness{32,16,32,28}); content.Spacing(16); pane.Content(content);
+        Grid layout; RowDefinition titleRow, contentRow; titleRow.Height(GridLengthHelper::Auto()); contentRow.Height(GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+        layout.RowDefinitions().Append(titleRow); layout.RowDefinitions().Append(contentRow);
+        Grid::SetRow(navigation, 1); layout.Children().Append(navigation);
+        if (Microsoft::UI::Windowing::AppWindowTitleBar::IsCustomizationSupported()) {
+            TitleBar title; title.Title(L"Retro Canvas Command Center"); title.IsPaneToggleButtonVisible(true); title.Height(48); title.Content(filter); navigation.Content(pane);
+            title.PaneToggleRequested([this](auto&&, auto&&) { navigation.IsPaneOpen(!navigation.IsPaneOpen()); });
+            navigation.IsPaneToggleButtonVisible(false); layout.Children().Append(title);
+            window.ExtendsContentIntoTitleBar(true); window.SystemBackdrop(MicaBackdrop()); window.Content(layout); window.SetTitleBar(title);
+            window.AppWindow().TitleBar().PreferredHeightOption(Microsoft::UI::Windowing::TitleBarHeightOption::Tall);
+        } else {
+            StackPanel filterBar; filterBar.Padding(Thickness{32,16,32,0}); filterBar.Children().Append(filter);
+            Grid body; RowDefinition filterRow, gameRow; filterRow.Height(GridLengthHelper::Auto()); gameRow.Height(GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+            body.RowDefinitions().Append(filterRow); body.RowDefinitions().Append(gameRow); body.Children().Append(filterBar); Grid::SetRow(pane, 1); body.Children().Append(pane); navigation.Content(body);
+            navigation.IsPaneToggleButtonVisible(true); window.Content(layout);
+        }
+        showGames(); showGame(); window.Activate();
     }
 };
 

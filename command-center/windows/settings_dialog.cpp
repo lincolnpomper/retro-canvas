@@ -47,7 +47,9 @@ void showSettingsDialog(const Window& window, const nlohmann::json& initial,
     dialog.Title(box_value(L"Settings"));
     dialog.PrimaryButtonText(L"Save"); dialog.CloseButtonText(L"Cancel");
     dialog.DefaultButton(ContentDialogButton::Primary);
-    StackPanel content; content.Spacing(14); content.MinWidth(480);
+    // Keep the dialog width independent of the focused TextBox's clear button
+    // and the length of the paths displayed in each field.
+    StackPanel content; content.Spacing(14); content.Width(480);
     TextBlock description; description.Text(L"Choose where Retro Canvas stores your work and find your RetroArch installation.");
     description.TextWrapping(TextWrapping::Wrap); content.Children().Append(description);
     TextBlock error; error.TextWrapping(TextWrapping::Wrap); error.Visibility(Visibility::Collapsed);
