@@ -4,6 +4,21 @@ Este arquivo é um ponto de passagem para continuar o trabalho no computador com
 
 O acompanhamento atualizado de progresso e comparação com o Mac está em [command-center/WINDOWS_PROGRESS.md](command-center/WINDOWS_PROGRESS.md).
 
+## Atualização feita no Mac — 30/11/2026
+
+O usuário quer continuar a implementação e a validação do Windows no próprio ambiente Windows. Antes de começar, confira o estado do Git e confirme que as alterações descritas abaixo chegaram a essa máquina; elas estavam locais no Mac após esta revisão.
+
+Para reduzir o impacto do trabalho Windows no Mac e no console:
+
+- O carregamento de perfis e as regras compartilhadas de identificação e leitura de memória de GBA/SNES voltaram ao comportamento anterior. Os blocos `runtime` foram removidos dos perfis, assim como o adaptador de perfis antigos. Os campos `windows_retroarch_session` dos três jogos GBA foram mantidos.
+- A sessão experimental Windows continua verificando a ROM e aceitando `GET_STATUS` sem CRC apenas nessa sessão verificada. O intervalo entre requisições UDP específico do Windows também foi preservado. O painel inclui os arquivos dessa verificação somente no build Windows.
+- A sessão Windows agora informa falha se o outro processo não encerrar corretamente, inclusive após o prazo de cinco segundos. Confira esse comportamento com RetroArch e painel reais, inclusive o fechamento normal e a preservação do save copiado.
+- O script `scripts/build-macos.sh` foi corrigido para funcionar com o Bash do macOS. O build padrão passou; em um build separado, os 33 testes do Mac passaram. O usuário também abriu o Command Center, executou um jogo e confirmou que o Canvas funcionou. Isso não valida todos os jogos, o RG DS Plus ou o Windows.
+
+**Próximo passo no Windows:** compile novamente o núcleo/CLI/painel com MSYS2 UCRT64 e a interface WinUI com MSVC; execute os testes de ambos e faça uma sessão GBA real, verificando identidade, dados, encerramento e preservação do save original. Os resultados Windows anteriores a essa alteração são históricos. Os comandos e dependências estão em [command-center/windows/README.md](command-center/windows/README.md); a matriz e as pendências estão em [command-center/WINDOWS_PROGRESS.md](command-center/WINDOWS_PROGRESS.md).
+
+Ao evoluir o Windows, prefira manter a lógica específica da plataforma isolada e preservar os caminhos compartilhados usados no Mac e no console. Quando uma mudança compartilhada for necessária, valide os impactos e registre os testes correspondentes.
+
 ## Objetivo
 
 Desenvolver o **Retro Canvas Command Center para Windows 11** nas fases abaixo, com interface nativa e aparência e comportamento equivalentes aos do aplicativo macOS. O aplicativo deve ser fácil de instalar e usar por designers e artistas, sem exigir Python, ambiente de desenvolvimento ou configuração manual de runtime para o usuário final. O CLI e os recursos necessários devem ser distribuídos com o app.

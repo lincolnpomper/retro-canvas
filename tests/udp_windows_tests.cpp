@@ -30,12 +30,12 @@ int main() {
     try {
         companion::UdpReader reader(ntohs(address.sin_port)); auto first = reader.status(); auto start = std::chrono::steady_clock::now();
         auto memory = reader.read(0x080000a0, 4); auto elapsed = std::chrono::steady_clock::now() - start;
-        companion::Json profile = {{"runtime", {{"memory", {{"command", "READ_CORE_RAM"}, {"address_base", 0x7e0000}, {"address_limit", 0x800000}}}, {"identity", {{"status_ids", {"core"}}}}}}};
+        companion::Json profile = {{"system", "snes"}};
         reader.configure(profile);
         const auto translated = reader.read(0x7e0010, 1);
         bool rejected = false;
         try { (void)reader.read(0x800000, 1); } catch (const std::invalid_argument &) { rejected = true; }
-        profile["runtime"]["memory"] = {{"command", "READ_CORE_MEMORY"}, {"address_base", 0}, {"address_limit", uint64_t{1} << 32}};
+        profile["system"] = "gba";
         reader.configure(profile);
         const auto direct = reader.read(0x08000010, 1);
         pass = first.state == "PLAYING" && memory == companion::Bytes({1,2,3,4}) && elapsed >= std::chrono::milliseconds(90) &&

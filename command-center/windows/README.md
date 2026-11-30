@@ -8,6 +8,16 @@ The preview uses a programmatic WinUI bootstrap adapted from the MIT-licensed [M
 
 To build the preview for development, install WinApp CLI and use `winapp restore` in this directory (this downloads SDK packages and may install the Windows App SDK runtime). Install `rsvg-convert` (MSYS2 package `mingw-w64-ucrt-x86_64-librsvg`) to rasterize the artwork. From an x64 Visual Studio developer command prompt, configure with CMake and Ninja, passing the resulting `.winapp` directory as `WINAPP_SDK_DIR`, then build. The preview adds the standard `C:\msys64\ucrt64\bin` development path to its own process PATH when it finds the locally built CLI; other MSYS2 locations must be on PATH already. A runtime installation is currently required; a self-contained installer remains pending.
 
+From the repository root in an x64 Visual Studio developer command prompt, after `winapp restore` has created `command-center/windows/.winapp`, use:
+
+```bat
+cmake -S command-center/windows -B build/windows-ui -G Ninja -DWINAPP_SDK_DIR="%CD%/command-center/windows/.winapp" -DBUILD_TESTING=ON
+cmake --build build/windows-ui
+ctest --test-dir build/windows-ui --output-on-failure
+```
+
+Build the separate MSYS2 UCRT CLI and panel using the commands below before launching the preview. The restored shared collector and Windows-only verified-session path need a fresh Windows build, native tests and live GBA session validation; the historical results below predate that change. Check both normal shutdown and an unresponsive process when testing sessions.
+
 The preview has been compiled with MSVC and launched on this machine. Game selection, validation status, the native Open files dialog and a Workshop window with simulated Fire Emblem data were checked interactively. The layout includes compact-width rules, but manual verification across window sizes and scaling remains pending. `workspace-watch-tests` checks native notifications, ignores unrelated changes and verifies debounce in a temporary workspace. This is only an initial integration check.
 
 The per-game preference storage code validates the shared ROM/save/scale format, preserves other games and rejects malformed existing files before writing. The development UI selects an extracted ROM and verifies its identity before storing its path; it can also select or clear a save and change the scale. Temporary UI tests verified matching and non-matching ROMs, save selection and scale persistence without changing the user's settings. No Windows game capability is inferred from the macOS capability.
@@ -22,7 +32,7 @@ Early live tests, before history and core-option paths were explicitly redirecte
 
 The experimental launcher requires RetroArch to support `network_cmd_bind_address`, requests `127.0.0.1`, and checks the launched process's UDP endpoint before starting the panel. The installed Steam build lacks that setting and is rejected; the official Windows nightly in `C:\Games\RetroArch` bound successfully to loopback. For controlled GBA sessions (Fire Emblem: The Sacred Stones, Metroid Fusion and Metroid Zero Mission), when `GET_STATUS` omits CRC32, the panel checks the session ROM's SHA-1 against the profile and compares the entire loaded GBA ROM memory with that file before accepting its identity. It rechecks random ROM regions during subsequent samples. This detects accidental content changes with high probability but is not protection against a malicious local process, nor a guarantee against a change that preserves the status and happens to evade sampling. Initial verification took about 18 seconds for Fire Emblem on the development machine. Live tests displayed Seth with 13/30 HP, updated to a second unit, and displayed Metroid Zero Mission from an existing save. A shorter Windows request interval in these controlled sessions brought Zero Mission samples to roughly 0.27 seconds. Other games and general-purpose connections still require CRC32; normal support and Steam compatibility remain pending.
 
-The session identity adapter receives its core identifiers, ROM address, file extension and core filename from `windows_retroarch_session` in each enabled profile. The shared collector and transport receive memory command, address limits and identity checks from `runtime` in the profile instead of branching on system or game. A read-only compatibility adapter fills in equivalent settings for older profiles. Current Lua interpreters transform already-collected values rather than issuing memory requests directly.
+The session identity adapter receives its core identifiers, ROM address, file extension and core filename from `windows_retroarch_session` in each enabled profile. The shared collector retains its existing GBA and SNES memory and identity checks; no new `runtime` profile configuration is required. Missing CRC is accepted only for the explicitly verified experimental Windows session. Current Lua interpreters transform already-collected values rather than issuing memory requests directly.
 
 ## Initial Windows toolchain check
 

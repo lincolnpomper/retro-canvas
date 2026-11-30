@@ -4,7 +4,6 @@
   "initials": "FE",
   "capabilities": {"macos": {"game_test": true}},
   "windows_retroarch_session": {"core": "mgba_libretro.dll", "rom_extension": ".gba", "rom_address": 134217728, "core_ids": ["game_boy_advance", "mGBA"]},
-  "runtime": {"memory": {"command": "READ_CORE_MEMORY", "address_base": 0, "address_limit": 4294967296}, "identity": {"memory": [{"address": 134217888, "size": 32, "matches": [{"offset": 12, "bytes": [66, 69, 56, 69]}, {"offset": 28, "bytes": [0]}]}]}},
   "code": "BE8E",
   "revision": 0,
   "sha1": "c25b145e37456171ada4b0d440bf88a19f4d509f",

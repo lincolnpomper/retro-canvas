@@ -4,7 +4,6 @@
 #include <chrono>
 #include <optional>
 #include <filesystem>
-#include <functional>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -52,7 +51,7 @@ class UdpReader final : public Reader {
     Status status() override;
     Blocks regions(const Regions &) override;
     void configure(const Json &) override;
-    static Status parse_status(const std::string &);
+    static Status parse_status(const std::string &, bool allow_missing_crc = false);
     static Bytes parse_memory(const std::string &, uint32_t, size_t,
                               const std::string &command = "READ_CORE_MEMORY");
     Blocks verification_regions(const Regions &);
@@ -61,7 +60,7 @@ class UdpReader final : public Reader {
     int port_;
     std::string memory_command_ = "READ_CORE_MEMORY";
     uint32_t bus_base_ = 0;
-    uint64_t address_limit_ = uint64_t{1} << 32;
+    bool allow_missing_crc_ = false;
 #ifdef _WIN32
     std::chrono::steady_clock::time_point last_exchange_{};
     std::chrono::milliseconds exchange_interval_{100};
@@ -87,9 +86,7 @@ class TransitionRetainer {
     std::optional<std::chrono::steady_clock::time_point> started_;
 };
 
-std::vector<Json> load_profiles(const std::filesystem::path &,
-                                const std::function<void(Json &)> &normalize = {});
-void validate_runtime(const Json &);
+std::vector<Json> load_profiles(const std::filesystem::path &);
 Values read_fields(Reader &, const Json &fields);
 Sample interpret_script(const std::string &, const Values &, const Status &);
 Sample collect(Reader &, const std::vector<Json> &);

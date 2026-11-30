@@ -37,10 +37,7 @@ core workflows remain incomplete.
 
 ## Shared and macOS follow-up
 
-- The recent Windows work changed shared C++ transport, profile metadata and
-  profile loading. Legacy profiles are adapted in memory, but the changes have
-  not been built or regression-tested on a Mac or RG DS Plus. Rebuild and test
-  both before assuming the existing behavior is preserved.
+- The shared collector uses the original GBA/SNES profile checks again. The Windows-only verified session retains its own ROM verification and paced UDP requests. Rebuild and test live games on Mac, Windows and RG DS Plus before assuming behavior is preserved.
 - The tested newer standalone RetroArch omitted the CRC from `GET_STATUS`,
   whereas the installed Steam build returned it. The Mac launcher currently
   expects runtime identification via CRC and does not pass the Windows
@@ -57,14 +54,13 @@ core workflows remain incomplete.
   both platforms and remains to be designed and validated; manual configuration
   currently exists on Mac.
 - Existing Lua interpreters transform snapshots collected by C++; they do not
-  issue memory requests. Runtime read and identity settings are now profile data;
-  verify the intended architecture and compatibility before changing that API.
+  issue memory requests. Runtime read and identity settings follow the existing GBA/SNES rules.
 
 ## Verification and references
 
-Windows native tests: 24 passed after the shared-core refactor; three Command
+Before the subsequent shared-core rollback, Windows native tests: 24 passed after the shared-core refactor; three Command
 Center tests passed after the UI integration. Python-based checks were deferred
-at the user's request. The last real-game UI test used temporary settings and a
+at the user's request. These historical results do not validate the current changes; rerun on Windows. The last real-game UI test used temporary settings and a
 copy of the save; it does not validate a packaged build or the Steam launcher.
 
 See [Windows build notes](windows/README.md), [macOS review](REVIEW.md),

@@ -13,8 +13,8 @@ if [ "$(uname -s)" = Darwin ]; then
     args+=(-DSDL2_DIR=/usr/local/opt/sdl2/lib/cmake/SDL2)
   fi
 fi
-cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release "${args[@]}" "$@"
-cmake --build build/native "${build_targets[@]}" -j4
+cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release ${args[@]+"${args[@]}"} "$@"
+cmake --build build/native ${build_targets[@]+"${build_targets[@]}"} -j4
 if [ "$(uname -s)" = Darwin ]; then
   swiftc -O scripts/internal/screenshot-logical-size.swift -o build/native/screenshot-logical-size
 fi

@@ -1,6 +1,5 @@
 #include "companion.hpp"
 #include "verified_session.hpp"
-#include "legacy_profile.hpp"
 #include <iostream>
 #include <fstream>
 #include <functional>
@@ -104,7 +103,8 @@ int main() {
     check(status.crc=="6c75479c" && status.state=="PLAYING","status decode");
     check(UdpReader::parse_status("GET_STATUS CONTENTLESS").state=="CONTENTLESS","contentless");
     rejects([] { UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion,crc32=xyz"); });
-    check(UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion").crc.empty(), "status without CRC is unverified");
+    rejects([] { UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion"); });
+    check(UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion", true).crc.empty(), "explicitly allowed status without CRC is unverified");
     {
         SessionRomFixture source;
         VerifiedSessionReader verified(source, source.bytes, "a47246ae", "fixture", 0x01234000, {"core-test"});
@@ -132,20 +132,6 @@ int main() {
     rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 3001310 -1 no memory map defined",0x03001310,2); });
     auto profiles=load_profiles(TEST_PROFILE_DIR);
     check(profiles.size()==5,"supported native profiles should load");
-    for (const auto &profile : profiles) {
-        auto legacy = profile;
-        legacy.erase("runtime");
-        normalize_legacy_profile(legacy);
-        validate_runtime(legacy);
-        check(legacy.at("runtime") == profile.at("runtime"), "legacy profile retains memory and identity behavior");
-    }
-    {
-        auto invalid = profiles.front();
-        invalid["runtime"]["identity"] = Json::object();
-        bool rejected = false;
-        try { validate_runtime(invalid); } catch (const std::exception &) { rejected = true; }
-        check(rejected, "profiles without identity checks are rejected");
-    }
     for (const auto& profile : profiles) if (profile.at("id")=="gba-fire-emblem-sacred-stones") {
         Fixture f(profile);
         auto sample=collect(f,profiles);

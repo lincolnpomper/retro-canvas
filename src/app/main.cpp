@@ -2,9 +2,10 @@
 #include "panel.hpp"
 #include "game_scale.hpp"
 #include "workshop.hpp"
+#ifdef _WIN32
 #include "verified_session.hpp"
-#include "legacy_profile.hpp"
 #include "../cli/sha1.hpp"
+#endif
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -142,7 +143,8 @@ int main(int argc, char **argv) {
             options.sample_data = sample_data;
             return run_workshop(options, [] { return interrupted != 0; });
         }
-        auto loaded = load_profiles(profiles, normalize_legacy_profile);
+        auto loaded = load_profiles(profiles);
+#ifdef _WIN32
         Bytes verified_rom;
         std::string verified_crc;
         uint32_t verified_rom_address = 0;
@@ -168,6 +170,10 @@ int main(int argc, char **argv) {
             }
             if (verified_crc.empty()) throw std::runtime_error("session profile unavailable");
         }
+#else
+        if (!verified_session_rom.empty())
+            throw std::invalid_argument("verified sessions are only available on Windows");
+#endif
         std::string display_title = "RETRO CANVAS";
         if (!initial_profile.empty()) {
             bool found = false;
@@ -212,10 +218,14 @@ int main(int argc, char **argv) {
         std::thread worker([&] {
             try {
                 UdpReader reader(port, !verified_session_rom.empty());
+#ifdef _WIN32
                 std::unique_ptr<VerifiedSessionReader> verified_reader;
                 if (!verified_rom.empty())
                     verified_reader = std::make_unique<VerifiedSessionReader>(reader, std::move(verified_rom), verified_crc, initial_profile, verified_rom_address, verified_core_ids);
                 Reader &active_reader = verified_reader ? static_cast<Reader &>(*verified_reader) : static_cast<Reader &>(reader);
+#else
+                Reader &active_reader = reader;
+#endif
                 TransitionRetainer retainer;
                 unsigned count = 0;
                 while (running && !interrupted) {

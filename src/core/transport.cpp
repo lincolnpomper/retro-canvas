@@ -75,7 +75,10 @@ UdpReader::UdpReader(int port, bool fast_verified_session) : port_(port) {
     if (port < 1 || port > 65535)
         throw std::invalid_argument("invalid UDP port");
 #ifdef _WIN32
-    if (fast_verified_session) exchange_interval_ = std::chrono::milliseconds(20);
+    if (fast_verified_session) {
+        exchange_interval_ = std::chrono::milliseconds(20);
+        allow_missing_crc_ = true;
+    }
 #else
     (void)fast_verified_session;
 #endif
@@ -153,14 +156,15 @@ std::vector<std::string> UdpReader::exchange(const std::vector<std::string> &com
     return replies;
 }
 
-Status UdpReader::parse_status(const std::string &text) {
+Status UdpReader::parse_status(const std::string &text, bool allow_missing_crc) {
     if (text == "GET_STATUS CONTENTLESS")
         return {"CONTENTLESS", "", ""};
     const std::string prefix = "GET_STATUS ";
     if (text.compare(0, prefix.size(), prefix) != 0)
         throw ProtocolError("invalid status prefix");
     auto split = text.find(' ', prefix.size()), crc = text.rfind(",crc32=");
-    if (split == std::string::npos || (crc != std::string::npos && crc <= split))
+    if (split == std::string::npos || (!allow_missing_crc && crc == std::string::npos) ||
+        (crc != std::string::npos && crc <= split))
         throw ProtocolError("missing content identity");
     auto state = text.substr(prefix.size(), split - prefix.size());
     auto identity = text.substr(split + 1, crc == std::string::npos ? crc : crc - split - 1);
@@ -194,15 +198,13 @@ Bytes UdpReader::parse_memory(const std::string &text, uint32_t address, size_t 
 }
 
 Status UdpReader::status() {
-    return parse_status(exchange({"GET_STATUS"}).front());
+    return parse_status(exchange({"GET_STATUS"}).front(), allow_missing_crc_);
 }
 
 void UdpReader::configure(const Json &profile) {
-    validate_runtime(profile);
-    const auto &memory = profile.at("runtime").at("memory");
-    memory_command_ = memory.at("command").get<std::string>();
-    bus_base_ = memory.at("address_base").get<uint32_t>();
-    address_limit_ = memory.at("address_limit").get<uint64_t>();
+    const bool snes = profile.value("system", "") == "snes";
+    memory_command_ = snes ? "READ_CORE_RAM" : "READ_CORE_MEMORY";
+    bus_base_ = snes ? 0x7e0000 : 0;
 }
 
 Blocks UdpReader::regions(const Regions &regions) {
@@ -219,8 +221,9 @@ Blocks UdpReader::read_regions(const Regions &regions, bool verification) {
     std::map<uint32_t, size_t> pending;
     std::vector<std::string> commands;
     for (auto [address, size] : regions) {
-        if (address < bus_base_ || uint64_t(address) + size > address_limit_)
-            throw std::invalid_argument("read outside configured memory range");
+        if (address < bus_base_ ||
+            (bus_base_ && uint64_t(address) + size > uint64_t(bus_base_) + 0x20000))
+            throw std::invalid_argument("SNES read outside WRAM");
         address -= bus_base_;
         if (!size || size > 512 || uint64_t(address) + size > (uint64_t{1} << 32) ||
             !pending.emplace(address, size).second)

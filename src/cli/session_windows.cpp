@@ -157,7 +157,11 @@ int run_windows_session(const fs::path& workspace, const fs::path& tools, const 
         // Ask the other process to exit cleanly before closing only this job's processes.
         auto other = finished == WAIT_OBJECT_0 ? panelProcess.dwProcessId : retro.dwProcessId;
         auto otherHandle = finished == WAIT_OBJECT_0 ? panelHandle.h : retroHandle.h;
-        EnumWindows(closeWindow, static_cast<LPARAM>(other)); WaitForSingleObject(otherHandle, 5000);
+        EnumWindows(closeWindow, static_cast<LPARAM>(other));
+        const auto otherWait = WaitForSingleObject(otherHandle, 5000);
+        DWORD otherCode = 1;
+        const bool otherExitedCleanly = otherWait == WAIT_OBJECT_0 &&
+            GetExitCodeProcess(otherHandle, &otherCode) && otherCode == 0;
         if (!TerminateJobObject(job.h, 0)) throw std::runtime_error("Could not close session processes.");
         WaitForSingleObject(retroHandle.h, INFINITE); WaitForSingleObject(panelHandle.h, INFINITE);
         if (!o.save.empty() && sha256_file(o.save) != saveHash) throw std::runtime_error("Original save changed during session; session was preserved.");
@@ -167,6 +171,7 @@ int run_windows_session(const fs::path& workspace, const fs::path& tools, const 
             if (sample.value("profile", std::string()) == o.expected && !sample.value("simulated", true)) connected = true;
         } catch (...) { }
         if (!connected) throw std::runtime_error("Session ended without verified game data from RetroArch.");
+        if (!otherExitedCleanly) throw std::runtime_error("The other session process did not exit cleanly; session was preserved.");
         std::cerr << "Session preserved: " << session.string() << '\n'; return code == 0 ? 0 : 1;
     } catch (...) { std::cerr << "Session preserved: " << session.string() << '\n'; throw; }
 }

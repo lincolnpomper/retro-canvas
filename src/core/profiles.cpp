@@ -14,43 +14,7 @@ Json Sample::json() const {
                 {"error", error}};
 }
 
-void validate_runtime(const Json &profile) {
-    const auto &runtime = profile.at("runtime");
-    const auto &memory = runtime.at("memory");
-    const auto command = memory.at("command").get<std::string>();
-    const auto base = memory.at("address_base").get<uint64_t>();
-    const auto limit = memory.at("address_limit").get<uint64_t>();
-    if ((command != "READ_CORE_MEMORY" && command != "READ_CORE_RAM") ||
-        base >= limit || limit > (uint64_t{1} << 32))
-        throw std::runtime_error("invalid runtime memory settings");
-    const auto &identity = runtime.at("identity");
-    const auto ids = identity.value("status_ids", std::vector<std::string>{});
-    const auto checks = identity.value("memory", Json::array());
-    if (!checks.is_array() || checks.size() > 32 || ids.size() > 32 || (ids.empty() && checks.empty()))
-        throw std::runtime_error("invalid runtime identity checks");
-    for (const auto &id : ids)
-        if (id.empty() || id.size() > 128 || id.find(',') != std::string::npos)
-            throw std::runtime_error("invalid runtime status identity");
-    for (const auto &check : checks) {
-        const auto address = check.at("address").get<uint64_t>();
-        const auto size = check.at("size").get<size_t>();
-        const auto &matches = check.at("matches");
-        if (!size || size > 512 || address < base || address >= limit || size > limit - address ||
-            !matches.is_array() || matches.empty() || matches.size() > 32)
-            throw std::runtime_error("invalid runtime memory identity range");
-        for (const auto &match : matches) {
-            const auto offset = match.at("offset").get<size_t>();
-            const auto &bytes = match.at("bytes");
-            if (!bytes.is_array() || bytes.empty() || offset > size || bytes.size() > size - offset)
-                throw std::runtime_error("invalid runtime memory identity match");
-            for (const auto &byte : bytes)
-                if (!byte.is_number_integer() || byte.get<int64_t>() < 0 || byte.get<int64_t>() > 255)
-                    throw std::runtime_error("invalid runtime memory identity byte");
-        }
-    }
-}
-
-std::vector<Json> load_profiles(const std::filesystem::path &dir, const std::function<void(Json &)> &normalize) {
+std::vector<Json> load_profiles(const std::filesystem::path &dir) {
     std::vector<Json> result;
     for (const auto &entry : std::filesystem::recursive_directory_iterator(dir)) {
         if (entry.path().filename() != "profile.json")
@@ -61,7 +25,6 @@ std::vector<Json> load_profiles(const std::filesystem::path &dir, const std::fun
         // Profiles without an interpreter are not yet supported for live reads.
         if (!profile.contains("interpreter"))
             continue;
-        if (normalize) normalize(profile);
         profile.at("id").get<std::string>();
         if (profile.contains("interpreter")) {
             const auto name = profile.at("interpreter").get<std::string>();
@@ -73,8 +36,9 @@ std::vector<Json> load_profiles(const std::filesystem::path &dir, const std::fun
                 throw std::runtime_error("missing profile interpreter: " + path.string());
             profile["_interpreter_path"] = std::filesystem::absolute(path).string();
         }
-        validate_runtime(profile);
-        if (profile.at("fields").empty())
+        if ((profile.value("system", "gba") == "gba" &&
+             profile.at("code").get<std::string>().size() != 4) ||
+            profile.at("fields").empty())
             throw std::runtime_error("invalid profile: " + entry.path().string());
         result.push_back(std::move(profile));
     }
@@ -176,22 +140,24 @@ Sample collect(Reader &reader, const std::vector<Json> &profiles) {
             }
         if (!profile)
             throw Unavailable("unsupported ROM CRC32");
+        const bool snes = profile->value("system", "gba") == "snes";
         reader.configure(*profile);
-        const auto &identity_checks = profile->at("runtime").at("identity");
-        const auto accepted = identity_checks.value("status_ids", std::vector<std::string>{});
-        if (!accepted.empty()) {
+        if (snes) {
+            // Snes9x exposes WRAM through achievements, not ROM descriptors.
+            // Runtime uses CRC + core system ID; dev launcher also requires SHA1.
             const auto identity = status.identity.substr(0, status.identity.find(','));
+            const auto accepted =
+                profile->value("status_identities", std::vector<std::string>{"super_nes"});
             if (std::find(accepted.begin(), accepted.end(), identity) == accepted.end())
-                throw Unavailable("core identity mismatch");
-        }
-        for (const auto &check : identity_checks.value("memory", Json::array())) {
-            auto bytes = reader.read(check.at("address").get<uint32_t>(), check.at("size").get<size_t>());
-            if (bytes.size() != check.at("size").get<size_t>()) throw ProtocolError("short identity read");
-            for (const auto &match : check.at("matches")) {
-                auto offset = match.at("offset").get<size_t>();
-                for (const auto &expected : match.at("bytes"))
-                    if (bytes.at(offset++) != expected.get<uint8_t>()) throw Unavailable("ROM identity mismatch");
-            }
+                throw Unavailable("SNES core identity mismatch");
+        } else {
+            auto header = reader.read(0x080000a0, 32);
+            if (header.size() != 32)
+                throw ProtocolError("short ROM header");
+            if (std::string(header.begin() + 12, header.begin() + 16) !=
+                    profile->at("code").get<std::string>() ||
+                header[28] != profile->at("revision").get<int>())
+                throw Unavailable("ROM header mismatch");
         }
         if (profile->contains("_interpreter_path")) {
             const auto &fields = profile->at("fields");
