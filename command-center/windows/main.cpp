@@ -1,0 +1,538 @@
+#define NOMINMAX
+#include <windows.h>
+#include <appmodel.h>
+#include <shellapi.h>
+#include <commctrl.h>
+#include <commdlg.h>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+#include <algorithm>
+#include <thread>
+#include "workspace_watch.hpp"
+#include "game_preferences.hpp"
+#include "app_settings.hpp"
+#include "settings_dialog.hpp"
+#include <nlohmann/json.hpp>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.UI.Text.h>
+#include <winrt/Microsoft.UI.Xaml.h>
+#include <winrt/Microsoft.UI.Xaml.Controls.h>
+#include <winrt/Microsoft.UI.Xaml.Controls.Primitives.h>
+#include <winrt/Microsoft.UI.Xaml.Automation.h>
+#include <winrt/Microsoft.UI.Xaml.Markup.h>
+#include <winrt/Microsoft.UI.Xaml.Media.h>
+#include <winrt/Microsoft.UI.Xaml.Media.Imaging.h>
+#include <winrt/Microsoft.UI.Dispatching.h>
+#include <winrt/Windows.UI.Xaml.Interop.h>
+
+// Bootstrap pattern adapted from Microsoft's MIT-licensed winappCli C++ WinUI sample.
+extern "C" HRESULT __stdcall MddBootstrapInitialize2(UINT32, PCWSTR, PACKAGE_VERSION, UINT32) noexcept;
+extern "C" void __stdcall MddBootstrapShutdown() noexcept;
+namespace fs = std::filesystem;
+using namespace winrt;
+using namespace Microsoft::UI::Xaml;
+using namespace Microsoft::UI::Xaml::Controls;
+using namespace Microsoft::UI::Xaml::Media;
+
+struct Game { std::wstring id, title, initials, system; fs::path folder; };
+
+struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvider> {
+    Microsoft::UI::Xaml::Markup::IXamlType GetXamlType(Windows::UI::Xaml::Interop::TypeName const&) { return nullptr; }
+    Microsoft::UI::Xaml::Markup::IXamlType GetXamlType(hstring const&) { return nullptr; }
+    com_array<Microsoft::UI::Xaml::Markup::XmlnsDefinition> GetXmlnsDefinitions() { return {}; }
+
+    Window window{nullptr}; StackPanel sidebar{nullptr}, content{nullptr}; TextBlock status{nullptr}, validation{nullptr}, monitorStatus{nullptr}, preferenceSummary{nullptr}; ComboBox filter{nullptr}, gameScale{nullptr}; Button chooseSaveButton{nullptr}, clearSaveButton{nullptr};
+    std::vector<Game> games; size_t selected = 0; fs::path root, toolRoot; HANDLE workshop = nullptr, gameSession = nullptr;
+    int workshopScale = 2; std::wstring workshopTitle, startupWarning, gameSessionTitle;
+    uint64_t workshopGeneration = 0;
+    uint64_t validationGeneration = 0;
+    uint64_t watcherGeneration = 0;
+    uint64_t gameSessionGeneration = 0;
+    std::unique_ptr<WorkspaceWatch> watcher;
+    nlohmann::json strings = nlohmann::json::object();
+    ~App() { if (workshop) CloseHandle(workshop); if (gameSession) CloseHandle(gameSession); }
+
+    static TextBlock label(std::wstring const& value, double size = 14) {
+        TextBlock t; t.Text(value); t.FontSize(size); t.TextWrapping(TextWrapping::Wrap); return t;
+    }
+    static Button button(std::wstring const& value) { Button b; b.Content(box_value(value)); return b; }
+    static std::wstring wide(std::string const& s) { return to_hstring(s).c_str(); }
+    static fs::path envPath(const wchar_t* name) {
+        DWORD size = GetEnvironmentVariableW(name, nullptr, 0);
+        if (!size) throw std::runtime_error("Required Windows environment path is unavailable.");
+        std::wstring value(size, L'\0');
+        if (!GetEnvironmentVariableW(name, value.data(), size)) throw std::runtime_error("Cannot read Windows environment path.");
+        value.resize(wcslen(value.c_str())); return fs::path(value);
+    }
+    static fs::path settingsFile() { return envPath(L"APPDATA") / L"Retro Canvas/settings.json"; }
+    static fs::path preferencesFile() { return envPath(L"APPDATA") / L"Retro Canvas/game-test-settings.json"; }
+    static std::wstring quoteArg(const std::wstring& value) {
+        std::wstring result = L"\""; size_t slashes = 0;
+        for (auto ch : value) {
+            if (ch == L'\\') { ++slashes; continue; }
+            if (ch == L'\"') { result.append(slashes * 2 + 1, L'\\'); result += ch; }
+            else { result.append(slashes, L'\\'); result += ch; }
+            slashes = 0;
+        }
+        result.append(slashes * 2, L'\\'); return result + L'\"';
+    }
+    static bool validWorkspace(const fs::path& path) {
+        std::error_code ec;
+        if (!fs::is_regular_file(path / L"profile/index.json", ec) || !fs::is_directory(path / L"workshop/sample-data", ec)) return false;
+        try { std::ifstream in(path / L"profile/index.json"); auto index = nlohmann::json::parse(in); return index.is_object() && index.contains("profiles") && index["profiles"].is_object(); }
+        catch (...) { return false; }
+    }
+    void chooseRom() {
+        if (games.empty()) return;
+        wchar_t filename[32768]{};
+        OPENFILENAMEW dialog{}; dialog.lStructSize = sizeof(dialog); dialog.hwndOwner = GetActiveWindow();
+        dialog.lpstrFilter = L"ROM files (*.gba;*.sfc;*.smc)\0*.gba;*.sfc;*.smc\0All files (*.*)\0*.*\0\0";
+        dialog.lpstrFile = filename; dialog.nMaxFile = static_cast<DWORD>(std::size(filename));
+        dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR; dialog.lpstrTitle = L"Choose a ROM for the selected game";
+        if (!GetOpenFileNameW(&dialog)) return;
+        const fs::path rom = filename, workspace = root, cli = toolRoot / L"build/windows-ucrt/retro-canvas-cli.exe";
+        auto gameId = games[selected].id; auto gameTitle = games[selected].title; auto weak = get_weak(); auto dispatcher = window.DispatcherQueue();
+        status.Text(L"Checking ROM hash…");
+        std::thread([weak, dispatcher, rom, workspace, cli, gameId, gameTitle] {
+            bool matched = false; SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE}; HANDLE reader = nullptr, writer = nullptr;
+            if (CreatePipe(&reader, &writer, &security, 0)) {
+                SetHandleInformation(reader, HANDLE_FLAG_INHERIT, 0);
+                std::wstring cmd = L"\"" + cli.wstring() + L"\" --workspace \"" + workspace.wstring() + L"\" rom identify \"" + rom.wstring() + L"\" --expected " + gameId + L" --json";
+                STARTUPINFOW si{}; si.cb = sizeof(si); si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = writer; si.hStdError = writer; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+                PROCESS_INFORMATION pi{}; bool started = CreateProcessW(cli.c_str(), cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, workspace.c_str(), &si, &pi) != FALSE;
+                CloseHandle(writer);
+                if (started) {
+                    CloseHandle(pi.hThread); std::string output; char buffer[4096]; DWORD count = 0;
+                    while (ReadFile(reader, buffer, sizeof(buffer), &count, nullptr) && count) output.append(buffer, count);
+                    WaitForSingleObject(pi.hProcess, INFINITE); DWORD code = 1; GetExitCodeProcess(pi.hProcess, &code); CloseHandle(pi.hProcess);
+                    try { auto result = nlohmann::json::parse(output); matched = code == 0 && result.value("matched", false) && result.value("expected", std::string()) == to_string(gameId) && result.at("game").at("id") == to_string(gameId); } catch (...) { }
+                }
+                CloseHandle(reader);
+            }
+            dispatcher.TryEnqueue([weak, matched, rom, gameId, gameTitle] {
+                auto self = weak.get(); if (!self) return;
+                if (!matched) {
+                    if (!self->games.empty() && self->games[self->selected].id == gameId && self->status) self->status.Text(L"ROM was not changed.");
+                    MessageBoxW(GetActiveWindow(), L"The ROM could not be verified for the selected game. The saved settings were not changed.", L"Retro Canvas", MB_OK | MB_ICONWARNING); return;
+                }
+                try {
+                    auto file = preferencesFile(); auto existing = readGamePreferences(file); auto id = to_string(gameId);
+                    std::optional<fs::path> save; int scale = 2;
+                    if (existing.contains(id)) { auto const& value = existing[id]; scale = value.at("scale").get<int>(); if (value.contains("save") && value["save"].is_string()) save = fs::u8path(value["save"].get<std::string>()); }
+                    saveGamePreference(file, id, {rom, save, scale});
+                    if (!self->games.empty() && self->games[self->selected].id == gameId) { self->refreshGamePreferences(); self->status.Text(L"ROM verified and saved for " + gameTitle + L"."); }
+                } catch (const std::exception& e) { auto message = L"Could not save game settings: " + wide(e.what()); MessageBoxW(GetActiveWindow(), message.c_str(), L"Retro Canvas", MB_OK | MB_ICONERROR); }
+            });
+        }).detach();
+    }
+    std::optional<GamePreference> currentGamePreference() const {
+        if (games.empty()) return std::nullopt;
+        auto entries = readGamePreferences(preferencesFile()); const auto id = to_string(games[selected].id);
+        if (!entries.contains(id)) return std::nullopt;
+        const auto& value = entries.at(id); std::optional<fs::path> save;
+        if (value.contains("save") && value.at("save").is_string()) save = fs::u8path(value.at("save").get<std::string>());
+        return GamePreference{fs::u8path(value.at("rom").get<std::string>()), save, value.at("scale").get<int>()};
+    }
+    void refreshGamePreferences() {
+        if (!preferenceSummary || !gameScale) return;
+        try {
+            const auto pref = currentGamePreference();
+            gameScale.IsEnabled(pref.has_value()); chooseSaveButton.IsEnabled(pref.has_value());
+            clearSaveButton.IsEnabled(pref && pref->save.has_value());
+            if (!pref) { preferenceSummary.Text(L"No ROM selected. Choose a ROM to configure this game."); gameScale.SelectedIndex(-1); return; }
+            preferenceSummary.Text(L"ROM: " + pref->rom.wstring() + L"\nSave: " + (pref->save ? pref->save->wstring() : L"None"));
+            if (gameScale.SelectedIndex() != pref->scale - 1) gameScale.SelectedIndex(pref->scale - 1);
+        } catch (const std::exception& e) {
+            preferenceSummary.Text(L"Cannot read game settings: " + wide(e.what()));
+            gameScale.IsEnabled(false); chooseSaveButton.IsEnabled(false); clearSaveButton.IsEnabled(false);
+        }
+    }
+    void chooseSave() {
+        try {
+            auto pref = currentGamePreference(); if (!pref) return;
+            wchar_t filename[32768]{}; OPENFILENAMEW dialog{}; dialog.lStructSize = sizeof(dialog); dialog.hwndOwner = GetActiveWindow();
+            dialog.lpstrFilter = L"Save files (*.srm;*.sav)\0*.srm;*.sav\0All files (*.*)\0*.*\0\0";
+            dialog.lpstrFile = filename; dialog.nMaxFile = static_cast<DWORD>(std::size(filename));
+            dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR; dialog.lpstrTitle = L"Choose a save for the selected game";
+            if (!GetOpenFileNameW(&dialog)) return;
+            pref->save = fs::path(filename); saveGamePreference(preferencesFile(), to_string(games[selected].id), *pref);
+            refreshGamePreferences(); status.Text(L"Save selected. Game testing uses a copy.");
+        } catch (const std::exception& e) { auto message = L"Could not save game settings: " + wide(e.what()); MessageBoxW(GetActiveWindow(), message.c_str(), L"Retro Canvas", MB_OK | MB_ICONERROR); }
+    }
+    void clearSave() {
+        try { auto pref = currentGamePreference(); if (!pref) return; pref->save.reset(); saveGamePreference(preferencesFile(), to_string(games[selected].id), *pref); refreshGamePreferences(); status.Text(L"Save selection cleared."); }
+        catch (const std::exception& e) { auto message = L"Could not save game settings: " + wide(e.what()); MessageBoxW(GetActiveWindow(), message.c_str(), L"Retro Canvas", MB_OK | MB_ICONERROR); }
+    }
+    void changeGameScale(int scale) {
+        if (scale < 1 || scale > 6) return;
+        try { auto pref = currentGamePreference(); if (!pref || pref->scale == scale) return; pref->scale = scale; saveGamePreference(preferencesFile(), to_string(games[selected].id), *pref); status.Text(L"Game scale saved."); }
+        catch (const std::exception& e) { auto message = L"Could not save game scale: " + wide(e.what()); MessageBoxW(GetActiveWindow(), message.c_str(), L"Retro Canvas", MB_OK | MB_ICONERROR); refreshGamePreferences(); }
+    }
+    void launchGame() {
+        if (games.empty()) return;
+        if (gameSession && WaitForSingleObject(gameSession, 0) == WAIT_TIMEOUT) { status.Text(L"A game test is already running."); return; }
+        if (gameSession) { CloseHandle(gameSession); gameSession = nullptr; }
+        if (workshop && WaitForSingleObject(workshop, 0) == WAIT_TIMEOUT) { status.Text(L"Close Workshop before starting a game test."); return; }
+        try {
+            const auto pref = currentGamePreference();
+            if (!pref || !fs::is_regular_file(pref->rom)) throw std::runtime_error("Choose a valid ROM first.");
+            if (pref->save && !fs::is_regular_file(*pref->save)) throw std::runtime_error("The selected save file is unavailable.");
+            const auto settings = readAppSettings(settingsFile(), envPath(L"USERPROFILE"));
+            const auto retroarch = fs::u8path(settings.at("retroarch").get<std::string>());
+            const auto cores = fs::u8path(settings.at("retroarch_cores").get<std::string>());
+            const auto sessions = fs::u8path(settings.at("test_sessions").get<std::string>());
+            const auto cli = toolRoot / L"build/windows-ucrt/retro-canvas-cli.exe";
+            if (!fs::is_regular_file(cli)) throw std::runtime_error("The development CLI is unavailable.");
+            if (!fs::is_regular_file(retroarch) || !fs::is_directory(cores)) throw std::runtime_error("Select an existing RetroArch executable and cores folder in Settings.");
+            std::vector<std::wstring> args = {L"--workspace", root.wstring(), L"game", L"windows", pref->rom.wstring(), L"--expected", games[selected].id,
+                L"--retroarch", retroarch.wstring(), L"--cores", cores.wstring(), L"--sessions", sessions.wstring(),
+                L"--seconds", L"300", L"--game-scale", std::to_wstring(pref->scale), L"--experimental", L"--events-json"};
+            if (pref->save) { args.push_back(L"--save"); args.push_back(pref->save->wstring()); }
+            std::wstring command = quoteArg(cli.wstring()); for (const auto& arg : args) command += L" " + quoteArg(arg);
+            SECURITY_ATTRIBUTES security{sizeof(security), nullptr, TRUE}; HANDLE reader = nullptr, writer = nullptr;
+            if (!CreatePipe(&reader, &writer, &security, 0)) throw std::runtime_error("Cannot create session output pipe.");
+            if (!SetHandleInformation(reader, HANDLE_FLAG_INHERIT, 0)) { CloseHandle(reader); CloseHandle(writer); throw std::runtime_error("Cannot configure session output pipe."); }
+            STARTUPINFOW si{}; si.cb = sizeof(si); si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = writer; si.hStdError = writer; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+            PROCESS_INFORMATION pi{}; const bool started = CreateProcessW(cli.c_str(), command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, root.c_str(), &si, &pi) != FALSE;
+            CloseHandle(writer);
+            if (!started) { CloseHandle(reader); throw std::runtime_error("Could not start the game test."); }
+            CloseHandle(pi.hThread); gameSession = pi.hProcess; gameSessionTitle = games[selected].title;
+            HANDLE monitor = nullptr;
+            if (!DuplicateHandle(GetCurrentProcess(), gameSession, GetCurrentProcess(), &monitor, SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, 0)) {
+                CloseHandle(reader); status.Text(L"Game test started, but its progress cannot be displayed."); return;
+            }
+            const auto generation = ++gameSessionGeneration; auto weak = get_weak(); auto dispatcher = window.DispatcherQueue();
+            status.Text(L"Starting game test: " + gameSessionTitle);
+            std::thread([weak, dispatcher, generation, monitor, reader] {
+                std::string pending, detail; bool startedEvent = false; char chunk[2048]; DWORD count = 0;
+                auto processLine = [&](const std::string& line) {
+                    try {
+                        auto event = nlohmann::json::parse(line);
+                        if (!event.is_object() || event.value("version", 0) != 1) return;
+                        auto kind = event.value("event", std::string());
+                        if (kind == "session_started") {
+                            startedEvent = true;
+                            dispatcher.TryEnqueue([weak, generation] { if (auto self = weak.get(); self && self->gameSessionGeneration == generation && self->status) self->status.Text(L"Game test running. Close the game or panel to end it."); });
+                        } else if (kind == "error" && event.contains("detail") && event["detail"].is_string()) detail = event["detail"].get<std::string>();
+                    } catch (...) { }
+                };
+                while (ReadFile(reader, chunk, sizeof(chunk), &count, nullptr) && count) {
+                    pending.append(chunk, count);
+                    size_t end;
+                    while ((end = pending.find('\n')) != std::string::npos) { processLine(pending.substr(0, end)); pending.erase(0, end + 1); }
+                    if (pending.size() > 65536) pending.clear();
+                }
+                if (!pending.empty()) processLine(pending);
+                CloseHandle(reader); WaitForSingleObject(monitor, INFINITE); DWORD code = 1; GetExitCodeProcess(monitor, &code); CloseHandle(monitor);
+                dispatcher.TryEnqueue([weak, generation, code, startedEvent, detail] {
+                    auto self = weak.get(); if (!self || self->gameSessionGeneration != generation || !self->status) return;
+                    if (code == 0 && startedEvent) self->status.Text(L"Game test completed.");
+                    else self->status.Text(L"Game test failed." + (detail.empty() ? std::wstring() : L" " + wide(detail)));
+                });
+            }).detach();
+        } catch (const std::exception& e) { status.Text(L"Could not start game test: " + wide(e.what())); }
+    }
+    static void openFiles(const Game& game, const fs::path& workspace) {
+        const TASKDIALOG_BUTTON choices[] = {{100, L"Game folder\nLayouts, components, and images"}, {101, L"Layout\nOpen layout.json"}, {102, L"Components\nOpen components.json"}, {103, L"Sample data\nOpen Workshop sample data"}};
+        TASKDIALOGCONFIG config{}; config.cbSize = sizeof(config); config.hwndParent = GetActiveWindow();
+        config.dwFlags = TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT;
+        config.dwCommonButtons = TDCBF_CLOSE_BUTTON; config.pszWindowTitle = L"Retro Canvas Command Center";
+        config.pszMainInstruction = L"Open files"; config.pszContent = game.title.c_str(); config.cButtons = static_cast<UINT>(std::size(choices)); config.pButtons = choices;
+        int choice = 0; if (FAILED(TaskDialogIndirect(&config, &choice, nullptr, nullptr))) return;
+        fs::path target;
+        switch (choice) {
+            case 100: target = game.folder; break;
+            case 101: target = game.folder / L"layout.json"; break;
+            case 102: target = game.folder / L"components.json"; break;
+            case 103: target = workspace / L"workshop/sample-data" / game.folder.parent_path().filename() / (game.id + L".json"); break;
+            default: return;
+        }
+        if (reinterpret_cast<INT_PTR>(ShellExecuteW(config.hwndParent, L"open", target.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) <= 32)
+            MessageBoxW(config.hwndParent, L"Windows could not open the selected file or folder.", L"Retro Canvas", MB_OK | MB_ICONERROR);
+    }
+    static fs::path findWorkspace() {
+        std::vector<wchar_t> path(32768); DWORD size = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+        if (size && size < path.size()) {
+            auto candidate = fs::path(std::wstring(path.data(), size)).parent_path();
+            while (!candidate.empty()) { if (validWorkspace(candidate)) return candidate; auto parent = candidate.parent_path(); if (parent == candidate) break; candidate = std::move(parent); }
+        }
+        std::error_code ec; auto current = fs::current_path(ec);
+        if (!ec && validWorkspace(current)) return current;
+        return {};
+    }
+    std::wstring text(const char* key, const wchar_t* fallback) const {
+        auto it = strings.find(key);
+        return it != strings.end() && it->is_string() ? wide(it->get<std::string>()) : fallback;
+    }
+    void validate() {
+        if (games.empty()) return;
+        const auto generation = ++validationGeneration;
+        const auto cli = toolRoot / L"build/windows-ucrt/retro-canvas-cli.exe";
+        const auto workspace = root;
+        const auto gameId = games[selected].id;
+        validation.Text(L"Validating layout…");
+        auto weak = get_weak();
+        auto dispatcher = window.DispatcherQueue();
+        std::thread([weak, dispatcher, cli, workspace, gameId, generation] {
+            std::wstring result = L"Validation unavailable. Check the CLI and its dependencies.";
+            SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+            HANDLE reader = nullptr, writer = nullptr;
+            if (CreatePipe(&reader, &writer, &security, 0)) {
+                SetHandleInformation(reader, HANDLE_FLAG_INHERIT, 0);
+                std::wstring cmd = L"\"" + cli.wstring() + L"\" --workspace \"" + workspace.wstring() + L"\" validate " + gameId + L" --json";
+                STARTUPINFOW si{}; si.cb = sizeof(si); si.dwFlags = STARTF_USESTDHANDLES;
+                si.hStdOutput = writer; si.hStdError = writer; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+                PROCESS_INFORMATION pi{};
+                const bool started = CreateProcessW(cli.c_str(), cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, workspace.c_str(), &si, &pi) != FALSE;
+                CloseHandle(writer);
+                if (started) {
+                    CloseHandle(pi.hThread);
+                    std::string output; char buffer[4096]; DWORD count = 0;
+                    while (ReadFile(reader, buffer, sizeof(buffer), &count, nullptr) && count) output.append(buffer, count);
+                    WaitForSingleObject(pi.hProcess, INFINITE); DWORD code = 0; GetExitCodeProcess(pi.hProcess, &code); CloseHandle(pi.hProcess);
+                    try {
+                        auto report = nlohmann::json::parse(output);
+                        if (!report.is_object() || !report.contains("ok") || !report["ok"].is_boolean() || !report.contains("layouts") || !report["layouts"].is_array()) throw std::runtime_error("Invalid validation report");
+                        if (code == 0 && report["ok"].get<bool>()) result = L"Layout valid";
+                        else if (code <= 2 && !report["ok"].get<bool>()) {
+                            result = L"Layout issues found";
+                            for (auto const& layout : report["layouts"]) {
+                                if (layout.contains("error") && layout["error"].is_string()) result += L"\n" + wide(layout["error"].get<std::string>());
+                                if (!layout.contains("issues") || !layout["issues"].is_array()) continue;
+                                for (auto const& issue : layout["issues"]) {
+                                    if (issue.contains("component") && issue["component"].is_string()) result += L"\nOutside canvas: " + wide(issue["component"].get<std::string>());
+                                    else if (issue.contains("components") && issue["components"].is_array()) {
+                                        result += L"\nOverlap: "; bool first = true;
+                                        for (auto const& name : issue["components"]) if (name.is_string()) { if (!first) result += L" + "; result += wide(name.get<std::string>()); first = false; }
+                                    }
+                                }
+                            }
+                        }
+                    } catch (...) { }
+                }
+                CloseHandle(reader);
+            }
+            dispatcher.TryEnqueue([weak, generation, result] {
+                if (auto self = weak.get(); self && self->validationGeneration == generation && self->validation) self->validation.Text(result);
+            });
+        }).detach();
+    }
+    void load() {
+        games.clear();
+        auto profiles = root / L"profile";
+        std::error_code ec;
+        for (auto const& system : fs::directory_iterator(profiles, ec)) {
+            if (!system.is_directory()) continue;
+            for (auto const& entry : fs::directory_iterator(system.path(), ec)) {
+                try {
+                    std::ifstream in(entry.path() / L"profile.json"); if (!in) continue;
+                    auto j = nlohmann::json::parse(in);
+                    Game g{wide(j.at("id").get<std::string>()), wide(j.at("title").get<std::string>()),
+                           wide(j.value("initials", "?")), system.path().filename().wstring(), entry.path()};
+                    std::transform(g.system.begin(), g.system.end(), g.system.begin(), ::towupper);
+                    games.push_back(std::move(g));
+                } catch (...) { continue; }
+            }
+        }
+        std::sort(games.begin(), games.end(), [](auto const& a, auto const& b) { return a.title < b.title; });
+        selected = 0;
+    }
+    void launch() {
+        if (games.empty()) return;
+        if (gameSession && WaitForSingleObject(gameSession, 0) == WAIT_TIMEOUT) { status.Text(L"Close the game test before opening Workshop."); return; }
+        if (workshop && WaitForSingleObject(workshop, 0) == WAIT_TIMEOUT) { status.Text(L"A Workshop is already open. Close it before opening another."); return; }
+        if (workshop) { CloseHandle(workshop); workshop = nullptr; }
+        auto cli = toolRoot / L"build/windows-ucrt/retro-canvas-cli.exe";
+        if (!fs::exists(cli)) { status.Text(L"Workshop CLI not found. Build the Windows CLI first."); return; }
+        std::wstring cmd = L"\"" + cli.wstring() + L"\" --workspace \"" + root.wstring() + L"\" workshop " + games[selected].id + L" --scale " + std::to_wstring(workshopScale);
+        STARTUPINFOW si{}; si.cb = sizeof(si); PROCESS_INFORMATION pi{};
+        if (!CreateProcessW(cli.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, root.c_str(), &si, &pi)) { status.Text(L"Could not start Workshop."); return; }
+        CloseHandle(pi.hThread); workshop = pi.hProcess; workshopTitle = games[selected].title;
+        status.Text(L"Starting Workshop: " + workshopTitle);
+        HANDLE waitHandle = nullptr; auto generation = ++workshopGeneration;
+        if (DuplicateHandle(GetCurrentProcess(), workshop, GetCurrentProcess(), &waitHandle, SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, 0)) {
+            auto weak = get_weak(); auto dispatcher = window.DispatcherQueue();
+            std::thread([weak, dispatcher, generation, waitHandle] {
+                WaitForSingleObject(waitHandle, INFINITE); DWORD code = 1; GetExitCodeProcess(waitHandle, &code); CloseHandle(waitHandle);
+                dispatcher.TryEnqueue([weak, generation, code] {
+                    if (auto self = weak.get(); self && self->workshopGeneration == generation && self->status)
+                        self->status.Text(code == 0 ? L"Workshop closed." : L"Workshop failed. Check the CLI and its dependencies.");
+                });
+            }).detach();
+        }
+    }
+    void showGame() {
+        ++validationGeneration;
+        ++watcherGeneration;
+        watcher.reset();
+        content.Children().Clear();
+        if (games.empty()) { content.Children().Append(label(L"No workspace found. This development build needs the Retro Canvas repository and its profiles.", 18)); return; }
+        auto const& g = games[selected];
+        content.Children().Append(label(L"GAMES / " + g.title, 13));
+        content.Children().Append(label(g.system, 13));
+        auto title = label(g.title, 32); title.FontWeight(Windows::UI::Text::FontWeights::SemiBold()); content.Children().Append(title);
+        content.Children().Append(label(text("ui.design_preview_and_validate_this_games_panel", L"Design, preview, and validate this game's panel."), 16));
+        auto card = StackPanel(); card.Spacing(10); card.Padding(Thickness{24,24,24,24});
+        card.Children().Append(label(text("ui.workshop", L"WORKSHOP"), 13)); card.Children().Append(label(text("ui.preview_your_layout", L"Preview your layout"), 22));
+        card.Children().Append(label(text("ui.preview_the_panel_with_simulated_data_saved_changes_appear_a", L"Preview the panel with simulated data. Saved changes appear automatically.")));
+        auto run = button(text("ui.open_workshop", L"Open Workshop")); run.Background(SolidColorBrush(Windows::UI::Color{255,84,66,145})); run.Foreground(SolidColorBrush(Windows::UI::Color{255,255,255,255})); run.Click([this](auto&&, auto&&){ launch(); }); card.Children().Append(run);
+        auto scales = ComboBox(); for (int i=1; i<=6; ++i) scales.Items().Append(box_value(std::to_wstring(i) + L"×"));
+        scales.SelectedIndex(workshopScale - 1); scales.SelectionChanged([this](auto&& sender, auto&&){ workshopScale = sender.template as<ComboBox>().SelectedIndex() + 1; }); card.Children().Append(scales);
+        Border cardFrame; cardFrame.Background(SolidColorBrush(Windows::UI::Color{255,244,244,246})); cardFrame.CornerRadius(CornerRadius{12,12,12,12});
+        Grid cardLayout; ColumnDefinition illustrationColumn, detailsColumn;
+        illustrationColumn.Width(GridLengthHelper::FromValueAndType(192, GridUnitType::Pixel)); detailsColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+        cardLayout.ColumnDefinitions().Append(illustrationColumn); cardLayout.ColumnDefinitions().Append(detailsColumn);
+        Image illustration{nullptr}; std::vector<wchar_t> exePath(32768); auto exeSize = GetModuleFileNameW(nullptr, exePath.data(), static_cast<DWORD>(exePath.size()));
+        if (exeSize && exeSize < exePath.size()) {
+            auto art = fs::path(std::wstring(exePath.data(), exeSize)).parent_path() / L"artwork" / (g.id + L".png");
+            if (!fs::exists(art)) art = art.parent_path() / L"default.png";
+            if (fs::exists(art)) {
+                Image image; illustration = image; image.Width(160); image.Height(110); image.Stretch(Stretch::Uniform); image.HorizontalAlignment(HorizontalAlignment::Center); image.VerticalAlignment(VerticalAlignment::Center);
+                Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(image, L"Decorative canvas illustration for " + g.title);
+                image.Source(Microsoft::UI::Xaml::Media::Imaging::BitmapImage(Windows::Foundation::Uri(L"file:///" + art.generic_wstring()))); cardLayout.Children().Append(image);
+            }
+        }
+        if (illustration) {
+            auto weakImage = make_weak(illustration); auto weakColumn = make_weak(illustrationColumn);
+            cardLayout.SizeChanged([weakImage, weakColumn](auto&&, SizeChangedEventArgs const& e) {
+                auto image = weakImage.get(); auto column = weakColumn.get(); if (!image || !column) return;
+                const bool compact = e.NewSize().Width < 440;
+                image.Visibility(compact ? Visibility::Collapsed : Visibility::Visible);
+                column.Width(GridLengthHelper::FromValueAndType(compact ? 0 : 192, GridUnitType::Pixel));
+            });
+        }
+        Grid::SetColumn(card, 1); cardLayout.Children().Append(card); cardFrame.Child(cardLayout); content.Children().Append(cardFrame);
+        validation = label(L"Waiting to validate", 15); content.Children().Append(validation);
+        monitorStatus = label(L"", 13); content.Children().Append(monitorStatus);
+        auto validateButton = button(L"Validate now"); validateButton.Click([this](auto&&, auto&&){ validate(); }); content.Children().Append(validateButton);
+        content.Children().Append(label(text("ui.game_tools", L"Game tools"), 20));
+        auto tiles = Grid(); tiles.ColumnSpacing(12); tiles.RowSpacing(12);
+        ColumnDefinition firstColumn, secondColumn; firstColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); secondColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); tiles.ColumnDefinitions().Append(firstColumn); tiles.ColumnDefinitions().Append(secondColumn);
+        for (int i=0; i<4; ++i) tiles.RowDefinitions().Append(RowDefinition());
+        auto makeTile = [&](std::wstring const& heading, std::wstring const& detail, int column, int row) {
+            StackPanel body; body.Spacing(4); auto name = label(heading, 16); name.FontWeight(Windows::UI::Text::FontWeights::SemiBold()); body.Children().Append(name); body.Children().Append(label(detail, 12));
+            Button tile; tile.Content(body); tile.HorizontalAlignment(HorizontalAlignment::Stretch); tile.HorizontalContentAlignment(HorizontalAlignment::Left); tile.Padding(Thickness{16,14,16,14});
+            Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(tile, heading + L". " + detail);
+            Grid::SetColumn(tile, column); Grid::SetRow(tile, row); tiles.Children().Append(tile); return tile;
+        };
+        auto open = makeTile(L"Open files", L"Layout, components, images and sample data", 0, 0); auto game = g; auto workspace = root;
+        open.Click([game, workspace](auto&&, auto&&){ openFiles(game, workspace); });
+        bool gameTesting = false;
+        try { std::ifstream in(g.folder / L"profile.json"); auto profile = nlohmann::json::parse(in); gameTesting = profile.contains("windows_retroarch_session") && profile["windows_retroarch_session"].is_object(); } catch (...) { }
+        auto gameTile = makeTile(L"Test with game", gameTesting ? L"Experimental · uses a copy · up to 5 minutes" : L"Not yet available for this game", 1, 0);
+        gameTile.IsEnabled(gameTesting); gameTile.Click([this](auto&&, auto&&){ launchGame(); });
+        auto captureTile = makeTile(L"Capture screens", L"Not yet available on Windows", 0, 1); captureTile.IsEnabled(false);
+        auto sessionsTile = makeTile(L"Manage test sessions", L"Not yet available on Windows", 1, 1); sessionsTile.IsEnabled(false);
+        auto a = make_weak(open), b = make_weak(gameTile), c = make_weak(captureTile), d = make_weak(sessionsTile); auto second = make_weak(secondColumn);
+        tiles.SizeChanged([a,b,c,d,second](auto&&, SizeChangedEventArgs const& e) {
+            auto t0=a.get(), t1=b.get(), t2=c.get(), t3=d.get(); auto column = second.get(); if (!t0 || !t1 || !t2 || !t3 || !column) return;
+            bool compact = e.NewSize().Width < 600;
+            column.Width(GridLengthHelper::FromValueAndType(compact ? 0 : 1, compact ? GridUnitType::Pixel : GridUnitType::Star));
+            Grid::SetColumn(t1, compact ? 0 : 1); Grid::SetRow(t1, compact ? 1 : 0);
+            Grid::SetRow(t2, compact ? 2 : 1); Grid::SetColumn(t3, compact ? 0 : 1); Grid::SetRow(t3, compact ? 3 : 1);
+        });
+        content.Children().Append(tiles);
+        status = label(!startupWarning.empty() ? startupWarning : (gameSession && WaitForSingleObject(gameSession, 0) == WAIT_TIMEOUT ? L"Game test running: " + gameSessionTitle : (workshop && WaitForSingleObject(workshop, 0) == WAIT_TIMEOUT ? L"Workshop running: " + workshopTitle : L"Development preview")), 13); content.Children().Append(status);
+        content.Children().Append(label(L"Game test files", 20));
+        preferenceSummary = label(L"", 13); content.Children().Append(preferenceSummary);
+        StackPanel fileActions; fileActions.Spacing(8);
+        auto choose = button(L"Choose ROM…"); choose.Click([this](auto&&,auto&&){ chooseRom(); }); fileActions.Children().Append(choose);
+        chooseSaveButton = button(L"Choose save…"); chooseSaveButton.Click([this](auto&&,auto&&){ chooseSave(); }); fileActions.Children().Append(chooseSaveButton);
+        clearSaveButton = button(L"Remove save selection"); clearSaveButton.Click([this](auto&&,auto&&){ clearSave(); }); fileActions.Children().Append(clearSaveButton);
+        content.Children().Append(fileActions);
+        content.Children().Append(label(L"Game scale", 14));
+        gameScale = ComboBox(); for (int i = 1; i <= 6; ++i) gameScale.Items().Append(box_value(std::to_wstring(i) + L"×"));
+        gameScale.SelectionChanged([this](auto&& sender, auto&&) { changeGameScale(sender.template as<ComboBox>().SelectedIndex() + 1); });
+        content.Children().Append(gameScale);
+        content.Children().Append(label(L"Game tests are experimental and end after 5 minutes. Session management and captures are not yet available."));
+        refreshGamePreferences();
+        auto weak = get_weak(); auto dispatcher = window.DispatcherQueue(); auto currentWatcher = watcherGeneration;
+        watcher = std::make_unique<WorkspaceWatch>(root, g.folder, [weak, dispatcher, currentWatcher](bool ok) {
+            dispatcher.TryEnqueue([weak, currentWatcher, ok] {
+                if (auto self = weak.get(); self && self->watcherGeneration == currentWatcher) {
+                    if (ok) self->validate();
+                    else self->monitorStatus.Text(L"Automatic monitoring is unavailable. Use Validate now.");
+                }
+            });
+        });
+        if (!watcher->available()) monitorStatus.Text(L"Automatic monitoring is unavailable. Use Validate now.");
+        validate();
+    }
+    void showSettings() {
+        try {
+            auto file = settingsFile();
+            auto values = readAppSettings(file, envPath(L"USERPROFILE"));
+            if (!fs::exists(file) && !root.empty()) values["workspace"] = to_string(root.wstring());
+            showSettingsDialog(GetActiveWindow(), values, [this, file](const nlohmann::json& updated) {
+                auto workspace = fs::u8path(updated.at("workspace").get<std::string>());
+                if (!validWorkspace(workspace)) throw std::runtime_error("Workspace must contain profile/index.json and workshop/sample-data.");
+                writeAppSettings(file, updated);
+                const bool changed = root != workspace; startupWarning.clear();
+                if (changed) { root = std::move(workspace); load(); showGames(); showGame(); }
+                else if (status) status.Text(L"Settings saved.");
+            });
+        } catch (const std::exception& e) {
+            auto message = L"Could not open settings: " + wide(e.what());
+            MessageBoxW(GetActiveWindow(), message.c_str(), L"Retro Canvas", MB_OK | MB_ICONERROR);
+        }
+    }
+    void showGames() {
+        sidebar.Children().Clear(); sidebar.Children().Append(label(text("ui.games", L"GAMES"), 14));
+        auto choice = filter.SelectedIndex();
+        for (size_t i=0; i<games.size(); ++i) {
+            if (choice == 1 && games[i].system != L"GBA") continue;
+            if (choice == 2 && games[i].system != L"SNES") continue;
+            auto row = StackPanel(); row.Orientation(Orientation::Horizontal); row.Spacing(10);
+            Border badge; badge.Background(SolidColorBrush(Windows::UI::Color{255,255,255,255})); badge.CornerRadius(CornerRadius{8,8,8,8}); badge.Padding(Thickness{9,7,9,7}); auto initials = label(games[i].initials, 13); initials.Foreground(SolidColorBrush(Windows::UI::Color{255,84,66,145})); badge.Child(initials); row.Children().Append(badge);
+            StackPanel names; auto name = label(games[i].title, 14); name.MaxWidth(145); name.TextWrapping(TextWrapping::NoWrap); name.TextTrimming(TextTrimming::CharacterEllipsis); names.Children().Append(name); names.Children().Append(label(games[i].system, 12)); row.Children().Append(names);
+            Button b; b.Content(row); b.Padding(Thickness{6,6,6,6}); b.HorizontalContentAlignment(HorizontalAlignment::Left);
+            Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(b, games[i].title + L", " + games[i].system);
+            if (i == selected) b.Background(SolidColorBrush(Windows::UI::Color{255,222,218,237}));
+            b.HorizontalAlignment(HorizontalAlignment::Stretch);
+            b.Click([this,i](auto&&,auto&&){ selected=i; showGames(); showGame(); }); sidebar.Children().Append(b);
+        }
+    }
+    void OnLaunched(LaunchActivatedEventArgs const&) {
+        toolRoot = findWorkspace(); root = toolRoot;
+        try {
+            auto file = settingsFile();
+            if (fs::exists(file)) {
+                auto settings = readAppSettings(file, envPath(L"USERPROFILE"));
+                auto configured = fs::u8path(settings.at("workspace").get<std::string>());
+                if (validWorkspace(configured)) root = std::move(configured);
+                else startupWarning = L"The configured workspace is unavailable; the development workspace is being used. Open Settings to correct it.";
+            }
+        } catch (...) { startupWarning = L"Settings could not be read; the development workspace is being used. Open Settings for details."; }
+        // Development-only runtime path for the locally built UCRT CLI; no system PATH is changed.
+        const fs::path runtime = L"C:/msys64/ucrt64/bin";
+        if (!toolRoot.empty() && fs::exists(toolRoot / L"build/windows-ucrt/retro-canvas-cli.exe") && fs::is_directory(runtime)) {
+            DWORD size = GetEnvironmentVariableW(L"PATH", nullptr, 0); std::wstring oldPath(size, L'\0');
+            if (size && GetEnvironmentVariableW(L"PATH", oldPath.data(), size)) { oldPath.resize(wcslen(oldPath.c_str())); auto value = runtime.wstring() + L";" + oldPath; SetEnvironmentVariableW(L"PATH", value.c_str()); }
+        }
+        if (!root.empty()) {
+            try { std::ifstream catalog(toolRoot / L"command-center/localization/en.json"); if (catalog) { auto parsed = nlohmann::json::parse(catalog); if (parsed.is_object()) strings = std::move(parsed); } } catch (...) { }
+            load();
+        }
+        window = Window(); window.Title(L"Retro Canvas Command Center — development preview");
+        auto layout = Grid(); ColumnDefinition left, right; left.Width(GridLengthHelper::FromValueAndType(260, GridUnitType::Pixel)); right.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); layout.ColumnDefinitions().Append(left); layout.ColumnDefinitions().Append(right);
+        auto nav = StackPanel(); nav.Padding(Thickness{20,24,20,20}); nav.Spacing(14); nav.Background(SolidColorBrush(Windows::UI::Color{255,239,239,242}));
+        sidebar = StackPanel(); sidebar.Spacing(6); nav.Children().Append(sidebar);
+        filter = ComboBox(); filter.Items().Append(box_value(L"All Systems")); filter.Items().Append(box_value(L"GBA")); filter.Items().Append(box_value(L"SNES")); filter.SelectedIndex(0); filter.SelectionChanged([this](auto&&,auto&&){ showGames(); }); nav.Children().Append(filter);
+        auto settings = button(L"Settings"); settings.HorizontalAlignment(HorizontalAlignment::Stretch); settings.Click([this](auto&&, auto&&) { showSettings(); }); nav.Children().Append(settings);
+        auto pane = ScrollViewer(); content = StackPanel(); content.Padding(Thickness{32,28,32,28}); content.Spacing(16); pane.Content(content); Grid::SetColumn(pane,1);
+        layout.Children().Append(nav); layout.Children().Append(pane); window.Content(layout); showGames(); showGame(); window.Activate();
+    }
+};
+
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+    try {
+        init_apartment(apartment_type::single_threaded); PACKAGE_VERSION minimum{}; minimum.Version = 0x1F4002A304760000u;
+        auto hr = MddBootstrapInitialize2(0x00010008, L"", minimum, 0x0010);
+        if (FAILED(hr)) { MessageBoxW(nullptr, L"Windows App SDK 1.8 runtime is required for this development preview.", L"Retro Canvas", MB_ICONERROR); return int(hr); }
+        Application::Start([](auto&&){ make<App>(); }); MddBootstrapShutdown();
+    } catch (hresult_error const& e) { MessageBoxW(nullptr,e.message().c_str(),L"Retro Canvas",MB_ICONERROR); return int(e.code()); }
+    return 0;
+}

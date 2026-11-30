@@ -4,6 +4,7 @@
   "initials": "SM",
   "capabilities": {"macos": {"game_test": true}},
   "system": "snes",
+  "runtime": {"memory": {"command": "READ_CORE_RAM", "address_base": 8257536, "address_limit": 8388608}, "identity": {"status_ids": ["super_nes", "Snes9x"]}},
   "sha1": "da957f0d63d14cb441d215462904c4fa8519c613",
   "crc32": "d63ed5f8",
   "gameplay_mode": 8,

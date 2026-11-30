@@ -3,6 +3,7 @@
 The original interactive design reference can be opened locally from [`prototype/`](prototype/README.md). It is separate from the native app.
 
 See [REVIEW.md](REVIEW.md) for the current workflow review and improvement priorities.
+See [WINDOWS_PROGRESS.md](WINDOWS_PROGRESS.md) for Windows progress, macOS parity and shared follow-up.
 
 The [shared contracts](shared/CONTRACTS.md) document CLI messages, game capabilities, settings and sessions for the future Windows interface. Interface text is maintained in the shared [English catalog](localization/en.json); macOS bundles it with the app.
 

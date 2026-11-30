@@ -21,6 +21,15 @@ and memory limits. An error or invalid output clears the sample. Scripts are
 packaged beside their profiles and can express game-specific rules while memory
 transport, ROM identification and snapshot checks stay in the application.
 
+Profiles with an interpreter define `runtime.memory`: the supported RetroArch
+read command, the original address base and the exclusive address limit.
+`runtime.identity` defines accepted status core identifiers and/or memory checks;
+all specified checks must pass after CRC identification. Each memory check has
+an address, size and byte matches with offsets. The C++ runtime validates these
+settings and applies them generically. For older profiles without `runtime`, the
+application uses a read-only compatibility adapter to construct the former
+system defaults in memory; it does not modify the user's profile files.
+
 An experimental profile may define `indirect` fields relative to a guarded
 pointer. The runtime bounds-checks and aligns the pointer, reads the pointed-to
 fields twice, checks the specified indirect guards, and checks the base guards

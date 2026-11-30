@@ -10,7 +10,7 @@ int main() {
     try {
         fs::create_directories(root); auto path=root/"settings.json";
         auto settings=cli::read_settings(path,root,false);
-        if(settings.at("workspace")!=(root/"Documents/Retro-Canvas").string())throw std::runtime_error("incorrect workspace default");
+        if(settings.at("workspace")!=(root/"Documents"/"Retro-Canvas").string())throw std::runtime_error("incorrect workspace default");
         auto screenshots=(root/"screen captures").string();
         {std::ofstream out(path); out<<Json{{"screenshots",screenshots},{"console_host","user@console.local"},{"ignored",123}};}
         settings=cli::read_settings(path,root,false);

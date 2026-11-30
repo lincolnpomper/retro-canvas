@@ -2,17 +2,28 @@
 
 Este arquivo é um ponto de passagem para continuar o trabalho no computador com Windows. Pode ser removido depois que deixar de ser necessário.
 
+O acompanhamento atualizado de progresso e comparação com o Mac está em [command-center/WINDOWS_PROGRESS.md](command-center/WINDOWS_PROGRESS.md).
+
 ## Objetivo
 
-Implementar completamente o **Retro Canvas Command Center para Windows 11**, com interface nativa, instalador e aparência e comportamento equivalentes aos do aplicativo macOS. O aplicativo deve ser fácil de instalar e usar por designers e artistas, sem exigir Python, ambiente de desenvolvimento ou configuração manual de runtime para o usuário final. O CLI e os recursos necessários devem ser distribuídos com o app.
+Desenvolver o **Retro Canvas Command Center para Windows 11** nas fases abaixo, com interface nativa e aparência e comportamento equivalentes aos do aplicativo macOS. O aplicativo deve ser fácil de instalar e usar por designers e artistas, sem exigir Python, ambiente de desenvolvimento ou configuração manual de runtime para o usuário final. O CLI e os recursos necessários devem ser distribuídos com o app.
 
-O usuário autorizou seguir desde a preparação e os testes iniciais até a implementação e validação da versão Windows. Use ferramentas e diálogos nativos do Windows e priorize um instalador e binários de tamanho razoável. C# com WinUI 3 ou C++ com Windows App SDK são opções a avaliar conforme as ferramentas disponíveis; escolha justificando os requisitos de distribuição e a experiência nativa. Não suponha que todo o código Swift possa ser compilado no Windows.
+O usuário autorizou seguir desde a preparação e os testes iniciais até a implementação e validação da versão Windows. Use C++ também na interface, ferramentas e diálogos nativos do Windows e priorize binários de tamanho razoável. Avalie o Windows App SDK em C++ considerando distribuição e experiência nativa. O alvo inicial de distribuição é um instalador `.exe` para download nas releases do GitHub, que inclua ou instale automaticamente as dependências necessárias. Escolha a ferramenta de instalação mais prática disponível e documente assinatura, instalação e desinstalação; não é necessário produzir MSIX nesta etapa. Não suponha que todo o código Swift possa ser compilado no Windows.
 
 ## Primeiro: conhecer e preparar o ambiente
 
 1. Leia as instruções do repositório e confira o estado do Git. Identifique o Windows SDK, Visual Studio/Build Tools, compiladores, CMake, ferramentas de empacotamento e demais dependências disponíveis. Confira também as capacidades de interface e automação disponíveis para inspecionar o aplicativo e testar a interface.
 2. Compile e teste cedo o núcleo C++ e o CLI no Windows, com os recursos mínimos necessários para o Workshop. Resolva ou registre limitações específicas da plataforma; não suponha que os comandos implementados no Mac já funcionem no Windows. `src/cli/main.cpp` e `src/cli/process.cpp` contêm condicionais de plataforma, e há operações ainda indisponíveis no Windows.
-3. Faça uma pequena validação da tecnologia escolhida para a interface, dos diálogos nativos e do empacotamento. Em seguida implemente o app completo, integrando o CLI e as capacidades compartilhadas. Execute os testes apropriados, gere o instalador e valide o funcionamento possível na máquina Windows. Informe claramente qualquer cenário que dependa de ROM, RetroArch, console ou outra condição indisponível.
+3. Faça uma pequena validação da tecnologia escolhida para a interface, dos diálogos nativos e do empacotamento. Prossiga pelas fases abaixo e informe claramente qualquer cenário que dependa de ROM, RetroArch, console ou outra condição indisponível.
+
+## Fases e critérios de aceite
+
+1. **Núcleo e CLI:** compilar e testar no Windows o núcleo, o CLI e os recursos mínimos do Workshop; registrar operações ainda indisponíveis e seus impedimentos.
+2. **Protótipo da interface:** demonstrar uma janela nativa, diálogo de arquivo, renderização das ilustrações e empacotamento inicial; justificar a tecnologia escolhida e verificar suas dependências de distribuição.
+3. **Integração e fluxos principais:** implementar e testar lista de jogos e Workshop, validação automática, configuração e atualização segura do workspace, seleção e validação de ROM, sessão isolada e gerenciamento seguro de arquivos e sessões. Preservar os contratos e a experiência visual do Mac, adaptados ao Windows.
+4. **Distribuição e validação:** gerar o instalador `.exe`, verificar instalação, inicialização, recursos incluídos e desinstalação, executar os testes apropriados e documentar compilação, instalação e limitações observadas. Registrar separadamente os cenários que não puderem ser validados por falta de recursos externos.
+
+Priorize os fluxos principais da fase 3. Mantenha uma matriz de funcionalidades Windows com os estados **suportado**, **indisponível** ou **pendente**, incluindo evidência ou motivo. Capturas, integração com console e ferramentas de desenvolvimento devem ser implementadas e testadas conforme sua viabilidade, com estado claro na interface e na documentação; não devem impedir a entrega dos fluxos principais quando dependerem de condições indisponíveis.
 
 ## Referências existentes
 

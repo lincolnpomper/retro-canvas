@@ -2,6 +2,9 @@
 #include "panel.hpp"
 #include "game_scale.hpp"
 #include "workshop.hpp"
+#include "verified_session.hpp"
+#include "legacy_profile.hpp"
+#include "../cli/sha1.hpp"
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -37,7 +40,7 @@ int main(int argc, char **argv) {
         int game_scale = 1, game_pid = 0, game_width = 256, game_height = 224;
         std::filesystem::path profiles = "profile", record, captures, assets = "profile",
                               fixed_layout, validate_path, game_log, sample_file,
-                              sample_data = "workshop/sample-data";
+                              sample_data = "workshop/sample-data", verified_session_rom;
         std::string workshop_profile, initial_profile;
         for (int i = 1; i < argc; ++i) {
             std::string arg = argv[i];
@@ -67,6 +70,8 @@ int main(int argc, char **argv) {
                 samples = integer(next());
             else if (arg == "--initial-profile")
                 initial_profile = next();
+            else if (arg == "--verified-session-rom")
+                verified_session_rom = next();
             else if (arg == "--profile-dir")
                 profiles = next();
             else if (arg == "--record")
@@ -137,7 +142,32 @@ int main(int argc, char **argv) {
             options.sample_data = sample_data;
             return run_workshop(options, [] { return interrupted != 0; });
         }
-        auto loaded = load_profiles(profiles);
+        auto loaded = load_profiles(profiles, normalize_legacy_profile);
+        Bytes verified_rom;
+        std::string verified_crc;
+        uint32_t verified_rom_address = 0;
+        std::vector<std::string> verified_core_ids;
+        if (!verified_session_rom.empty()) {
+            const auto size = std::filesystem::file_size(verified_session_rom);
+            if (!size || size > 32 * 1024 * 1024) throw std::invalid_argument("invalid verified ROM size");
+            std::ifstream in(verified_session_rom, std::ios::binary);
+            verified_rom.resize(static_cast<size_t>(size));
+            if (!in.read(reinterpret_cast<char *>(verified_rom.data()), static_cast<std::streamsize>(size)))
+                throw std::runtime_error("cannot read verified session ROM");
+            for (const auto &profile : loaded) if (profile.at("id") == initial_profile) {
+                const auto &spec = profile.at("windows_retroarch_session");
+                auto extension = spec.at("rom_extension").get<std::string>();
+                if (extension.empty() || extension.front() != '.' || extension.find_first_not_of(".abcdefghijklmnopqrstuvwxyz0123456789") != std::string::npos ||
+                    verified_session_rom.filename() != initial_profile + extension)
+                    throw std::invalid_argument("invalid session ROM filename");
+                if (cli::sha1_bytes(verified_rom.data(), verified_rom.size()) != profile.at("sha1"))
+                    throw std::runtime_error("session ROM hash does not match profile");
+                verified_crc = profile.at("crc32").get<std::string>();
+                verified_rom_address = spec.at("rom_address").get<uint32_t>();
+                verified_core_ids = spec.at("core_ids").get<std::vector<std::string>>();
+            }
+            if (verified_crc.empty()) throw std::runtime_error("session profile unavailable");
+        }
         std::string display_title = "RETRO CANVAS";
         if (!initial_profile.empty()) {
             bool found = false;
@@ -181,14 +211,18 @@ int main(int argc, char **argv) {
         // Network waits never block SDL's event loop. No emulator/controller/audio code here.
         std::thread worker([&] {
             try {
-                UdpReader reader(port);
+                UdpReader reader(port, !verified_session_rom.empty());
+                std::unique_ptr<VerifiedSessionReader> verified_reader;
+                if (!verified_rom.empty())
+                    verified_reader = std::make_unique<VerifiedSessionReader>(reader, std::move(verified_rom), verified_crc, initial_profile, verified_rom_address, verified_core_ids);
+                Reader &active_reader = verified_reader ? static_cast<Reader &>(*verified_reader) : static_cast<Reader &>(reader);
                 TransitionRetainer retainer;
                 unsigned count = 0;
                 while (running && !interrupted) {
                     auto began = std::chrono::steady_clock::now();
                     if (seconds && began - start >= std::chrono::seconds(seconds))
                         break;
-                    Sample sample = collect(reader, loaded);
+                    Sample sample = collect(active_reader, loaded);
                     auto now = std::chrono::steady_clock::now();
                     sample = retainer.apply(std::move(sample), now);
                     auto json = sample.json();
@@ -237,7 +271,11 @@ int main(int argc, char **argv) {
                     std::lock_guard<std::mutex> lock(mutex);
                     sample = latest;
                     generation = sequence;
-                    if (std::chrono::steady_clock::now() - updated > std::chrono::seconds(1)) {
+                    // Full verified-session samples take longer because each status
+                    // includes ROM guards. Allow a complete sample without flicker.
+                    const auto stale_after = verified_session_rom.empty() ? std::chrono::milliseconds(1000)
+                                                                         : std::chrono::milliseconds(2000);
+                    if (std::chrono::steady_clock::now() - updated > stale_after) {
                         sample = {};
                         sample.state = "DISCONNECTED";
                         sample.error = "stale sample";

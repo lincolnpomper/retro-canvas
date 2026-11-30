@@ -8,6 +8,7 @@
 #include "capture_console.hpp"
 #include "rom.hpp"
 #include "session_mac.hpp"
+#include "session_windows.hpp"
 #include "memory_catalog.hpp"
 #include "settings.hpp"
 #include "format.hpp"
@@ -92,6 +93,7 @@ void help() {
                  "  capture mac [--session DIR] | console   Capture screens\n"
                  "  rom identify FILE [--expected GAME] [--json]  Check ROM SHA-1\n"
                  "  game mac ROM [--expected GAME] [--save FILE] [--game-scale N]\n"
+                 "  game windows ROM --expected GAME --retroarch FILE --cores DIR --sessions DIR --seconds N --experimental\n"
                  "  new-game ID --system ID --title TITLE --initials ABC\n"
                  "  workshop GAME [--scale N] [--layout FILE] [--sample-data FILE]\n"
                  "                [--headless --seconds N]  Open the Workshop\n";
@@ -222,7 +224,26 @@ int main(int argc, char **argv) {
             if (json) std::cout << profiles.dump(2) << '\n';
             else for (auto it = profiles.begin(); it != profiles.end(); ++it) std::cout << it.key() << '\n';
         } else if (command == "game") {
-            if (next() != "mac") throw std::runtime_error("Only Mac game sessions have been migrated.");
+            auto platform = next();
+            if (platform == "windows") {
+                cli::WindowsSessionOptions options; options.rom = fs::absolute(next());
+                while (i < args.size()) {
+                    auto option = next();
+                    if (option == "--expected") options.expected = next();
+                    else if (option == "--save") options.save = fs::absolute(next());
+                    else if (option == "--retroarch") options.retroarch = fs::absolute(next());
+                    else if (option == "--cores") options.cores = fs::absolute(next());
+                    else if (option == "--sessions") options.sessions = fs::absolute(next());
+                    else if (option == "--seconds") options.seconds = number(next(),1,300);
+                    else if (option == "--game-scale") options.scale = number(next(),1,6);
+                    else if (option == "--port") options.port = number(next(),1,65535);
+                    else if (option == "--experimental") options.experimental = true;
+                    else if (option == "--events-json") options.json_events = true;
+                    else throw std::runtime_error("Unknown Windows game option: " + option);
+                }
+                return cli::run_windows_session(workspace, executable_directory(argv[0]), options);
+            }
+            if (platform != "mac") throw std::runtime_error("Use game mac or game windows.");
             cli::MacSessionOptions options; options.rom = fs::absolute(next());
             while (i < args.size()) {
                 auto option = next();

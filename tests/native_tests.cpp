@@ -1,4 +1,6 @@
 #include "companion.hpp"
+#include "verified_session.hpp"
+#include "legacy_profile.hpp"
 #include <iostream>
 #include <fstream>
 #include <functional>
@@ -81,6 +83,20 @@ struct Fixture : Reader {
         return blocks;
     }
 };
+struct SessionRomFixture : Reader {
+    Bytes bytes = Bytes(2048, 0x42);
+    std::string name = "core-test,fixture";
+    Status status() override { return {"PLAYING", name, ""}; }
+    Blocks regions(const Regions &ranges) override {
+        Blocks result;
+        for (auto [address, size] : ranges) {
+            size_t offset = address - 0x01234000u;
+            if (offset + size > bytes.size()) throw ProtocolError("outside ROM");
+            result[address] = Bytes(bytes.begin() + offset, bytes.begin() + offset + size);
+        }
+        return result;
+    }
+};
 }
 int main() {
  try {
@@ -88,7 +104,26 @@ int main() {
     check(status.crc=="6c75479c" && status.state=="PLAYING","status decode");
     check(UdpReader::parse_status("GET_STATUS CONTENTLESS").state=="CONTENTLESS","contentless");
     rejects([] { UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion,crc32=xyz"); });
-    rejects([] { UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion"); });
+    check(UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion").crc.empty(), "status without CRC is unverified");
+    {
+        SessionRomFixture source;
+        VerifiedSessionReader verified(source, source.bytes, "a47246ae", "fixture", 0x01234000, {"core-test"});
+        check(verified.status().crc == "a47246ae", "matching session ROM verified");
+        std::fill(source.bytes.begin(), source.bytes.end(), 0x43);
+        bool rejected = false;
+        try { (void)verified.status(); } catch (const Unavailable &) { rejected = true; }
+        check(rejected, "changed session ROM rejected");
+        source.name = "core-test,other";
+        check(verified.status().crc.empty(), "other game does not receive verified CRC");
+        source.name = "wrong-core,fixture";
+        check(verified.status().crc.empty(), "other core does not receive verified CRC");
+        source.name = "core-test,fixture";
+        source.bytes = Bytes(2048, 0x42);
+        source.bytes[17] = 0x43;
+        rejected = false;
+        try { (void)verified.status(); } catch (const Unavailable &) { rejected = true; }
+        check(rejected, "one-byte ROM mismatch fails complete verification");
+    }
     check(UdpReader::parse_memory("READ_CORE_MEMORY 3001310 f3 01",0x03001310,2)==Bytes({0xf3,0x01}),"memory bytes");
     rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 3001310 f3",0x03001310,2); });
     rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 3001310 f3 01 00",0x03001310,2); });
@@ -97,6 +132,20 @@ int main() {
     rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 3001310 -1 no memory map defined",0x03001310,2); });
     auto profiles=load_profiles(TEST_PROFILE_DIR);
     check(profiles.size()==5,"supported native profiles should load");
+    for (const auto &profile : profiles) {
+        auto legacy = profile;
+        legacy.erase("runtime");
+        normalize_legacy_profile(legacy);
+        validate_runtime(legacy);
+        check(legacy.at("runtime") == profile.at("runtime"), "legacy profile retains memory and identity behavior");
+    }
+    {
+        auto invalid = profiles.front();
+        invalid["runtime"]["identity"] = Json::object();
+        bool rejected = false;
+        try { validate_runtime(invalid); } catch (const std::exception &) { rejected = true; }
+        check(rejected, "profiles without identity checks are rejected");
+    }
     for (const auto& profile : profiles) if (profile.at("id")=="gba-fire-emblem-sacred-stones") {
         Fixture f(profile);
         auto sample=collect(f,profiles);

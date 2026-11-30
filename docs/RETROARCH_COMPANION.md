@@ -6,12 +6,12 @@ RetroArch owns emulation, audio, controls and saves. A worker polls at about 5 H
 samples older than one second are not displayed. There is no guaranteed atomic
 snapshot: guards reject samples when relevant state changes during collection.
 
-Runtime identification uses CRC32 plus the GBA header or the SNES system ID.
+Runtime identification uses CRC32 plus the status and/or memory checks declared by the profile.
 The local launcher also checks SHA-1. When a launcher already knows the profile,
 it passes `--initial-profile ID` to show the game title and background before data arrives;
 the actual game identity is still verified during collection. CRC alone is not cryptographic proof.
-Snes9x uses `READ_CORE_RAM` with SNES WRAM address conversion; mGBA uses
-`READ_CORE_MEMORY`. The companion does not write game memory. Profile source
+Profiles describe the RetroArch read command and address translation; the
+collector does not select behavior based on the console or game name. The companion does not write game memory. Profile source
 references and ROM identities are recorded in `profile/`.
 
 States include LIVE (gameplay), MAP, PAUSED, WAITING and DISCONNECTED; invalid or

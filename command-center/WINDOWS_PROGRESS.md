@@ -1,0 +1,72 @@
+# Windows Command Center progress
+
+Review date: 2026-11-30. This is a snapshot of the development checkout,
+including uncommitted work, not a release or a claim about another machine.
+The macOS app and its current source are the functional reference; Windows
+uses native conventions rather than copying macOS controls. There is no reliable
+percentage of parity: some visible workflows work, but distribution and several
+core workflows remain incomplete.
+
+## Comparison with macOS
+
+| Area | macOS reference | Windows status and evidence |
+| --- | --- | --- |
+| Interface | SwiftUI app with game navigation and artwork | C++/WinUI development preview lists and filters games, displays artwork and offers native dialogs. Layout and controls are not yet visually equivalent; accessibility, scaling and window sizes need broader checks. |
+| Workshop and validation | Workshop, file access and automatic validation | Workshop, file access, validation and debounced native file monitoring work in the preview. A simulated Fire Emblem Workshop was checked; diagnostic presentation and wider interaction testing remain. |
+| Settings and workspace | Settings, first-run workspace creation and managed updates with backups | Settings dialog saves paths and can switch an existing workspace; switching, restart and invalid-path handling were checked with temporary data. Creating and safely updating a workspace, backup and recovery are pending. Some configured paths are not yet consumed by UI features. |
+| ROM, save and scale | Per-game selection and saved preferences | Extracted ROMs are checked against the selected game before saving; save selection and scale persist. Matching and mismatched ROMs and preference editing were checked with temporary settings. ZIP selection in this flow is not implemented. |
+| Live game test | Isolated local sessions for enabled profiles | Experimental UI launcher supports the three configured GBA profiles, with a five-minute limit, copied ROM/save and per-game scale. Zero Mission was launched through the UI and the user confirmed live data; the original save hash remained unchanged. Broader game and lifecycle coverage and SNES sessions remain pending. |
+| RetroArch | Configurable executable and cores | Configurable paths; the portable development build was tested. The current experimental launcher rejects the installed Steam build, so support for both remains a priority. Detection on first launch is not implemented. |
+| Sessions and captures | Session listing and Trash; Mac and console capture where available | Session management and capture are disabled in the Windows UI. Safe handling of active sessions and Recycle Bin integration remain pending. |
+| Requirements and diagnostics | Prerequisite checks and action-specific feedback | Partial validation and launch errors are displayed; a complete requirements screen and actionable diagnostics are pending. |
+| Console tools | Mac app can deploy to and capture from the console | Windows Command Center integration is pending; do not infer console support from the Mac implementation. |
+| Distribution | Mac app bundles its runtime and workspace; release signing remains a separate concern | Windows is a development preview requiring local tools and runtime. A self-contained GitHub Releases installer, installation/uninstallation, signing and clean-machine testing are pending. |
+
+## Priorities
+
+1. Simplify and validate RetroArch compatibility across standalone and Steam
+   installations, including discovery, identity and network behavior. Avoid
+   maintaining two independent application implementations.
+2. Complete safe workspace creation and updates, with backup and recovery.
+3. Extend and validate game sessions, especially SNES; remove experimental
+   limits only after lifecycle, isolation, errors and save preservation are tested.
+4. Implement session listing, active-session protection, Recycle Bin and
+   captures; improve requirements and error reporting.
+5. Finish Windows appearance, responsiveness, accessibility and localization;
+   package and validate an installer on a clean machine.
+
+## Shared and macOS follow-up
+
+- The recent Windows work changed shared C++ transport, profile metadata and
+  profile loading. Legacy profiles are adapted in memory, but the changes have
+  not been built or regression-tested on a Mac or RG DS Plus. Rebuild and test
+  both before assuming the existing behavior is preserved.
+- The tested newer standalone RetroArch omitted the CRC from `GET_STATUS`,
+  whereas the installed Steam build returned it. The Mac launcher currently
+  expects runtime identification via CRC and does not pass the Windows
+  experimental session adapter. A Mac using a build with the same response may
+  therefore fail to show live data; reproduce on Mac before choosing a shared
+  compatibility solution. The complete-ROM comparison and random follow-up
+  checks used experimentally on Windows have cost and limitations and should
+  be reviewed rather than assumed to be the final cross-platform design.
+- The Mac launcher enables RetroArch's network command interface but does not
+  explicitly set a bind address. Verify the actual RetroArch build's listening
+  address on Mac and console before deciding whether an adjustment is needed;
+  localhost requests alone do not prove the server is restricted to localhost.
+- Automatic discovery of standalone and Steam installations was requested for
+  both platforms and remains to be designed and validated; manual configuration
+  currently exists on Mac.
+- Existing Lua interpreters transform snapshots collected by C++; they do not
+  issue memory requests. Runtime read and identity settings are now profile data;
+  verify the intended architecture and compatibility before changing that API.
+
+## Verification and references
+
+Windows native tests: 24 passed after the shared-core refactor; three Command
+Center tests passed after the UI integration. Python-based checks were deferred
+at the user's request. The last real-game UI test used temporary settings and a
+copy of the save; it does not validate a packaged build or the Steam launcher.
+
+See [Windows build notes](windows/README.md), [macOS review](REVIEW.md),
+[Command Center overview](README.md), [shared contracts](shared/CONTRACTS.md)
+and the temporary [Windows handoff](../WINDOWS_HANDOFF_TEMP.md).

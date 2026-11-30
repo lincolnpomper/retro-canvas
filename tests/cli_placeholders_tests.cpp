@@ -20,7 +20,7 @@ int main(){
         }
         std::ifstream before(files[0],std::ios::binary);std::string original((std::istreambuf_iterator<char>(before)),{});before.close();
         bool rejected=false;try{cli::mario_placeholders(root);}catch(const std::exception &){rejected=true;}
-        std::ifstream after(files[0],std::ios::binary);std::string unchanged((std::istreambuf_iterator<char>(after)),{});
+        std::ifstream after(files[0],std::ios::binary);std::string unchanged((std::istreambuf_iterator<char>(after)),{});after.close();
         if(!rejected || original!=unchanged)throw std::runtime_error("Existing artwork was overwritten");
         fs::remove_all(root);std::cout<<"PASS: native placeholders, dimensions and overwrite protection\n";return 0;
     }catch(const std::exception &e){std::cerr<<e.what()<<'\n';fs::remove_all(root);return 1;}

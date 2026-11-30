@@ -9,7 +9,9 @@
 #include <mutex>
 #include <thread>
 #ifdef _WIN32
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 namespace fs=std::filesystem;

@@ -5,7 +5,9 @@
 #include <fstream>
 #include <stdexcept>
 #ifdef _WIN32
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #include <tlhelp32.h>
 #elif defined(__APPLE__)
