@@ -18,3 +18,10 @@ layouts-in-progress/
 
 # Local IDE settings.
 .idea/
+
+# Generated Windows App SDK dependencies.
+command-center/windows/.winapp/
+
+# Local Windows validation artifacts and isolated sessions.
+command-center/windows/validation-build/
+command-center/windows/validation-sessions/

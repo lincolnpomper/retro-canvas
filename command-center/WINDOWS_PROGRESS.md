@@ -16,7 +16,7 @@ core workflows remain incomplete.
 | Settings and workspace | Settings, first-run workspace creation and managed updates with backups | Settings dialog saves paths and can switch an existing workspace; switching, restart and invalid-path handling were checked with temporary data. Creating and safely updating a workspace, backup and recovery are pending. Some configured paths are not yet consumed by UI features. |
 | ROM, save and scale | Per-game selection and saved preferences | Extracted ROMs are checked against the selected game before saving; save selection and scale persist. Matching and mismatched ROMs and preference editing were checked with temporary settings. ZIP selection in this flow is not implemented. |
 | Live game test | Isolated local sessions for enabled profiles | Experimental UI launcher supports the three configured GBA profiles, with a five-minute limit, copied ROM/save and per-game scale. Zero Mission was launched through the UI and the user confirmed live data; the original save hash remained unchanged. Broader game and lifecycle coverage and SNES sessions remain pending. |
-| RetroArch | Configurable executable and cores | Configurable paths; the portable development build was tested. The current experimental launcher rejects the installed Steam build, so support for both remains a priority. Detection on first launch is not implemented. |
+| RetroArch | Configurable executable and cores | Configurable paths; the portable development build was tested. When neither path is configured, Windows suggests the first installation found in a limited set of standard and common portable locations. This does not establish compatibility or find custom Steam libraries. The current experimental launcher rejects the installed Steam build, so support for both remains a priority. |
 | Sessions and captures | Session listing and Trash; Mac and console capture where available | Session management and capture are disabled in the Windows UI. Safe handling of active sessions and Recycle Bin integration remain pending. |
 | Requirements and diagnostics | Prerequisite checks and action-specific feedback | Partial validation and launch errors are displayed; a complete requirements screen and actionable diagnostics are pending. |
 | Console tools | Mac app can deploy to and capture from the console | Windows Command Center integration is pending; do not infer console support from the Mac implementation. |
@@ -50,9 +50,10 @@ core workflows remain incomplete.
   explicitly set a bind address. Verify the actual RetroArch build's listening
   address on Mac and console before deciding whether an adjustment is needed;
   localhost requests alone do not prove the server is restricted to localhost.
-- Automatic discovery of standalone and Steam installations was requested for
-  both platforms and remains to be designed and validated; manual configuration
-  currently exists on Mac.
+- Windows now suggests installations from a limited set of locations when neither
+  RetroArch path is configured. Settings tests cover discovery and preservation;
+  the Windows settings dialog displayed the local portable installation. Discovery
+  of custom Steam libraries, compatibility checks and macOS discovery remain pending.
 - Existing Lua interpreters transform snapshots collected by C++; they do not
   issue memory requests. Runtime read and identity settings follow the existing GBA/SNES rules.
 

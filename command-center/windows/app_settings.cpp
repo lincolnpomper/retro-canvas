@@ -1,15 +1,40 @@
 #define NOMINMAX
 #include <windows.h>
 #include "app_settings.hpp"
+#include <cstdlib>
 #include <fstream>
 #include <regex>
 #include <stdexcept>
+#include <vector>
 
 namespace fs = std::filesystem;
 using nlohmann::json;
 namespace {
 const char* const keys[] = {"workspace", "layout_projects", "test_sessions", "screenshots", "console_host", "retroarch", "retroarch_cores"};
 std::string utf8(const fs::path& path) { auto s = path.u8string(); return std::string(s.begin(), s.end()); }
+fs::path discoverRetroArch(const fs::path& home) {
+    std::vector<fs::path> candidates = {
+        home / L"AppData/Roaming/RetroArch",
+        home / L"AppData/Local/Programs/RetroArch"
+    };
+    if (const auto* drive = _wgetenv(L"SystemDrive"); drive && *drive) {
+        auto root = fs::path(std::wstring(drive) + L"\\");
+        candidates.push_back(root / L"Games/RetroArch");
+        candidates.push_back(root / L"RetroArch");
+    }
+    for (const auto* variable : {L"ProgramFiles(x86)", L"ProgramFiles"}) {
+        const auto* value = _wgetenv(variable);
+        if (value && *value) candidates.push_back(fs::path(value) / L"Steam/steamapps/common/RetroArch");
+    }
+    for (const auto& candidate : candidates) {
+        std::error_code ec;
+        if (fs::is_regular_file(candidate / L"retroarch.exe", ec) &&
+            fs::is_directory(candidate / L"cores", ec)) {
+            auto result = candidate; return result.make_preferred();
+        }
+    }
+    return {};
+}
 void validate(const json& values) {
     if (!values.is_object()) throw std::runtime_error("Settings must be a JSON object.");
     for (const char* key : keys) {
@@ -27,10 +52,20 @@ json readAppSettings(const fs::path& file, const fs::path& home) {
     json result = {{"workspace",utf8(base)}, {"layout_projects",utf8(base/L"layout-projects")}, {"test_sessions",utf8(base/L"testing")},
                    {"screenshots",utf8(base/L"screenshots")}, {"console_host","rgdsplus.local"},
                    {"retroarch",utf8(home/L"AppData/Roaming/RetroArch/retroarch.exe")}, {"retroarch_cores",utf8(home/L"AppData/Roaming/RetroArch/cores")}};
+    bool hasRetroArch = false, hasCores = false;
     if (fs::exists(file)) {
         std::ifstream in(file, std::ios::binary); if (!in) throw std::runtime_error("Cannot read settings.");
         auto saved = json::parse(in); if (!saved.is_object()) throw std::runtime_error("Settings must be a JSON object.");
+        hasRetroArch = saved.contains("retroarch"); hasCores = saved.contains("retroarch_cores");
         for (const char* key : keys) if (saved.contains(key)) result[key] = saved.at(key);
+    }
+    // Only suggest a matched pair when neither value was explicitly configured.
+    if (!hasRetroArch && !hasCores) {
+        auto installation = discoverRetroArch(home);
+        if (!installation.empty()) {
+            result["retroarch"] = utf8(installation / L"retroarch.exe");
+            result["retroarch_cores"] = utf8(installation / L"cores");
+        }
     }
     validate(result); return result;
 }

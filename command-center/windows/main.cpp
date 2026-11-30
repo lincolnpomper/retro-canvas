@@ -93,7 +93,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         dialog.lpstrFile = filename; dialog.nMaxFile = static_cast<DWORD>(std::size(filename));
         dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR; dialog.lpstrTitle = L"Choose a ROM for the selected game";
         if (!GetOpenFileNameW(&dialog)) return;
-        const fs::path rom = filename, workspace = root, cli = toolRoot / L"build/windows-ucrt/retro-canvas-cli.exe";
+        const fs::path rom = filename, workspace = root, cli = toolRoot / L"build/native/retro-canvas-cli.exe";
         auto gameId = games[selected].id; auto gameTitle = games[selected].title; auto weak = get_weak(); auto dispatcher = window.DispatcherQueue();
         status.Text(L"Checking ROM hash…");
         std::thread([weak, dispatcher, rom, workspace, cli, gameId, gameTitle] {
@@ -184,7 +184,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             const auto retroarch = fs::u8path(settings.at("retroarch").get<std::string>());
             const auto cores = fs::u8path(settings.at("retroarch_cores").get<std::string>());
             const auto sessions = fs::u8path(settings.at("test_sessions").get<std::string>());
-            const auto cli = toolRoot / L"build/windows-ucrt/retro-canvas-cli.exe";
+            const auto cli = toolRoot / L"build/native/retro-canvas-cli.exe";
             if (!fs::is_regular_file(cli)) throw std::runtime_error("The development CLI is unavailable.");
             if (!fs::is_regular_file(retroarch) || !fs::is_directory(cores)) throw std::runtime_error("Select an existing RetroArch executable and cores folder in Settings.");
             std::vector<std::wstring> args = {L"--workspace", root.wstring(), L"game", L"windows", pref->rom.wstring(), L"--expected", games[selected].id,
@@ -270,7 +270,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
     void validate() {
         if (games.empty()) return;
         const auto generation = ++validationGeneration;
-        const auto cli = toolRoot / L"build/windows-ucrt/retro-canvas-cli.exe";
+        const auto cli = toolRoot / L"build/native/retro-canvas-cli.exe";
         const auto workspace = root;
         const auto gameId = games[selected].id;
         validation.Text(L"Validating layout…");
@@ -345,7 +345,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         if (gameSession && WaitForSingleObject(gameSession, 0) == WAIT_TIMEOUT) { status.Text(L"Close the game test before opening Workshop."); return; }
         if (workshop && WaitForSingleObject(workshop, 0) == WAIT_TIMEOUT) { status.Text(L"A Workshop is already open. Close it before opening another."); return; }
         if (workshop) { CloseHandle(workshop); workshop = nullptr; }
-        auto cli = toolRoot / L"build/windows-ucrt/retro-canvas-cli.exe";
+        auto cli = toolRoot / L"build/native/retro-canvas-cli.exe";
         if (!fs::exists(cli)) { status.Text(L"Workshop CLI not found. Build the Windows CLI first."); return; }
         std::wstring cmd = L"\"" + cli.wstring() + L"\" --workspace \"" + root.wstring() + L"\" workshop " + games[selected].id + L" --scale " + std::to_wstring(workshopScale);
         STARTUPINFOW si{}; si.cb = sizeof(si); PROCESS_INFORMATION pi{};
@@ -508,7 +508,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         } catch (...) { startupWarning = L"Settings could not be read; the development workspace is being used. Open Settings for details."; }
         // Development-only runtime path for the locally built UCRT CLI; no system PATH is changed.
         const fs::path runtime = L"C:/msys64/ucrt64/bin";
-        if (!toolRoot.empty() && fs::exists(toolRoot / L"build/windows-ucrt/retro-canvas-cli.exe") && fs::is_directory(runtime)) {
+        if (!toolRoot.empty() && fs::exists(toolRoot / L"build/native/retro-canvas-cli.exe") && fs::is_directory(runtime)) {
             DWORD size = GetEnvironmentVariableW(L"PATH", nullptr, 0); std::wstring oldPath(size, L'\0');
             if (size && GetEnvironmentVariableW(L"PATH", oldPath.data(), size)) { oldPath.resize(wcslen(oldPath.c_str())); auto value = runtime.wstring() + L";" + oldPath; SetEnvironmentVariableW(L"PATH", value.c_str()); }
         }

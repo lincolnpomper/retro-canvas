@@ -2,16 +2,30 @@
 
 See [Windows progress](../WINDOWS_PROGRESS.md) for the parity matrix and priorities.
 
-An early C++/WinUI development preview is present. It is not an installer or a release build. It lists workspace games, filters by system, opens selected game files, starts one Workshop at a time, and validates layouts on selection, manually, and after relevant file changes. Windows directory notifications are debounced for one second. The preview loads the selected workspace or finds a development repository, and expects the MSYS2 CLI at `build/windows-ucrt/retro-canvas-cli.exe` in that repository. Supported profiles can also start an experimental isolated game test from the UI.
+An early C++/WinUI development preview is present. It is not an installer or a release build. It lists workspace games, filters by system, opens selected game files, starts one Workshop at a time, and validates layouts on selection, manually, and after relevant file changes. Windows directory notifications are debounced for one second. The preview loads the selected workspace or finds a development repository, and expects the MSYS2 CLI at `build/native/retro-canvas-cli.exe` in that repository. Supported profiles can also start an experimental isolated game test from the UI.
 
 The preview uses a programmatic WinUI bootstrap adapted from the MIT-licensed [Microsoft winappCli C++ WinUI sample](https://github.com/microsoft/winappCli/tree/main/samples/cpp-app-winui). Artwork is generated from the editable shared SVGs at build time. Its current controls lack the full WinUI XAML resource styling; visual parity, complete use of the shared localization catalog, workspace creation/update, game sessions, capture and packaging remain to be implemented. An attempt to initialize XamlControlsResources in the current programmatic bootstrap failed at startup; a proper XAML resource integration remains to be investigated. Workshop exit status is reported, but diagnostic output is not yet captured. Do not distribute this preview.
 
-To build the preview for development, install WinApp CLI and use `winapp restore` in this directory (this downloads SDK packages and may install the Windows App SDK runtime). Install `rsvg-convert` (MSYS2 package `mingw-w64-ucrt-x86_64-librsvg`) to rasterize the artwork. From an x64 Visual Studio developer command prompt, configure with CMake and Ninja, passing the resulting `.winapp` directory as `WINAPP_SDK_DIR`, then build. The preview adds the standard `C:\msys64\ucrt64\bin` development path to its own process PATH when it finds the locally built CLI; other MSYS2 locations must be on PATH already. A runtime installation is currently required; a self-contained installer remains pending.
+To build the preview for development, install Visual Studio C++ Build Tools, the Windows SDK, CMake, Ninja and [WinApp CLI](https://github.com/microsoft/WinAppCli), and make `winapp` available on PATH. Install `rsvg-convert` (MSYS2 package `mingw-w64-ucrt-x86_64-librsvg`) to rasterize the artwork. On the first CMake configuration, the build runs `winapp restore` automatically if `.winapp` is missing. This downloads the versions in `winapp.yaml`, can update the user NuGet cache and may install the Windows App SDK runtime. An existing `.winapp` is reused; run `winapp restore` manually in this directory after changing `winapp.yaml`. For a separately managed SDK, set `WINAPP_SDK_DIR` to its existing directory. The preview adds the standard `C:\msys64\ucrt64\bin` development path to its own process PATH when it finds the locally built CLI; other MSYS2 locations must be on PATH already. A runtime installation is currently required; a self-contained installer remains pending.
 
-From the repository root in an x64 Visual Studio developer command prompt, after `winapp restore` has created `command-center/windows/.winapp`, use:
+For a new Windows development machine:
+
+1. Install Visual Studio Build Tools with the C++ desktop workload, an x64 MSVC toolset and a Windows SDK, plus Git, CMake, Ninja and MSYS2. Use an x64 Visual Studio developer command prompt for the WinUI build.
+2. Install WinApp CLI with `winget install --id Microsoft.WinAppCli --exact --source winget`, or follow its official installation instructions. Open a new developer command prompt if needed, then run `where winapp` and `winapp --version` to verify that it is on that prompt's PATH. Internet access is needed for the first restore.
+3. In an MSYS2 UCRT64 terminal, install the dependencies used by the separate core, CLI and panel build and the artwork converter:
+
+   ```sh
+   pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-sdl2-compat mingw-w64-ucrt-x86_64-lua mingw-w64-ucrt-x86_64-librsvg
+   ```
+
+Build the core, CLI and panel with the UCRT64 commands below, then build the UI using the separate MSVC prompt. Do not put the UCRT64 compiler or linker ahead of MSVC on the UI build's PATH. If CMake was configured with the wrong compiler, use a fresh build directory. Python is optional for the build; when detected, it enables additional tests, some of which currently fail on Windows because of path and encoding assumptions.
+
+The normal development builds reuse two ignored directories: `build/native` for the core, CLI and panel, and `build/windows-ui` for the WinUI app. They are separate because the supported Windows setup uses different compilers (UCRT64 and MSVC). Re-running the commands updates these directories incrementally; a clean build is normally unnecessary. If a build cache is broken or was configured with the wrong compiler, remove only its corresponding build directory and configure it again. Neither directory needs to be copied between machines.
+
+From the repository root in an x64 Visual Studio developer command prompt, use:
 
 ```bat
-cmake -S command-center/windows -B build/windows-ui -G Ninja -DWINAPP_SDK_DIR="%CD%/command-center/windows/.winapp" -DBUILD_TESTING=ON
+cmake -S command-center/windows -B build/windows-ui -G Ninja -DBUILD_TESTING=ON
 cmake --build build/windows-ui
 ctest --test-dir build/windows-ui --output-on-failure
 ```
@@ -23,6 +37,8 @@ The preview has been compiled with MSVC and launched on this machine. Game selec
 The per-game preference storage code validates the shared ROM/save/scale format, preserves other games and rejects malformed existing files before writing. The development UI selects an extracted ROM and verifies its identity before storing its path; it can also select or clear a save and change the scale. Temporary UI tests verified matching and non-matching ROMs, save selection and scale persistence without changing the user's settings. No Windows game capability is inferred from the macOS capability.
 
 The preview has a native Windows settings dialog for the workspace, layout projects, test sessions, screenshots, RetroArch executable and cores, and console SSH host. It writes settings atomically, preserves unknown fields and refuses malformed existing files. The selected workspace is checked before saving and loaded on startup; the development CLI remains located relative to the executable's repository. UI tests using temporary settings confirmed persistence, native folder selection, invalid workspace rejection, workspace switching and reload after restart. Creating and safely updating a workspace are still pending. The experimental game-test action uses the configured RetroArch, cores and session paths.
+
+When neither RetroArch path is saved, the Windows preview looks for `retroarch.exe` and a sibling `cores` directory in the user's AppData RetroArch and Programs/RetroArch folders, `Games/RetroArch` and `RetroArch` on the system drive, and Steam's default installation under Program Files. The first match is suggested in Settings and used for a game test; nothing is saved until the user saves Settings. Explicit settings, including a partially configured pair, are preserved. Discovery does not search custom Steam libraries or arbitrary portable folders and does not verify the required core or session compatibility; choose paths manually when necessary. In particular, the installed Steam build described below is still rejected by the experimental launcher.
 
 On this development machine, Steam's RetroArch is at `C:\Program Files (x86)\Steam\steamapps\common\RetroArch\retroarch.exe`; its `cores` folder contains `mgba_libretro.dll` and `snes9x_libretro.dll`. Their presence is not proof of a working isolated session. The preview does not yet configure or launch this installation.
 
@@ -44,9 +60,9 @@ For this MSYS2 setup, from PowerShell at the repository root:
 
 ```powershell
 $env:PATH = 'C:\msys64\ucrt64\bin;' + $env:PATH
-cmake -S . -B build/windows-ucrt -G Ninja -DBUILD_TESTING=ON
-cmake --build build/windows-ucrt -j 4
-ctest --test-dir build/windows-ucrt --output-on-failure -j 4
+cmake -S . -B build/native -G Ninja -DBUILD_TESTING=ON
+cmake --build build/native -j 4
+ctest --test-dir build/native --output-on-failure -j 4
 ```
 
 The initial run passed 21 of 22 native tests, including headless CLI Workshop and Workshop reload. `layout-tests` initially failed because `profile/snes/super-metroid/images/border.png` was missing; after commit `aaf8aa2` added it, the test passed on rerun. Python tests were not configured because a working Python interpreter was not found. Console deployment is explicitly unavailable on Windows. These results do not validate a packaged application, a real ROM or RetroArch session, console integration, or the Windows App SDK.
