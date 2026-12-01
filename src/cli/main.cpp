@@ -8,6 +8,7 @@
 #include "capture_console.hpp"
 #include "rom.hpp"
 #include "catalog.hpp"
+#include "game_preferences_store.hpp"
 #include "session_mac.hpp"
 #include "session_windows.hpp"
 #include "memory_catalog.hpp"
@@ -79,6 +80,9 @@ void help() {
     std::cout << "Retro Canvas CLI (early migration)\n"
                  "Usage: retro-canvas-cli [--workspace DIR] COMMAND [OPTIONS]\n"
                  "  settings [KEY]             Show shared settings\n"
+                 "  settings-file read FILE HOME | merge FILE JSON\n"
+                 "  preferences read FILE      Read and validate game test preferences\n"
+                 "  preferences merge FILE GAME ROM SCALE [SAVE]  Print updated preferences without writing\n"
                  "  memory-catalog             Print the memory catalog\n"
                  "  format [--check]           Format or check C++ source files\n"
                  "  memory-references --directory DIR [--verify]\n"
@@ -112,24 +116,42 @@ int main(int argc, char **argv) {
     try {
         std::vector<std::string> args(argv + 1, argv + argc);
         if (args.empty() || args[0] == "--help" || args[0] == "-h") { help(); return 0; }
+        if (args[0] == "preferences") {
+            if (args.size() == 3 && args[1] == "read") {
+                std::cout << cli::read_game_preferences(fs::u8path(args[2])).dump(2) << '\n';
+            } else if ((args.size() == 6 || args.size() == 7) && args[1] == "merge") {
+                Json preference = {{"rom", args[4]}, {"scale", number(args[5], 1, 6)},
+                                   {"save", args.size() == 7 ? Json(args[6]) : Json{}}};
+                std::cout << cli::merged_game_preferences(fs::u8path(args[2]), args[3], preference).dump(2) << '\n';
+            } else throw std::runtime_error("Use preferences read FILE or preferences merge FILE GAME ROM SCALE [SAVE].");
+            return 0;
+        }
 #ifdef _WIN32
         constexpr bool windows = true;
 #else
         constexpr bool windows = false;
 #endif
+        if (args[0] == "settings-file") {
+            if (args.size() == 4 && args[1] == "read") {
+                std::cout << cli::read_settings(fs::u8path(args[2]), fs::u8path(args[3]), windows).dump(2) << '\n';
+            } else if (args.size() == 4 && args[1] == "merge") {
+                std::cout << cli::merged_settings(fs::u8path(args[2]), Json::parse(args[3])).dump(2) << '\n';
+            } else throw std::runtime_error("Use settings-file read FILE HOME or settings-file merge FILE JSON.");
+            return 0;
+        }
         auto config = cli::read_settings(settings_path(), home(), windows);
         size_t i = 0;
+        auto workspace = fs::u8path(config.at("workspace").get<std::string>());
         auto next = [&]() -> std::string {
             if (i >= args.size()) throw std::runtime_error("Missing command argument.");
             return args[i++];
         };
         if (args[i] == "--workspace") {
-            ++i; fs::path workspace = next();
+            ++i; workspace = next();
             if (!workspace.is_absolute()) throw std::runtime_error("Workspace path must be absolute.");
-            config["workspace"] = workspace.string();
+            config["workspace"] = workspace.u8string();
         }
         auto command = next();
-        auto workspace = fs::path(config.at("workspace").get<std::string>());
         if (command == "settings") {
             if (i == args.size()) std::cout << config.dump(2) << '\n';
             else { auto key = next(); if (!config.contains(key)) throw std::runtime_error("Unknown setting: " + key); std::cout << config.at(key).get<std::string>() << '\n'; }
@@ -321,7 +343,7 @@ int main(int argc, char **argv) {
                 else throw std::runtime_error("Unknown sessions option: " + option);
             }
             if ((operation != "list" && operation != "clean") || (operation == "list" && apply) || (operation == "clean" && (json || !game.empty() || !directory.empty()))) throw std::runtime_error("Use sessions list [--game ID] [--directory DIR] [--json] or sessions clean [--apply].");
-            fs::path folder = directory.empty() ? fs::path(config.at("test_sessions").get<std::string>()) : directory;
+            fs::path folder = directory.empty() ? fs::u8path(config.at("test_sessions").get<std::string>()) : directory;
             auto found = game.empty() ? cli::sessions(folder) : cli::sessions_for_game(folder,game); std::vector<std::string> names;
             for (const auto &path : found) names.push_back(path.filename().string());
             if (json && !game.empty()) {

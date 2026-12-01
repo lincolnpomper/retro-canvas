@@ -351,10 +351,11 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     func verifyROM(thenSave: Bool = false, thenPlay: Bool = false) {
         let checkID = UUID(); romCheckID = checkID; romValid = false
         guard let rom, let game = selected, let root else { romChecking = false; romStatus = ""; return }
+        let executable = testPreferences.executable
         romChecking = true; romStatus = L("message.checking_rom_hash")
         Task {
             let result = await Task.detached(priority: .userInitiated) { () -> Result<Bool, Error> in
-                Result { try ROMValidation.matches(rom, workspace: root, gameID: game.id) }
+                Result { try ROMValidation.matches(rom, workspace: root, gameID: game.id, cli: executable) }
             }.value
             guard romCheckID == checkID, self.rom == rom, selected == game else { return }
             romChecking = false

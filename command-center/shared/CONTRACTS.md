@@ -44,6 +44,16 @@ Each game retains its composite ID, `initials`, ROM SHA-1 and interpreter in `pr
 
 `settings.json` is a JSON object of absolute, platform-native paths and `console_host`; see `AppSettings` and `src/cli/settings.cpp`. `game-test-settings.json` is currently an object keyed by composite game ID, each value containing absolute `rom`, optional `save` (string or null), and integer `scale` from 1 to 6. Paths are machine-local; they are not portable project assets. Readers reject invalid files and writers preserve entries for other games. Do not silently rewrite a malformed file. The formats are currently unversioned: adding a version requires an explicit migration rather than changing this structure in place.
 
+The Windows app links the shared C++ settings and preference stores directly.
+On macOS, `settings-file read FILE HOME` returns effective general settings,
+and `settings-file merge FILE JSON` preserves unrecognized keys for saving.
+`preferences read FILE` reads per-game preferences, and
+`preferences merge FILE GAME ROM SCALE [SAVE]` changes only the ROM, save
+and scale fields for the selected game. These commands return JSON without
+writing the file; each app retains its native atomic write. Windows
+RetroArch discovery stays in the app and runs only when neither RetroArch
+path was explicitly configured.
+
 A test session is a directory under the configured `test_sessions` root named `session-YYYYMMDD-HHMMSS-ffffff-xxxxxxxx`. `profile-id.txt` contains the game ID and `retroarch.pid` may identify a running process. A copied save may be named `<game-id>.srm`. Session folders and sources must not be followed through symbolic links for deletion. The platform adapter rechecks the selection and the active process immediately before moving to Trash. The GUI never treats a missing game ID as proof of ownership.
 
 ## Localization

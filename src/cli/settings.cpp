@@ -2,30 +2,75 @@
 #include <fstream>
 #include <regex>
 namespace fs=std::filesystem;
-using companion::Json;
+using Json = nlohmann::json;
+namespace {
+constexpr const char *keys[] = {"workspace", "layout_projects", "test_sessions", "screenshots",
+                                "console_host", "retroarch", "retroarch_cores"};
+
+std::string utf8(fs::path path) {
+    const auto text = path.make_preferred().u8string();
+    return {text.begin(), text.end()};
+}
+
+void validate_value(const std::string &key, const Json &entry) {
+    if (!entry.is_string()) throw std::runtime_error("Invalid setting: " + key);
+    const auto &value = entry.get_ref<const std::string &>();
+    if (value.empty() || value.find_first_of("\r\n") != std::string::npos || value.find('\0') != std::string::npos)
+        throw std::runtime_error("Invalid setting: " + key);
+    if (key == "console_host") {
+        static const std::regex host("[A-Za-z0-9_@.:-]+");
+        if (value.front() == '-' || !std::regex_match(value, host)) throw std::runtime_error("Invalid setting: " + key);
+    } else if (!fs::u8path(value).is_absolute()) {
+        throw std::runtime_error("Setting must be an absolute path: " + key);
+    }
+}
+
+void validate(const Json &settings, bool complete) {
+    if (!settings.is_object()) throw std::runtime_error("Settings must be a JSON object.");
+    for (const auto *key : keys) {
+        auto entry = settings.find(key);
+        if (entry != settings.end()) validate_value(key, *entry);
+        else if (complete) throw std::runtime_error(std::string("Missing setting: ") + key);
+    }
+}
+}
+
 namespace cli {
-Json read_settings(const fs::path &settings_file,const fs::path &user_home,bool windows) {
+Json settings_defaults(const fs::path &user_home, bool windows) {
     auto base=user_home/"Documents"/"Retro-Canvas";
     auto retroarch=windows ? user_home/"AppData/Roaming/RetroArch/retroarch.exe" : fs::path("/Applications/RetroArch.app/Contents/MacOS/RetroArch");
     auto cores=windows ? user_home/"AppData/Roaming/RetroArch/cores" : user_home/"Library/Application Support/RetroArch/cores";
-    Json result={{"workspace",base.string()},{"layout_projects",(base/"layout-projects").string()},
-                 {"test_sessions",(base/"testing").string()},{"screenshots",(base/"screenshots").string()},
-                 {"console_host","rgdsplus.local"},{"retroarch",retroarch.string()},{"retroarch_cores",cores.string()}};
-    if(!fs::exists(settings_file))return result;
-    std::ifstream file(settings_file); if(!file)throw std::runtime_error("Cannot read "+settings_file.string());
-    auto stored=Json::parse(file);
-    if(!stored.is_object())throw std::runtime_error("Settings must be a JSON object.");
-    for(auto it=stored.begin();it!=stored.end();++it) {
-        if(!result.contains(it.key()))continue;
-        if(!it.value().is_string())throw std::runtime_error("Invalid setting: "+it.key());
-        auto value=it.value().get<std::string>();
-        if(value.find_first_not_of(" \t\n\r")==std::string::npos || value.find_first_of("\n\r")!=std::string::npos || value.find('\0')!=std::string::npos)
-            throw std::runtime_error("Invalid setting: "+it.key());
-        if(it.key()=="console_host") {
-            if(value.front()=='-' || !std::regex_match(value,std::regex("[A-Za-z0-9_@.:-]+")))throw std::runtime_error("Invalid setting: console_host");
-        } else if(!fs::path(value).is_absolute()) throw std::runtime_error("Setting must be an absolute path: "+it.key());
-        result[it.key()]=value;
-    }
+    return {{"workspace",utf8(base)},{"layout_projects",utf8(base/"layout-projects")},
+            {"test_sessions",utf8(base/"testing")},{"screenshots",utf8(base/"screenshots")},
+            {"console_host","rgdsplus.local"},{"retroarch",utf8(retroarch)},{"retroarch_cores",utf8(cores)}};
+}
+
+Json read_settings_file(const fs::path &file) {
+    if (!fs::exists(fs::symlink_status(file))) return Json::object();
+    if (!fs::is_regular_file(file)) throw std::runtime_error("Settings must be a regular file.");
+    std::ifstream input(file, std::ios::binary);
+    if (!input) throw std::runtime_error("Cannot read settings: " + utf8(file));
+    auto stored = Json::parse(input);
+    validate(stored, false);
+    return stored;
+}
+
+Json effective_settings(const Json &defaults, const Json &stored) {
+    validate(stored, false);
+    auto result = defaults;
+    for (const auto *key : keys) if (stored.contains(key)) result[key] = stored.at(key);
+    validate(result, true);
+    return result;
+}
+
+Json read_settings(const fs::path &file, const fs::path &user_home, bool windows) {
+    return effective_settings(settings_defaults(user_home, windows), read_settings_file(file));
+}
+
+Json merged_settings(const fs::path &file, const Json &settings) {
+    validate(settings, true);
+    auto result = read_settings_file(file);
+    result.update(settings);
     return result;
 }
 }

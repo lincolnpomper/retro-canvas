@@ -1,4 +1,5 @@
 {
+  "settings.invalid_report": "The settings tool did not return a valid result.",
   "catalog.warning_title": "Game files need attention",
   "catalog.unavailable": "Could not load the game catalog.",
   "catalog.refresh_required": "The indexed layout changed. Refresh games to continue.",

@@ -1,42 +1,22 @@
 #define NOMINMAX
 #include <windows.h>
 #include "game_preferences.hpp"
-#include <fstream>
-#include <regex>
+#include "game_preferences_store.hpp"
 #include <stdexcept>
 
 namespace fs = std::filesystem;
 using nlohmann::json;
 namespace {
-bool validId(const std::string& id) { return std::regex_match(id, std::regex("[a-z0-9]+(-[a-z0-9]+)*")); }
-bool validPath(const std::string& text) {
-    if (text.empty() || text.find_first_of("\r\n") != std::string::npos || text.find('\0') != std::string::npos) return false;
-    try { return fs::u8path(text).is_absolute(); } catch (...) { return false; }
-}
 std::string pathString(const fs::path& path) {
     auto utf8 = path.u8string(); return std::string(utf8.begin(), utf8.end());
 }
-void validate(const json& values) {
-    if (!values.is_object()) throw std::runtime_error("Invalid game test settings.");
-    for (auto it = values.begin(); it != values.end(); ++it) {
-        const auto& entry = it.value();
-        if (!validId(it.key()) || !entry.is_object() || !entry.contains("rom") || !entry["rom"].is_string() || !validPath(entry["rom"].get<std::string>()) ||
-            (entry.contains("save") && !(entry["save"].is_null() || (entry["save"].is_string() && validPath(entry["save"].get<std::string>())))) ||
-            !entry.contains("scale") || !entry["scale"].is_number_integer() || entry["scale"].get<long long>() < 1 || entry["scale"].get<long long>() > 6)
-            throw std::runtime_error("Invalid game test settings.");
-    }
-}
 }
 json readGamePreferences(const fs::path& file) {
-    if (!fs::exists(file)) return json::object();
-    std::ifstream in(file, std::ios::binary); if (!in) throw std::runtime_error("Cannot read game test settings.");
-    auto data = json::parse(in); validate(data); return data;
+    return cli::read_game_preferences(file);
 }
 void saveGamePreference(const fs::path& file, const std::string& gameId, const GamePreference& value) {
-    if (!validId(gameId)) throw std::runtime_error("Invalid game ID.");
-    auto values = readGamePreferences(file);
-    values[gameId] = {{"rom", pathString(value.rom)}, {"save", value.save ? json(pathString(*value.save)) : json(nullptr)}, {"scale", value.scale}};
-    validate(values);
+    const auto values = cli::merged_game_preferences(file, gameId,
+        {{"rom", pathString(value.rom)}, {"save", value.save ? json(pathString(*value.save)) : json(nullptr)}, {"scale", value.scale}});
     fs::create_directories(file.parent_path());
     fs::path temporary;
     HANDLE handle = INVALID_HANDLE_VALUE;

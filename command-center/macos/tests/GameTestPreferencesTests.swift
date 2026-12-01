@@ -6,13 +6,17 @@ import Foundation
         fatalError("ROM check timed out")
     }
     @MainActor static func main() async throws {
+        let cli = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileURL
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("retro-game-settings-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root.appendingPathComponent("profile/gba/demo"), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let rom = root.appendingPathComponent("ROM test.gba"), save = root.appendingPathComponent("test save.srm")
         try Data("abc".utf8).write(to: rom); try Data("save".utf8).write(to: save)
         try #"{"id":"gba-demo","sha1":"a9993e364706816aba3e25717850c26c9cd0d89d"}"#.write(to: root.appendingPathComponent("profile/gba/demo/profile.json"), atomically: true, encoding: .utf8)
-        let store = GameTestPreferences(url: root.appendingPathComponent("settings/game-test-settings.json"))
+        try Data(#"{"version":1,"default":"gba/demo/layout.json","profiles":{"gba-demo":"gba/demo/layout.json"}}"#.utf8)
+            .write(to: root.appendingPathComponent("profile/index.json"))
+        try Data("{}".utf8).write(to: root.appendingPathComponent("profile/gba/demo/layout.json"))
+        let store = GameTestPreferences(url: root.appendingPathComponent("settings/game-test-settings.json"), executable: cli)
         let center = Center(initializeWorkspace: false); center.root = root; center.testPreferences = store
         let game = Game(id: "gba-demo", layout: "gba/demo/layout.json")
         center.selected = game; center.rom = rom; center.save = save; center.testScale = 4; center.gameSheet = true
@@ -32,9 +36,16 @@ import Foundation
         precondition(reopened.gameSheet && !reopened.romValid && !reopened.running && reopened.romStatus.contains("SHA-1"), "changed ROM was not rejected")
         try FileManager.default.removeItem(at: rom); reopened.loadGameTestPreference()
         precondition(reopened.savedTestPreference == nil && reopened.rom == nil, "missing ROM must restore the initial state")
-        try Data("invalid json".utf8).write(to: store.url)
-        do { try store.save(GameTestPreference(rom: rom.path, save: nil, scale: 2), for: game.id); preconditionFailure("invalid settings were overwritten") } catch {}
-        let contents = try String(contentsOf: store.url, encoding: .utf8); precondition(contents == "invalid json", "invalid settings changed unexpectedly")
+        try store.save(GameTestPreference(rom: rom.path, save: nil, scale: 2), for: "snes-other")
+        let entries = try store.all()
+        precondition(entries[game.id] == stored && entries["snes-other"]?.scale == 2, "updating a game must preserve other entries")
+        for invalid in ["invalid json", #"{"Invalid ID":{"rom":"/test.gba","scale":2}}"#] {
+            try Data(invalid.utf8).write(to: store.url)
+            do { _ = try store.all(); preconditionFailure("invalid settings were read") } catch {}
+            do { try store.save(GameTestPreference(rom: rom.path, save: nil, scale: 2), for: game.id); preconditionFailure("invalid settings were overwritten") } catch {}
+            let contents = try String(contentsOf: store.url, encoding: .utf8)
+            precondition(contents == invalid, "invalid settings changed unexpectedly")
+        }
         try FileManager.default.removeItem(at: store.url); let empty = try store.all(); precondition(empty.isEmpty, "deleted settings must restore initial state")
         print("PASS: game settings persistence, OK without play, per-game isolation and ROM revalidation")
     }

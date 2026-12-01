@@ -20,38 +20,46 @@ struct AppSettings: Codable, Equatable {
                            retroarch_cores: home.appendingPathComponent("Library/Application Support/RetroArch/cores").path)
     }
     static var fileURL: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Retro Canvas/settings.json") }
-    static func read(from url: URL = fileURL) throws -> AppSettings {
-        guard FileManager.default.fileExists(atPath: url.path) else { return defaults }
-        let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url))
-        guard let values = object as? [String: Any] else { throw SettingsError.invalid(L("message.settings_must_be_a_json_object")) }
-        var result = defaults
-        for key in ["workspace", "layout_projects", "test_sessions", "screenshots", "console_host", "retroarch", "retroarch_cores"] {
-            guard let raw = values[key] else { continue }
-            guard let value = raw as? String else { throw SettingsError.invalid(L("settings.invalid_key", ["key": key])) }
-            switch key {
-            case "workspace": result.workspace = value
-            case "layout_projects": result.layout_projects = value
-            case "test_sessions": result.test_sessions = value
-            case "screenshots": result.screenshots = value
-            case "console_host": result.console_host = value
-            case "retroarch": result.retroarch = value
-            case "retroarch_cores": result.retroarch_cores = value
-            default: break
-            }
+    static func read(from url: URL = fileURL, executable: URL? = SettingsBackend.executable) throws -> AppSettings {
+        let data = try SettingsBackend.run(executable, ["settings-file", "read", url.path, FileManager.default.homeDirectoryForCurrentUser.path])
+        return try JSONDecoder().decode(Self.self, from: data)
+    }
+    func validate() throws { _ = try merged(at: Self.fileURL, executable: SettingsBackend.executable) }
+
+    private func merged(at url: URL, executable: URL?) throws -> Data {
+        let changes = String(decoding: try JSONEncoder().encode(self), as: UTF8.self)
+        let data = try SettingsBackend.run(executable, ["settings-file", "merge", url.path, changes])
+        guard try JSONDecoder().decode(Self.self, from: data) == self else {
+            throw SettingsError.invalid(L("settings.invalid_report"))
         }
-        try result.validate()
-        return result
+        return data
     }
-    func validate() throws {
-        let paths = [workspace, layout_projects, test_sessions, screenshots, retroarch, retroarch_cores]
-        guard paths.allSatisfy({ $0.hasPrefix("/") && !$0.contains("\n") && !$0.contains("\r") && !$0.contains("\0") }) else { throw SettingsError.invalid(L("message.paths_must_be_absolute_and_cannot_contain_line_breaks")) }
-        guard !console_host.hasPrefix("-"), console_host.range(of: "^[A-Za-z0-9_@.:-]+$", options: .regularExpression) != nil else { throw SettingsError.invalid(L("message.enter_a_valid_console_host")) }
-    }
-    func save(to url: URL = Self.fileURL) throws {
-        try validate()
+    func save(to url: URL = Self.fileURL, executable: URL? = SettingsBackend.executable) throws {
+        let data = try merged(at: url, executable: executable)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(self).write(to: url, options: .atomic)
+        try data.write(to: url, options: .atomic)
+    }
+}
+
+enum SettingsBackend {
+    static var executable: URL? { Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli") }
+
+    static func run(_ executable: URL?, _ arguments: [String]) throws -> Data {
+        guard let executable else { throw CocoaError(.fileNoSuchFile) }
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = arguments
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = output
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationReason == .exit, process.terminationStatus == 0 else {
+            let detail = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            throw SettingsError.invalid(detail.isEmpty ? L("settings.invalid_report") : detail)
+        }
+        return data
     }
 }
 

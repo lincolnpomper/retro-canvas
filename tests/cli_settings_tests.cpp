@@ -4,21 +4,27 @@
 #include <fstream>
 #include <iostream>
 namespace fs=std::filesystem;
-using companion::Json;
+using Json = nlohmann::json;
 int main() {
     auto root=fs::temp_directory_path()/("retro-settings-test-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try {
         fs::create_directories(root); auto path=root/"settings.json";
         auto settings=cli::read_settings(path,root,false);
-        if(settings.at("workspace")!=(root/"Documents"/"Retro-Canvas").string())throw std::runtime_error("incorrect workspace default");
-        auto screenshots=(root/"screen captures").string();
+        if(fs::u8path(settings.at("workspace").get<std::string>())!=root/"Documents"/"Retro-Canvas")throw std::runtime_error("incorrect workspace default");
+        auto screenshots=(root/"screen captures").u8string();
         {std::ofstream out(path); out<<Json{{"screenshots",screenshots},{"console_host","user@console.local"},{"ignored",123}};}
         settings=cli::read_settings(path,root,false);
         if(settings.at("screenshots")!=screenshots || settings.at("console_host")!="user@console.local" || settings.contains("ignored"))throw std::runtime_error("settings override failed");
+        settings["console_host"] = "updated.local";
+        const auto merged = cli::merged_settings(path,settings);
+        if(merged.at("console_host")!="updated.local" || merged.at("ignored")!=123 ||
+           cli::read_settings_file(path).at("console_host")!="user@console.local")throw std::runtime_error("merge lost settings or wrote to disk");
         for(const auto &bad:std::vector<Json>{Json{{"workspace","relative"}},Json{{"console_host","-bad"}},Json{{"screenshots",3}},Json{{"workspace","\n"}},Json::array()}) {
             {std::ofstream out(path);out<<bad;}
             bool rejected=false;try{cli::read_settings(path,root,false);}catch(const std::exception &){rejected=true;}
             if(!rejected)throw std::runtime_error("invalid settings accepted");
+            rejected=false;try{cli::merged_settings(path,settings);}catch(const std::exception &){rejected=true;}
+            if(!rejected)throw std::runtime_error("invalid existing settings accepted for merge");
         }
         {std::ofstream out(path);out<<"{broken";}
         bool rejected=false;try{cli::read_settings(path,root,false);}catch(const std::exception &){rejected=true;}
