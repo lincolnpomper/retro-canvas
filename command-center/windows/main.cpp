@@ -46,6 +46,7 @@ struct Game {
     std::wstring id, title, initials, system;
     fs::path layout, sample;
     nlohmann::json warnings;
+    std::vector<std::string> missingFiles;
     bool workshopReady, gameTesting;
 };
 
@@ -387,7 +388,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                 })) throw std::runtime_error("Invalid game catalog warnings.");
             result.push_back({wide(entry.at("id").get<std::string>()), wide(entry.at("title").get<std::string>()),
                               initials, wide(entry.at("system").get<std::string>()), std::move(layout), std::move(sample),
-                              warnings, entry.at("workshop_ready").get<bool>(),
+                              warnings, entry.at("missing_files").get<std::vector<std::string>>(), entry.at("workshop_ready").get<bool>(),
                               entry.at("windows_game_test").get<bool>() && entry.at("live_assets_ready").get<bool>()});
         }
         return result;
@@ -400,6 +401,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         const bool markerChanged = listed.warnings.empty() != current.front().warnings.empty();
         // Keep only the fresh warnings; indexed layout and other list metadata still come from a full refresh.
         listed.warnings = current.front().warnings;
+        listed.missingFiles = current.front().missingFiles;
         if (markerChanged) {
             for (const auto& entry : navigation.MenuItems()) {
                 auto item = entry.try_as<NavigationViewItem>();
@@ -692,9 +694,15 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             message += line;
         };
         if (!catalogIssue.empty()) append(catalogIssue);
+        if (!game.missingFiles.empty()) {
+            auto missing = text("catalog.missing_files", L"Missing file(s):");
+            for (const auto& path : game.missingFiles) missing += L"\n" + wide(path);
+            append(missing);
+        }
         if (catalogIssue.empty() && !game.layout.empty() && !canTest)
             append(text("requirements.live_testing_is_not_available_for_this_game_yet", L"Live testing is not available for this game."));
         for (const auto& warning : game.warnings) {
+            if (warning.at("code") == "missing_file") continue;
             const auto key = "catalog." + warning.at("code").get<std::string>();
             auto line = text(key.c_str(), L"Check {path}");
             const auto pos = line.find(L"{path}");

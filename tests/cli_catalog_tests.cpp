@@ -40,6 +40,8 @@ int main() {
                 game.at("macos_game_test") == false, "A Workshop-only game must remain usable without live support.");
         require(entries[2].at("id") == "snes-missing" && entries[2].at("layout") == "snes/missing/layout.json" &&
                 entries[2].at("warnings").size() == 4 && entries[2].at("workshop_ready") == false, "Missing assets must not drop a game.");
+        require(entries[2].at("missing_files") == Json::array({"profile/snes/missing/layout.json", "profile/snes/missing/components.json", "profile/snes/missing/profile.json"}),
+                "Missing files must be grouped without including other warnings.");
 
         fs::remove(workspace / "workshop/sample-data/gba/gba-first.json");
         auto selected = cli::game_catalog(workspace, "gba-first").at("games");

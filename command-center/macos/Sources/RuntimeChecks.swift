@@ -88,20 +88,21 @@ struct GameAttention {
     let items: [Item]
     let showsSettings: Bool
 
-    init(game: Game, warnings: [CatalogWarning], catalogError: String?, checks: RuntimeChecks) {
+    init(game: Game, warnings: [CatalogWarning], missingFiles: [String] = [], catalogError: String?, checks: RuntimeChecks) {
         let issues = checks.workshop + checks.live + checks.validation + checks.captureMac + checks.captureConsole
         showsSettings = issues.contains { $0.id == "retroarch" || $0.id == "core" }
 
         var items: [Item] = []
         if let catalogError { items.append(Item(message: catalogError)) }
+        if !missingFiles.isEmpty { items.append(Item(message: L("catalog.missing_files") + "\n" + missingFiles.joined(separator: "\n"))) }
         var coveredIssues = Set<String>()
         let folder = "profile/\(game.folder)"
         for warning in warnings {
             if warning.path == "\(folder)/profile.json",
                let impact = checks.live.first(where: { $0.id == "live-profile" || $0.id == "profile" }) {
-                items.append(Item(message: impact.message, detail: warning.message))
+                items.append(Item(message: impact.message, detail: warning.code == "missing_file" ? nil : warning.message))
                 coveredIssues.insert(impact.id)
-            } else {
+            } else if warning.code != "missing_file" {
                 items.append(Item(message: warning.message))
             }
             if warning.code == "missing_file" || warning.code == "outside_workspace" {
