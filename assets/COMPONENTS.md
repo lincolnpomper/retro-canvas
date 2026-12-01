@@ -7,11 +7,8 @@ This guide explains how to use the game component catalogs and build layouts.
 
 Each game has a folder under `profile/<system>/<game>/` with `components.md` (fields catalog),
 `components.json` (runtime bindings), `layout.json` (placement), and its PNGs.
-Workshop sample data is in `workshop/`. Keep layouts in progress outside the
-checkout; they use the production catalogs and PNGs; see the [Workshop guide](../docs/WORKSHOP.md).
-To start a simulated-only package for a new game, use
-`./build/native/retro-canvas-cli --workspace "$PWD" new-game my-game --system snes --title "My Game" --initials MG`; live data requires
-a separately implemented and validated game profile.
+See the [Workshop guide](../docs/WORKSHOP.md) to preview an existing package,
+work on a draft layout, or start a simulated-only package for a new game.
 
 ## Naming
 
@@ -164,23 +161,4 @@ example, on a 960×720 screen, a GBA image fits at 4× (960×640), while the
 using a common scale or another presentation strategy. Matching the scales on
 the console has not yet been verified.
 
-## Retroarch
-
-- `./scripts/run-game-macos.sh /path/to/game.sfc --save /path/to/game.srm --game-scale 2`
-
-The launcher configures the same square-pixel integer scale for both windows.
-On the current macOS Vulkan/MoltenVK driver, framebuffer resize messages let
-the companion follow later scale changes. On other drivers, the configured
-startup scale is retained; use --game-scale again when launching the session.
-No designer setting inside a component changes scale.
-
-## Checking
-
-- `./scripts/validate-layouts.sh`
-- `./scripts/workshop.sh snes-super-metroid`
-- `./scripts/workshop.sh snes-super-metroid --scale 2`
-
-Workshop defaults to native 1x and accepts integer zoom 1x..6x.
-Workshop automatically reloads PNGs, layout, components and workshop/sample-data
-after saving. F5 forces reload. JSON/PNG errors keep the last valid design.
-See [the Workshop guide](../docs/WORKSHOP.md).
+See the [Mac session guide](../docs/RETROARCH_COMPANION.md) for live-game scaling.

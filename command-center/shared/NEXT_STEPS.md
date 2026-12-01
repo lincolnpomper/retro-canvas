@@ -1,0 +1,36 @@
+# Shared code next steps
+
+Remove duplicate rules and make macOS and Windows agree on behavior without
+replacing their native interfaces. Prefer existing C++ code behind
+`retro-canvas-cli` and structured responses over adding another executable or
+linking SwiftUI directly to C++.
+
+| Priority | What to share | What stays native | Status |
+| --- | --- | --- | --- |
+| 1. ROM verification | Both apps use `rom identify --expected GAME --json`. Verify only the selected profile when `--expected` is supplied; search the catalog only when no game is specified. | File pickers and error presentation. | Implemented; Windows build and verification pending. |
+| 2. Game catalog | Both apps use `catalog --json` and `profile/index.json` for membership. Missing files leave games visible with warnings. Detailed validation runs for the selected game and action, including Workshop-only profiles. | Sorting, filtering and navigation. | Implemented; Windows build and verification pending. |
+| 3. Settings and game preferences | Centralize JSON parsing, validation and updates while preserving existing formats and unrelated entries. Align saved game ID, ROM path, save path and scale checks. | Settings location, RetroArch discovery and filesystem-specific atomic writes. | Pending. |
+| 4. Saved sessions | Reuse the shared read-only session discovery and save detection. Preserve Windows protections against junctions and other reparse points. | Process status, directory identity checks and native Trash or Recycle Bin operations. Recheck before moving. | Pending. |
+| 5. Workspaces and prerequisites | Share required-resource and workspace-version checks first. Consolidate installation and updates only after defining compatible staging, backup and recovery behavior. | Folder pickers, filesystem operations and change notifications. | Pending. |
+
+## ROM verification on Windows
+
+Rebuild `retro-canvas-cli.exe` and the WinUI app using the
+[Windows build instructions](../windows/README.md). Run `cli-rom-tests` in
+`build/native`, then check the ROM picker in a disposable workspace:
+
+- A matching ROM is accepted even if an unrelated game's `profile.json` is
+  malformed.
+- A ROM for another game or revision is rejected, and an existing preference
+  is left unchanged.
+- A malformed selected profile is rejected. Its failure must not save a new
+  preference.
+
+## Catalog verification on Windows
+
+Rebuild both the CLI and the WinUI app and run `cli-catalog-tests`. In a
+disposable workspace, remove the sample file for an indexed game. The game
+should remain in the sidebar with a warning and Workshop should be unavailable.
+Restore the file and verify the selected card recovers. Also verify that an
+unindexed profile does not appear and that a structurally broken layout stays
+listed but produces a validation report when selected.

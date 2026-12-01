@@ -1,9 +1,8 @@
 # Workshop and layout validation
 
-The Workshop displays simulated data and reloads layouts and PNGs when they are
-saved. It does not require a ROM or RetroArch. ROMs and saves are not stored in the project.
-For a live macOS game session, use `scripts/run-game-macos.sh` with the full
-path to a ROM outside the checkout; that is separate from the simulated Workshop.
+The Workshop previews layouts with simulated data. It does not require a ROM
+or RetroArch. Open it from the [Command Center](../command-center/README.md)
+for the selected game, or run these examples from the repository root:
 
 ```sh
 ./scripts/workshop.sh snes-super-metroid --scale 2
@@ -23,7 +22,9 @@ the preview updates without restarting. To preview an unavailable game, add
 `"state": "WAITING"` (and optionally an `error` string); remove `state` to
 return to normal simulated data. These edits never affect the running game.
 Save a correction to retry, or press F5. Esc closes the window. During gameplay,
-F5 reloads manually. Zoom accepts integer values from 1× to 6×.
+F5 reloads manually. Workshop zoom defaults to 1× and accepts integer values
+from 1× to 6×. Zoom changes the entire preview, not layout coordinates or PNG
+dimensions.
 
 See the [component guide](../assets/COMPONENTS.md) for layout syntax, drawing
 order, native image dimensions, the 320×240 screen and scale examples. Game
@@ -71,6 +72,11 @@ The wrapper allows the intentional Mario `reserve.box`/`reserve.item` overlap.
 For another intentional overlap, use `--allow-overlap name1,name2` and review it.
 Exit codes: 0 pass, 1 bounds/overlap failure, 2 invalid input. The JSON output
 includes positions and intersections.
+
+The native `retro-canvas-cli validate --json` also lists independent layout
+structure errors with field paths. Fix those before geometry checks run.
+Unreadable files, malformed JSON, and resource failures that prevent validation
+can still produce a single error.
 
 A future GitHub workflow should run the self-test and validator on changes to
 assets, sample data or the validator, without ROMs or saves. It is not yet set up.

@@ -23,7 +23,7 @@ struct RuntimeChecks: Equatable {
         func issue(_ id: String, _ message: String) -> RuntimeIssue { RuntimeIssue(id: id, message: message) }
         let gameFolder = workspace.appendingPathComponent("profile/\(game.folder)")
         let layout = workspace.appendingPathComponent("profile/\(game.layout)")
-        let sample = workspace.appendingPathComponent("workshop/sample-data/\(game.system.lowercased())/\(game.id).json")
+        let sample = workspace.appendingPathComponent(game.sample ?? "workshop/sample-data/\(game.system.lowercased())/\(game.id).json")
         let binary = resources.appendingPathComponent("bin/retro-canvas")
         let cli = resources.appendingPathComponent("bin/retro-canvas-cli")
         if !executable(cli) { checks.workshop.append(issue("workshop-binary", L("requirements.workshop_is_missing_from_the_app_reinstall_the_app"))) }

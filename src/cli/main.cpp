@@ -7,6 +7,7 @@
 #include "capture_mac.hpp"
 #include "capture_console.hpp"
 #include "rom.hpp"
+#include "catalog.hpp"
 #include "session_mac.hpp"
 #include "session_windows.hpp"
 #include "memory_catalog.hpp"
@@ -88,6 +89,7 @@ void help() {
                  "                 [--renderer FILE --launcher FILE --installer FILE]\n"
                  "  test-keys --pid PID [--hold SECONDS] KEY... (Linux console)\n"
                  "  list [--json]              List registered games\n"
+                 "  catalog [--game GAME] --json  Read Command Center game metadata\n"
                  "  validate [GAME | --layout FILE] [--json]   Check layouts and images\n"
                  "  sessions list [--json] | clean [--apply]   List or delete test sessions\n"
                  "  capture mac [--session DIR] | console   Capture screens\n"
@@ -215,6 +217,19 @@ int main(int argc, char **argv) {
         } else if (command == "memory-catalog") {
             if (i != args.size()) throw std::runtime_error("memory-catalog takes no arguments.");
             std::cout << cli::memory_catalog(workspace);
+        } else if (command == "catalog") {
+            std::string selected;
+            bool json = false;
+            while (i < args.size()) {
+                auto option = next();
+                if (option == "--json" && !json) json = true;
+                else if (option == "--game" && selected.empty()) {
+                    selected = next();
+                    if (selected.empty()) throw std::runtime_error("Expected a game ID.");
+                } else throw std::runtime_error("Unexpected catalog argument: " + option);
+            }
+            if (!json) throw std::runtime_error("Use catalog [--game GAME] --json.");
+            std::cout << cli::game_catalog(workspace, selected).dump(2) << '\n';
         } else if (command == "list") {
             bool json = false;
             if (i < args.size() && args[i] == "--json") { ++i; json = true; }
@@ -267,13 +282,16 @@ int main(int argc, char **argv) {
             while (i < args.size()) {
                 auto option = next();
                 if (option == "--json") json = true;
-                else if (option == "--expected" && expected.empty()) expected = next();
+                else if (option == "--expected" && expected.empty()) {
+                    expected = next();
+                    if (expected.empty()) throw std::runtime_error("Expected game ID must not be empty.");
+                }
                 else throw std::runtime_error("Unknown ROM option: " + option);
             }
             auto result = cli::identify_rom(workspace, file, expected);
             if (json) std::cout << result.dump(2) << '\n';
             else if (result.at("matched").get<bool>()) std::cout << "ROM matches " << result.at("game").at("id").get<std::string>() << ".\n";
-            else if (result.contains("game")) std::cout << "ROM belongs to " << result.at("game").at("id").get<std::string>() << ", not the selected game.\n";
+            else if (!expected.empty()) std::cout << "ROM SHA-1 does not match the selected game: " << expected << ".\n";
             else std::cout << "ROM SHA-1 does not match a registered game.\n";
             return result.at("matched").get<bool>() ? 0 : 1;
         } else if (command == "capture") {
@@ -343,7 +361,8 @@ int main(int argc, char **argv) {
                 try {
                     path = explicit_layout.empty() ? companion::resolve_layout(workspace / "profile", id) : explicit_layout;
                     auto report = cli::validate_layout(workspace, path);
-                    if (!report.at("issues").empty()) status = std::max(status, 1);
+                    for (const auto &issue : report.at("issues"))
+                        status = std::max(status, issue.at("kind") == "invalid_layout" ? 2 : 1);
                     reports.push_back(std::move(report));
                 } catch (const std::exception &error) {
                     status = 2;

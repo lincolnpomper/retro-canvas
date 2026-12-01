@@ -2,18 +2,26 @@
 
 The original interactive design reference can be opened locally from [`prototype/`](prototype/README.md). It is separate from the native app.
 
-See [REVIEW.md](REVIEW.md) for the current workflow review and improvement priorities.
-See [WINDOWS_PROGRESS.md](WINDOWS_PROGRESS.md) for Windows progress, macOS parity and shared follow-up.
+This guide covers the macOS app. For Windows, see the
+[build and usage guide](windows/README.md) and [progress and parity](WINDOWS_PROGRESS.md).
+See [REVIEW.md](REVIEW.md) for the macOS workflow review and improvement priorities.
+See [Shared code next steps](shared/NEXT_STEPS.md) for the macOS and Windows
+consolidation plan.
 
-The [shared contracts](shared/CONTRACTS.md) document CLI messages, game capabilities, settings and sessions for the future Windows interface. Interface text is maintained in the shared [English catalog](localization/en.json); macOS bundles it with the app.
+The [shared contracts](shared/CONTRACTS.md) document CLI messages, game capabilities, settings and sessions for the macOS and Windows interfaces. Interface text is maintained in the shared [English catalog](localization/en.json); macOS bundles it with the app.
 
 The macOS Command Center is a native SwiftUI application. Its default workspace is `~/Documents/Retro-Canvas`, alongside the existing `testing/` and `screenshots/` folders. On first launch it installs the starter files bundled in the app. If the folder is nonempty and unrecognized, the app asks before replacing matching items, or lets you choose another folder. `.retro-canvas-workspace.json` identifies the workspace and its bundled content version.
+
+Command Center follows the macOS appearance in **System Settings > Appearance**. With **Auto** selected, the app switches between Light and Dark when macOS does, without a restart or an app-specific schedule.
 
 The app includes the Retro Canvas preview executable and its SDL and Lua libraries; Workshop and game sessions do not need a checkout, Homebrew or a compiler. When the bundled workspace changes, the app offers an update. Accepting replaces the managed game and tool folders with the bundled versions and backs up the previous versions in the workspace's `.retro-canvas-backups/` folder. Screenshots, test sessions and other unrelated files are not replaced. Choose Later to keep using the current workspace; the update will be offered again on launch. Close running tools before updating. Use Settings to select a different workspace.
 
 The installer includes the files from the repository checkout used to build it. A release installer can therefore include new games and tool fixes from that release; the app does not download updates from GitHub. Existing settings that point to an older `Command-Center` workspace are retained. Such a folder has no marker until explicitly initialized, so review and back up any work before choosing to replace its bundled folders.
 
 ## Shared settings
+
+Open **Settings…** from the app menu, press **⌘,**, or use the button beneath
+the system filter in the sidebar.
 
 Settings are saved in `~/Library/Application Support/Retro Canvas/settings.json` and read by the app, binary CLI and command-line scripts. The settings screen configures the workspace, test sessions, screenshots, console SSH host, RetroArch executable and core directory. The same defaults are used when the file does not exist. Changing folders does not move existing files; copy or move your work yourself when needed. An existing unrecognized workspace requires explicit confirmation before its matching folders are replaced. Scripts need Python 3 to read settings. If the settings file is invalid, the app and scripts report an error instead of silently ignoring it.
 
@@ -36,7 +44,10 @@ The app checks common prerequisites on launch, on game selection, after saving S
 
 ## Game layouts
 
-The selected game’s layout is checked automatically at selection and after relevant files change. On macOS the app uses FSEvents and waits one second after changes settle; it does not poll on a timer. Open the validation status to see the report and use **Validate now**. If monitoring or validation is unavailable, the status explains the problem. The check covers the validator’s rules and does not replace visual review in Workshop.
+In **All Systems**, the sidebar groups games by system. Game names can wrap to
+two lines; hover over a row to see its full name. VoiceOver uses the full name.
+
+The selected game’s layout is checked automatically at selection and after relevant files change. On macOS the app uses FSEvents and waits one second after changes settle; it does not poll on a timer. The Workshop card shows a warning only when the layout has issues or validation is unavailable. Expand it to see the report. The check covers the validator’s rules and does not replace visual review in Workshop.
 
 Each game has one active layout in its workspace game folder. Workshop, layout validation and live game testing use that layout. Use **Open Files** to access the folder, layout, catalog, images and sample data. The app does not manage multiple layouts or themes for a game. Users can keep additional copies elsewhere and replace the workspace files manually when Workshop is closed; save a backup first and include all required PNGs and the component catalog.
 
@@ -44,7 +55,7 @@ Each game has one active layout in its workspace game folder. Workshop, layout v
 
 Earlier development builds could create independent projects in `~/Documents/Retro-Canvas/layout-projects/`, or in the directory recorded by the legacy `layout_projects` settings field. These files are preserved and are not loaded or modified by the current app. To reuse one manually, review its `layout.json`, `components.json`, and PNGs, back up the current game folder, then copy the desired layout and resources into the matching `profile/<system>/<game>/` workspace folder. Keep the game's `profile.json` and Lua interpreter. Confirm the layout's `profile` matches the game and validate it before testing. The app does not currently import these projects, create saved revisions, or export `.rclayout` packages.
 
-The decorative illustrations represent the second-screen canvas. They are editable, shared SVG files in `artwork/`, named by game ID. The macOS build copies them into the app; `macos/Sources/GameArtwork.swift` displays them and implements the native initials badges. They are illustrative, not live previews; use Workshop to see the actual layout and data. Unknown game IDs get `default.svg` and generated initials. Windows rendering is not yet implemented or tested; WinUI SVG support may require converting the SVG text to paths or rendering labels separately.
+The decorative illustrations represent the second-screen canvas. They are editable, shared SVG files in `artwork/`, named by game ID. The macOS build copies them into the app; `macos/Sources/GameArtwork.swift` displays them and implements the native initials badges. The Workshop card hides the illustration when the game detail pane is narrow, leaving more room for its controls. These illustrations are not live previews; use Workshop to see the actual layout and data. Unknown game IDs get `default.svg` and generated initials. Windows rendering is not yet implemented or tested; WinUI SVG support may require converting the SVG text to paths or rendering labels separately.
 
 ## Build and install on macOS
 
@@ -71,12 +82,10 @@ The app uses native file and folder pickers. macOS may prompt for access to prot
 
 The Command Center uses the bundled CLI for Workshop, layout validation, Mac game sessions, screen capture and console deployment without requiring Python. Some legacy developer scripts still require Python 3. Live testing needs RetroArch, the correct core, and a compatible ROM. Building from Developer tools additionally needs CMake, SDL2 and Lua; building console executables needs Docker. Console deployment needs SSH and SCP; see `docs/DEVELOPMENT_COMMANDS.md`. Metroid Fusion gameplay and panel data have been observed on the console, but physical controls and the normal exit combination still need testing. Errors and command output are shown in the app. Only one Workshop can be open at a time. Its selected game stays fixed while the user browses other games, edits files, or runs validation; close it before opening another. Capture Screens can run while a game session started by the app is active. File actions open the user's default editor or Finder.
 
-Game testing checks the chosen ROM's SHA-1 against the selected game's profile before saving settings and starting a test. The launcher independently matches supported ROM hashes, checks the selected game, and verifies the copied ROM. Filenames are not used for identification; renamed ROMs with matching hashes are accepted. Saves are copied and original saves are not overwritten. Yoshi's Island is simulated only. Other profile support varies; see the project README. Console screenshots need an existing SSH setup. Screenshots do not start a game.
+Game testing checks the chosen ROM against the selected game's profile before saving its settings. See the [Mac session guide](../docs/RETROARCH_COMPANION.md#run-a-game-on-mac) for ROM identification and save handling. For games without a live profile, use Workshop instead.
 
 Game test settings are saved per game in `~/Library/Application Support/Retro Canvas/game-test-settings.json`. Choose a ROM, optional save and scale, then press **OK** to save without starting a game. **Test with game** uses the saved options; **Settings…** changes them. The ROM is checked again before each launch. A missing ROM returns to the initial selection state; a missing selected save must be replaced or cleared before launching. The Workshop has its own scale control.
 
-After a successful capture, the app displays thumbnails of the two saved PNGs, with options to open the images or show them in Finder. Mac capture is enabled while a game test started by the Command Center is running; it captures RetroArch and renders a fresh panel snapshot. It does not capture the Workshop. Console capture takes both console screens, including the menu if no game is running. The screenshot terminal scripts call the same native CLI; they do not need Python.
-
-The Windows folder is reserved for a future Windows implementation.
+After a successful capture, the app displays thumbnails of the two saved PNGs, with options to open the images or show them in Finder. Mac capture is enabled during a game test started by the Command Center, not in Workshop. Console capture requires SSH and works even when no game is running. Neither action starts a game. See the [Mac session guide](../docs/RETROARCH_COMPANION.md#run-a-game-on-mac) for capture behavior and output paths.
 
 The binary CLI is under `Retro Canvas Command Center.app/Contents/Resources/bin/retro-canvas-cli`. It is not added to PATH automatically. The migration is incomplete; see [binary CLI migration](../docs/BINARY_CLI_MIGRATION.md) for commands and limitations.

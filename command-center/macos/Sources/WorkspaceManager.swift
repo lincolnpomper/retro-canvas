@@ -27,8 +27,7 @@ struct WorkspaceManager {
         guard let data = try? Data(contentsOf: markerURL),
               let marker = try? JSONDecoder().decode(WorkspaceMarker.self, from: data),
               marker.type == "retro-canvas-workspace", marker.version == 1,
-              fm.fileExists(atPath: workspace.appendingPathComponent("profile/index.json").path),
-              fm.fileExists(atPath: workspace.appendingPathComponent("workshop/sample-data").path) else { return .unrecognized }
+              fm.fileExists(atPath: workspace.appendingPathComponent("profile/index.json").path) else { return .unrecognized }
         return marker.content == content ? .current : .updateAvailable
     }
 

@@ -17,7 +17,17 @@ int main() {
         auto correct=cli::identify_rom(root,rom,"gba-first");
         if (!correct.at("matched").get<bool>() || correct.at("game").at("id")!="gba-first") throw std::runtime_error("valid SHA-1 was not recognized");
         auto wrong=cli::identify_rom(root,rom,"snes-second");
-        if (wrong.at("matched").get<bool>() || wrong.at("game").at("id")!="gba-first") throw std::runtime_error("wrong selected game was accepted");
+        if (wrong.at("matched").get<bool>() || wrong.contains("game") || wrong.at("expected")!="snes-second") throw std::runtime_error("verification looked beyond the selected game");
+        auto discovered=cli::identify_rom(root,rom,"");
+        if (!discovered.at("matched").get<bool>() || discovered.at("game").at("id")!="gba-first") throw std::runtime_error("catalog search did not identify the ROM");
+        std::ofstream(assets/"snes/second/profile.json")<<Json{{"id","snes-second"},{"sha1","a9993e364706816aba3e25717850c26c9cd0d89d"}};
+        if (!cli::identify_rom(root,rom,"gba-first").at("matched").get<bool>()) throw std::runtime_error("another profile's matching hash blocked verification");
+        bool ambiguous=false; try { cli::identify_rom(root,rom,""); } catch (const std::exception &) { ambiguous=true; }
+        if (!ambiguous) throw std::runtime_error("ambiguous catalog match was accepted");
+        std::ofstream(assets/"snes/second/profile.json")<<"{";
+        if (!cli::identify_rom(root,rom,"gba-first").at("matched").get<bool>()) throw std::runtime_error("unrelated broken profile blocked verification");
+        bool invalid=false; try { cli::identify_rom(root,rom,"snes-second"); } catch (const std::exception &) { invalid=true; }
+        if (!invalid) throw std::runtime_error("broken selected profile was accepted");
         { std::ofstream file(rom); file<<"modified"; }
         auto unknown=cli::identify_rom(root,rom,"gba-first");
         if (unknown.at("matched").get<bool>() || unknown.contains("game")) throw std::runtime_error("unknown ROM was accepted");

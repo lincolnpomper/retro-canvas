@@ -17,8 +17,8 @@ no item, leaving the frame empty. Individual `reserve.item.*` variants use the
 same files and remain available as alternatives. Avoid including both automatic
 and individual selection at the same time.
 
-Replace these files with designer artwork and save to update Workshop. Native
-PNG dimensions determine component size; adjust positions to suit your artwork.
+For image sizing and layout rules, see the [component
+guide](../../../assets/COMPONENTS.md).
 
 ```sh
 ./scripts/workshop.sh snes-super-mario-world --scale 2
@@ -26,9 +26,8 @@ PNG dimensions determine component size; adjust positions to suit your artwork.
 
 Edit `workshop/sample-data/snes/snes-super-mario-world.json` while the Workshop
 is open. Set `item_box` to 0, 1, 2, 3 or 4 to preview the empty box, mushroom,
-flower, star or feather. Saving the file updates the preview automatically.
-The normal validator command explicitly allows and reports the intentional
-`reserve.box` / `reserve.item` overlap. Other component pairs remain checked.
+flower, star or feather. See the [Workshop guide](../../../docs/WORKSHOP.md)
+for preview and validation behavior.
 
 The native `retro-canvas-cli mario-placeholders` command creates placeholder
 images without overwriting existing PNGs, protecting later designer replacements.

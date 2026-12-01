@@ -38,7 +38,6 @@ final class WorkspaceChanges {
     enum State { case waiting, validating, valid, issues, unavailable }
     @Published var state: State = .waiting
     @Published var details = ""
-    @Published var checkedAt: Date?
     private var watcher: WorkspaceChanges?
     private var pending: DispatchWorkItem?
     private var process: Process?
@@ -55,8 +54,8 @@ final class WorkspaceChanges {
         pending?.cancel(); generation = UUID()
         if let process, process.isRunning { process.terminate() }
         process = nil; watcher = nil
-        self.workspace = workspace; self.game = game; checkedAt = nil; details = ""
-        guard let workspace, let game else { state = .waiting; return }
+        self.workspace = workspace; self.game = game; details = ""
+        guard let workspace, let game, !game.layout.isEmpty else { state = .waiting; return }
         watcher = WorkspaceChanges(workspace: workspace, gameFolder: game.folder) { [weak self] in
             self?.schedule()
         }
@@ -84,7 +83,10 @@ final class WorkspaceChanges {
         let allowed = report["allowed_overlaps"] as? [[String: Any]] ?? []
         var lines = issues.isEmpty ? [L("validation.passed")] : [L("validation.issue_count", ["count": String(issues.count)])]
         for issue in issues {
-            if let name = issue["component"] as? String { lines.append(L("validation.outside", ["name": name])) }
+            if issue["kind"] as? String == "invalid_layout", let path = issue["path"] as? String, let message = issue["message"] as? String {
+                lines.append("\(path): \(message)")
+            }
+            else if let name = issue["component"] as? String { lines.append(L("validation.outside", ["name": name])) }
             else if let names = issue["components"] as? [String] { lines.append(L("validation.overlap", ["names": names.joined(separator: " + ")])) }
         }
         if !allowed.isEmpty { lines.append(L("validation.allowed", ["count": String(allowed.count)])) }
@@ -92,7 +94,7 @@ final class WorkspaceChanges {
     }
     func validateNow() {
         pending?.cancel()
-        guard let workspace, let game else { state = .waiting; return }
+        guard let workspace, let game, !game.layout.isEmpty else { state = .waiting; return }
         generation = UUID(); let current = generation
         if let process, process.isRunning { process.terminate() }
         let task = Process(); self.process = task
@@ -115,7 +117,7 @@ final class WorkspaceChanges {
             try? FileManager.default.removeItem(at: temporary)
             Task { @MainActor [weak self] in
                 guard let self, self.generation == current else { return }
-                self.process = nil; self.checkedAt = Date()
+                self.process = nil
                 self.details = Self.reportText(text)
                 if !self.monitoring {
                     self.state = .unavailable

@@ -15,26 +15,29 @@ collector does not select behavior based on the console or game name. The compan
 references and ROM identities are recorded in `profile/`.
 
 States include LIVE (gameplay), MAP, PAUSED, WAITING and DISCONNECTED; invalid or
-stale data is not retained. Workshop data is simulated. The current fixed logical
-screen is 320×240, with one integer scale for the panel. The Mac launcher requests
+stale data is not retained. See the [component guide](../assets/COMPONENTS.md)
+for logical screen dimensions and panel scaling. The Mac launcher requests
 the same scale for the game and panel; SNES games use 4:3 display aspect while
-GBA games retain square-pixel integer scaling. Console scale matching is not yet verified.
+GBA games retain square-pixel integer scaling. On the macOS Vulkan/MoltenVK
+driver, framebuffer resize messages let the companion follow later scale changes.
+Other drivers retain the configured startup scale.
 
 ## Run a game on Mac
 
-Install CMake, SDL2, RetroArch, matching cores and a compatible ROM. From the
-project root:
+Follow the [macOS quick start](../README.md#getting-started-on-mac), then
+launch one game at a time from the project root:
 
 ```sh
-./scripts/build-macos.sh
-ctest --test-dir build/native --output-on-failure
 ./scripts/run-game-macos.sh /path/to/game.gba --save /path/to/game.srm --game-scale 2
 ./scripts/run-game-macos.sh --help
 ```
 
-The launcher selects a profile by SHA-1, starts separate
-RetroArch and companion windows, and copies ROM/save into the configured test sessions directory (default `~/Documents/Retro-Canvas/testing/session-*`).
-Sessions are preserved by default; `--discard-session` removes a successful session.
+The launcher selects a profile by SHA-1, not filename, and verifies the copied
+ROM. It starts separate RetroArch and companion windows and copies the ROM and
+optional save into the configured test sessions directory (by default
+`~/Documents/Retro-Canvas/testing/session-*`).
+Sessions retain progress, logs, and captures by default; `--discard-session`
+removes a successful session. Failed sessions are retained.
 Use `--export-save FILE`
 to copy the resulting save to a new file without overwriting an existing one.
 The source save is checked and preserved. To capture both the game and a fresh
@@ -45,8 +48,7 @@ not captured from the existing window. RetroArch also writes its original game
 capture in the session `captures/` directory. The screenshot script removes Retina backing density from both PNGs while
 preserving the game scale; game captures use the rendered video output, including
 enabled shaders when supported by the video driver. Retina-only pixel details may
-be lost in this normalization. The logical panel
-canvas is 320×240. Capture commands use the latest active or retained session.
+be lost in this normalization. Capture commands use the latest active or retained session.
 `--export-save` requires a save file produced by the session; export failures
 preserve the session. Do not
 start with another RetroArch instance running. Configure the RetroArch executable and cores directory in Command Center Settings; `--port` changes the UDP port.
@@ -67,12 +69,7 @@ With RetroArch network commands already enabled, connect directly:
 saves PNG captures. See [Workshop](WORKSHOP.md) for simulated layouts and
 [console deployment](DEPLOY_CONSOLE.md) for the isolated test Port.
 
-## Scope and next steps
-
-Fusion and Super Metroid have real Mac observations; Super Metroid also ran on
-RG DS Plus. Mario has initial Mac readings, while Zero Mission remains simulated.
-See the root README for the current status. Validate further gameplay, Windows,
-console scaling and normal frontend integration before distribution. FE8 has
-experimental active-unit support and needs broader gameplay validation. No release exists yet.
+For live-game evidence and limitations, see each game's `validation.md` in
+[`profile/`](../profile/).
 
 Protocol: [RetroArch network control](https://docs.libretro.com/development/retroarch/network-control-interface/).

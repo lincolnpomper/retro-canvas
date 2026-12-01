@@ -21,7 +21,19 @@ struct Game: Equatable {
         try fm.createDirectory(at: root.appendingPathComponent("profile/snes/game"), withIntermediateDirectories: true)
         try fm.createDirectory(at: root.appendingPathComponent("scripts"), withIntermediateDirectories: true)
         let script = root.appendingPathComponent("scripts/validate-layouts.sh")
-        try Data("#!/bin/bash\necho check >> checks.txt\nif grep -q BAD profile/snes/game/layout.json; then echo '{\"ok\":false,\"layouts\":[{\"issues\":[{\"kind\":\"outside_canvas\",\"component\":\"sprite\"}],\"allowed_overlaps\":[]}]}'; exit 1; fi\necho '{\"ok\":true,\"layouts\":[{\"issues\":[],\"allowed_overlaps\":[]}]}'\n".utf8).write(to: script)
+        try Data("""
+        #!/bin/bash
+        echo check >> checks.txt
+        if grep -q STRUCTURE profile/snes/game/layout.json; then
+            echo '{"ok":false,"layouts":[{"issues":[{"kind":"invalid_layout","path":"components1","message":"unknown property"},{"kind":"invalid_layout","path":"texts[0].y","message":"y outside allowed range"}],"allowed_overlaps":[]}]}'
+            exit 2
+        fi
+        if grep -q BAD profile/snes/game/layout.json; then
+            echo '{"ok":false,"layouts":[{"issues":[{"kind":"outside_canvas","component":"sprite"}],"allowed_overlaps":[]}]}'
+            exit 1
+        fi
+        echo '{"ok":true,"layouts":[{"issues":[],"allowed_overlaps":[]}]}'
+        """.utf8).write(to: script)
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         let layout = root.appendingPathComponent("profile/snes/game/layout.json")
         try Data("OK".utf8).write(to: layout)
@@ -33,6 +45,10 @@ struct Game: Equatable {
         try await waitFor { validator.state == .issues }
         print("File change detected")
         precondition(validator.details.contains("Outside canvas"))
+        try Data("STRUCTURE".utf8).write(to: layout, options: .atomic)
+        try await waitFor { validator.state == .issues && validator.details.contains("texts[0].y") }
+        precondition(validator.details.contains("components1: unknown property"))
+        precondition(validator.details.contains("texts[0].y: y outside allowed range"))
         try Data("OK".utf8).write(to: layout, options: .atomic)
         try await waitFor { validator.state == .valid && validator.details.contains("passed validation") }
         validator.select(workspace: nil, game: nil)

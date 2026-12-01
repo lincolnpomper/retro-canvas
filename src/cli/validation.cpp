@@ -15,13 +15,10 @@ Json read(const fs::path &path) {
     if (!in) throw std::runtime_error("Cannot read " + path.string());
     return Json::parse(in);
 }
-void keys(const Json &v, const std::set<std::string> &allowed) {
-    if (!v.is_object()) throw std::runtime_error("expected an object");
-    for (auto it = v.begin(); it != v.end(); ++it)
-        if (!allowed.count(it.key())) throw std::runtime_error("unknown property: " + it.key());
-}
 int integer(const Json &v, int low, int high, const std::string &name) {
     if (!v.is_number_integer()) throw std::runtime_error(name + " must be an integer");
+    if (v.is_number_unsigned() && v.get<uint64_t>() > static_cast<uint64_t>(high))
+        throw std::runtime_error(name + " outside allowed range");
     auto n = v.get<int64_t>();
     if (n < low || n > high) throw std::runtime_error(name + " outside allowed range");
     return static_cast<int>(n);
@@ -125,6 +122,119 @@ Json array(const Json &obj, const std::string &name) {
     if (!values.is_array() || values.size() > 256) throw std::runtime_error(name + " must be an array of at most 256 entries");
     return values;
 }
+struct LayoutStructure {
+    Json issues = Json::array();
+
+    void add(const std::string &path, const std::string &message) {
+        issues.push_back({{"kind", "invalid_layout"}, {"path", path}, {"message", message}});
+    }
+
+    bool object(const Json &value, const std::string &path, const std::set<std::string> &allowed) {
+        if (!value.is_object()) {
+            add(path.empty() ? "$" : path, "expected an object");
+            return false;
+        }
+        for (auto it = value.begin(); it != value.end(); ++it)
+            if (!allowed.count(it.key())) add(child(path, it.key()), "unknown property");
+        return true;
+    }
+
+    static std::string child(const std::string &path, const std::string &key) {
+        return path.empty() ? key : path + "." + key;
+    }
+
+    template <class Check>
+    void field(const Json &value, const std::string &path, const std::string &key, bool required, Check check) {
+        const auto found = value.find(key);
+        const auto location = child(path, key);
+        if (found == value.end()) {
+            if (required) add(location, "required property is missing");
+            return;
+        }
+        try {
+            check(*found);
+        } catch (const std::runtime_error &error) {
+            add(location, error.what());
+        } catch (const Json::type_error &) {
+            add(location, "expected a string");
+        }
+    }
+
+    template <class Check>
+    void entries(const Json &value, const std::string &path, const std::string &key, Check check) {
+        field(value, path, key, false, [&](const Json &items) {
+            if (!items.is_array() || items.size() > 256)
+                throw std::runtime_error("expected an array of at most 256 entries");
+            for (size_t i = 0; i < items.size(); ++i)
+                check(items[i], child(path, key) + "[" + std::to_string(i) + "]");
+        });
+    }
+
+    static void nonempty_string(const Json &value) {
+        if (value.get_ref<const std::string &>().empty()) throw std::runtime_error("must not be empty");
+    }
+
+    static void color(const Json &value) {
+        static const std::regex hex("#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?");
+        if (!std::regex_match(value.get_ref<const std::string &>(), hex))
+            throw std::runtime_error("expected a color in #RRGGBB or #RRGGBBAA format");
+    }
+
+    void coordinates(const Json &item, const std::string &path) {
+        field(item, path, "x", false, [](const Json &v) { integer(v, 0, 319, "x"); });
+        field(item, path, "y", false, [](const Json &v) { integer(v, 0, 239, "y"); });
+    }
+
+    void placements(const Json &owner, const std::string &path) {
+        entries(owner, path, "images", [&](const Json &item, const std::string &location) {
+            if (!object(item, location, {"image", "x", "y", "align"})) return;
+            field(item, location, "image", true, nonempty_string);
+            coordinates(item, location);
+            field(item, location, "align", false, [&](const Json &value) {
+                const auto &align = value.get_ref<const std::string &>();
+                if (align != "horizontal" && align != "vertical" && align != "both")
+                    throw std::runtime_error("expected horizontal, vertical, or both");
+                if (align != "vertical" && item.contains("x")) add(child(location, "x"), "coordinate conflicts with alignment");
+                if (align != "horizontal" && item.contains("y")) add(child(location, "y"), "coordinate conflicts with alignment");
+            });
+        });
+        entries(owner, path, "components", [&](const Json &item, const std::string &location) {
+            if (!object(item, location, {"name", "x", "y"})) return;
+            field(item, location, "name", true, nonempty_string);
+            coordinates(item, location);
+        });
+        entries(owner, path, "texts", [&](const Json &item, const std::string &location) {
+            if (!object(item, location, {"text", "x", "y", "color", "visible"})) return;
+            field(item, location, "text", true, [](const Json &v) {
+                if (v.get_ref<const std::string &>().find_first_of("{}") != std::string::npos)
+                    throw std::runtime_error("layout texts must be fixed");
+            });
+            coordinates(item, location);
+            field(item, location, "color", false, color);
+            field(item, location, "visible", false, [](const Json &v) {
+                const auto &visibility = v.get_ref<const std::string &>();
+                if (visibility != "always" && visibility != "data" && visibility != "empty")
+                    throw std::runtime_error("expected always, data, or empty");
+            });
+        });
+    }
+
+    void check(const Json &layout) {
+        if (!object(layout, "", {"$schema", "profile", "width", "height", "background-color", "background-image",
+                                 "images", "components", "texts", "containers"})) return;
+        field(layout, "", "profile", true, nonempty_string);
+        field(layout, "", "width", true, [](const Json &v) { integer(v, 1, 320, "width"); });
+        field(layout, "", "height", true, [](const Json &v) { integer(v, 1, 240, "height"); });
+        field(layout, "", "background-color", false, color);
+        field(layout, "", "background-image", false, nonempty_string);
+        placements(layout, "");
+        entries(layout, "", "containers", [&](const Json &item, const std::string &path) {
+            if (!object(item, path, {"x", "y", "images", "components", "texts"})) return;
+            coordinates(item, path);
+            placements(item, path);
+        });
+    }
+};
 Json sample_for(const fs::path &samples, const std::string &profile) {
     const auto name = profile + ".json";
     std::vector<fs::path> matches;
@@ -143,12 +253,12 @@ bool simultaneous(const Box &a, const Box &b) {
 
 Json validate_layout(const fs::path &workspace, const fs::path &path) {
     auto layout = read(path);
-    keys(layout, {"$schema","profile","width","height","background-color","background-image","images","components","texts","containers"});
+    LayoutStructure structure;
+    structure.check(layout);
+    if (!structure.issues.empty())
+        return {{"layout", path.string()}, {"issues", std::move(structure.issues)}, {"allowed_overlaps", Json::array()}};
     auto profile = layout.at("profile").get<std::string>();
-    if (profile.empty()) throw std::runtime_error("profile must be nonempty");
-    int width = integer(layout.at("width"), 1, 320, "width"), height = integer(layout.at("height"), 1, 240, "height");
-    auto color = layout.value("background-color", std::string("#000000"));
-    if (!std::regex_match(color,std::regex("#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?"))) throw std::runtime_error("invalid background color");
+    int width = layout.at("width").get<int>(), height = layout.at("height").get<int>();
     fs::path assets = workspace/"profile", package = path.parent_path();
     bool needs_package = !array(layout,"images").empty() || !array(layout,"components").empty() || layout.contains("background-image");
     for (const auto &container : array(layout,"containers")) {
@@ -174,15 +284,11 @@ Json validate_layout(const fs::path &workspace, const fs::path &path) {
     std::vector<Placement> places; unsigned image_id = 0, text_id = 0;
     auto append = [&](const Json &owner, int px, int py) {
         for (const auto &entry : array(owner,"images")) {
-            keys(entry,{"image","x","y","align"});
             auto file = entry.at("image").get<std::string>();
-            if (file.empty()) throw std::runtime_error("image must be nonempty");
             int x = px+coordinate(entry,"x",319), y = py+coordinate(entry,"y",239);
             if (entry.contains("align")) {
                 auto align = entry.at("align").get<std::string>();
-                if (align != "horizontal" && align != "vertical" && align != "both") throw std::runtime_error("invalid image alignment");
                 bool horizontal = align != "vertical", vertical = align != "horizontal";
-                if ((horizontal && entry.contains("x")) || (vertical && entry.contains("y"))) throw std::runtime_error("image coordinate conflicts with alignment");
                 auto size = png(local_png(package,file));
                 if (size.first > width || size.second > height) throw std::runtime_error("aligned image exceeds canvas");
                 if (horizontal) x = (width-size.first)/2;
@@ -191,22 +297,17 @@ Json validate_layout(const fs::path &workspace, const fs::path &path) {
             places.push_back({"__image_"+std::to_string(image_id++),file,x,y,true,{}});
         }
         for (const auto &entry : array(owner,"components")) {
-            keys(entry,{"name","x","y"}); auto name=entry.at("name").get<std::string>();
-            if (name.empty()) throw std::runtime_error("component name must be nonempty");
+            auto name=entry.at("name").get<std::string>();
             places.push_back({name,"",px+coordinate(entry,"x",319),py+coordinate(entry,"y",239),false,{}});
         }
         for (const auto &entry : array(owner,"texts")) {
-            keys(entry,{"text","x","y","color","visible"}); auto text = entry.at("text").get<std::string>();
-            if (text.find_first_of("{}") != std::string::npos) throw std::runtime_error("layout texts must be fixed");
-            auto c = entry.value("color",std::string("#FFFFFF"));
-            if (!std::regex_match(c,std::regex("#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?"))) throw std::runtime_error("invalid text color");
             auto definition=entry; definition["type"]="text";
             places.push_back({"__text_"+std::to_string(text_id++),"",px+coordinate(entry,"x",319),py+coordinate(entry,"y",239),false,definition});
         }
     };
     append(layout,0,0);
     for (const auto &container : array(layout,"containers")) {
-        keys(container,{"x","y","images","components","texts"}); append(container,coordinate(container,"x",319),coordinate(container,"y",239));
+        append(container,coordinate(container,"x",319),coordinate(container,"y",239));
     }
     if (places.size() > 256) throw std::runtime_error("layout exceeds 256 components");
     std::set<std::string> seen; std::vector<Box> boxes; Json sample;

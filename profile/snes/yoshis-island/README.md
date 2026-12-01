@@ -11,9 +11,6 @@ Preview the layout from the project root:
 ./scripts/workshop.sh snes-yoshis-island --scale 2
 ```
 
-The Workshop reloads the layout and simulated data on save. Edit
-`workshop/sample-data/snes/snes-yoshis-island.json` to try different counter
-values; no ROM is needed. Add your own PNGs and arrange the components to create
-a design. For separate drafts and image placement, see the
+For sample data, separate drafts, and image placement, see the
 [Workshop guide](../../../docs/WORKSHOP.md) and
 [component guide](../../../assets/COMPONENTS.md).

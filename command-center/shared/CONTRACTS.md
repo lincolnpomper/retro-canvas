@@ -11,10 +11,32 @@ CLI callers normally receive human-readable output. Machine consumers explicitly
 - Structured game and capture errors emit `{"version":1,"event":"error","code":"command.failed","detail":"..."}` on standard error and return a nonzero exit code. `detail` is diagnostic text, not an identifier. The generic code intentionally does not promise a more specific classification yet.
 - `sessions list --game GAME --directory DIR --json` returns an object with `version`, `directory`, `game` and `sessions`. The absolute `--directory` is optional; without it the configured session directory is used. Each entry has `name`, absolute `path` and Boolean `has_save`. Only directories with a valid session name and a matching, non-symlink `profile-id.txt` are listed. This command is read-only. GUI code must independently protect active sessions and use the platform's Trash/Recycle Bin; `sessions clean --apply` is a separate, permanent-delete command and must not be used as the GUI's Trash action.
 - `validate GAME --json` and `rom identify FILE --expected GAME --json` retain their documented JSON objects and process exit codes. `list --json` retains its existing game-to-layout mapping. These existing JSON outputs predate the versioned event format.
+- With `--expected GAME`, ROM identification checks only the selected indexed
+  profile. A match returns exit 0 with `matched: true` and a `game` object.
+  A mismatch returns exit 1 with `matched: false` and no `game` object, even
+  if another profile would match. An invalid selected profile is a command
+  error, not a mismatch report. Without `--expected`, the CLI searches the
+  catalog to identify the ROM.
+- A `validate` layout report can include `invalid_layout` entries in `issues`.
+  Each entry has a `path` (for example `texts[1].visible`) and a `message`.
+  These entries return exit code 2 and skip geometry checks for that layout.
+  Reports for unreadable or unparseable layouts can still have a single `error`.
 
 Localized text must never be used as a protocol identifier. Only the generic structured error code is defined for game and capture; other CLI commands must use exit codes and show diagnostics without interpreting their English wording.
 
 ## Profiles and game capability
+
+`catalog [--game GAME] --json` is the Command Center catalog on both platforms.
+It returns `{"version":1,"games":[...]}` using `profile/index.json` for
+membership. Each game has `id`, `title`, `system`, optional metadata `initials`,
+a `layout` relative to `profile/`, a `sample` relative to the workspace, and
+`warnings` with stable `code` and `path` fields. Missing or invalid resources
+do not omit a game; an invalid indexed path is returned as `layout: null` and
+file actions must not use it. `workshop_ready` and `live_assets_ready` describe
+file presence, not correctness. `windows_game_test` and `macos_game_test`
+describe profile metadata, not permission to launch. Layout validation and
+the platform's launch prerequisites are checked separately for the selected game.
+The output of `list --json` is unchanged.
 
 Each game retains its composite ID, `initials`, ROM SHA-1 and interpreter in `profile/<system>/<game>/profile.json`. `capabilities.macos.game_test` must explicitly be true before a Mac live test is offered or launched. For a workspace profile created before `capabilities` existed, the packaged profile may supply the capability only when ID, SHA-1 and interpreter match; the user's profile is not rewritten. Explicit false or invalid capability data is not approval. Adding an interpreter alone does not claim platform validation. Future platforms must define their own capability and tests rather than infer support from the Mac setting. The Workshop can use design-only profiles without this capability.
 

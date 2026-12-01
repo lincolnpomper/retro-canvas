@@ -75,9 +75,11 @@ swiftc command-center/macos/Sources/Localization.swift command-center/macos/test
 swiftc -O -parse-as-library -target "arm64-apple-macosx$minimum_macos" command-center/macos/Sources/Localization.swift command-center/macos/Sources/RetroCanvasCommandCenter.swift command-center/macos/Sources/GameArtwork.swift command-center/macos/Sources/AppSettings.swift command-center/macos/Sources/WorkspaceManager.swift command-center/macos/Sources/LayoutValidation.swift command-center/macos/Sources/RuntimeChecks.swift command-center/macos/Sources/ROMValidation.swift command-center/macos/Sources/SessionManagement.swift command-center/macos/Sources/GameTestPreferences.swift -o "$app/Contents/MacOS/Retro Canvas Command Center"
 swiftc -D COMMAND_CENTER_TESTING -parse-as-library command-center/macos/Sources/Localization.swift command-center/macos/Sources/RetroCanvasCommandCenter.swift command-center/macos/Sources/GameArtwork.swift command-center/macos/Sources/AppSettings.swift command-center/macos/Sources/WorkspaceManager.swift command-center/macos/Sources/LayoutValidation.swift command-center/macos/Sources/RuntimeChecks.swift command-center/macos/Sources/ROMValidation.swift command-center/macos/Sources/SessionManagement.swift command-center/macos/Sources/GameTestPreferences.swift command-center/macos/tests/GameTestPreferencesTests.swift -o "$output/game-preferences-tests"
 "$output/game-preferences-tests"
-for test in RuntimeChecksTests ConcurrentCaptureTests; do
+swiftc -parse-as-library command-center/macos/Sources/Localization.swift command-center/macos/Sources/AppSettings.swift command-center/macos/Sources/ROMValidation.swift command-center/macos/tests/ROMValidationTests.swift -o "$output/rom-validation-tests"
+"$output/rom-validation-tests" "$app/Contents/Resources/bin/retro-canvas-cli"
+for test in RuntimeChecksTests ConcurrentCaptureTests GameCatalogTests; do
   swiftc -D COMMAND_CENTER_TESTING -parse-as-library command-center/macos/Sources/Localization.swift command-center/macos/Sources/RetroCanvasCommandCenter.swift command-center/macos/Sources/GameArtwork.swift command-center/macos/Sources/AppSettings.swift command-center/macos/Sources/WorkspaceManager.swift command-center/macos/Sources/LayoutValidation.swift command-center/macos/Sources/RuntimeChecks.swift command-center/macos/Sources/ROMValidation.swift command-center/macos/Sources/SessionManagement.swift command-center/macos/Sources/GameTestPreferences.swift "command-center/macos/tests/$test.swift" -o "$output/$test"
-  "$output/$test"
+  "$output/$test" "$app/Contents/Resources/bin/retro-canvas-cli"
 done
 swift command-center/macos/icon.swift "$output/CommandCenter.iconset"
 iconutil -c icns "$output/CommandCenter.iconset" -o "$app/Contents/Resources/CommandCenter.icns"
@@ -95,6 +97,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleVersion</key><string>2</string>
 <key>LSMinimumSystemVersion</key><string>$minimum_macos</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSRequiresAquaSystemAppearance</key><false/>
 </dict></plist>
 PLIST
 codesign "${sign_args[@]}" "$app"
