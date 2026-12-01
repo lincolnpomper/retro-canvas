@@ -6,7 +6,8 @@ import Foundation
         let catalog=root.appendingPathComponent("command-center/localization/en.json")
         let values=try JSONDecoder().decode([String:String].self, from: Data(contentsOf: catalog))
         let regex=try NSRegularExpression(pattern: #"\bL\("([^"]+)"(?:\)|,)"#)
-        for file in try FileManager.default.contentsOfDirectory(at: source, includingPropertiesForKeys: nil) where file.pathExtension == "swift" {
+        let files=FileManager.default.enumerator(at: source, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
+        for file in files where file.pathExtension == "swift" {
             let text=try String(contentsOf: file, encoding: .utf8)
             for match in regex.matches(in: text, range: NSRange(text.startIndex..., in:text)) {
                 guard let range=Range(match.range(at:1),in:text) else { fatalError("invalid range") }

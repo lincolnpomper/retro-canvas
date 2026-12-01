@@ -33,7 +33,7 @@ import Foundation
         let copy = temp.appendingPathComponent("Invalid.app"); try fm.copyItem(at: app, to: copy)
         let plist = copy.appendingPathComponent("Contents/Info.plist")
         guard var info = try PropertyListSerialization.propertyList(from: Data(contentsOf: plist), format: nil) as? [String: Any] else { fatalError("Invalid Info.plist") }
-        info["LSMinimumSystemVersion"] = "27.3"
+        info["LSMinimumSystemVersion"] = "99.0"
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: plist, options: .atomic)
         check(try run(["bundle", copy.path]) != 0, "Unsupported macOS version must be rejected")
         print("PASS: native build checks, template identity and invalid bundle")

@@ -3,6 +3,7 @@
 #include "workshop.hpp"
 #include "scaffold.hpp"
 #include "validation.hpp"
+#include "layout_preview.hpp"
 #include "sessions.hpp"
 #include "capture_mac.hpp"
 #include "capture_console.hpp"
@@ -95,6 +96,7 @@ void help() {
                  "  list [--json]              List registered games\n"
                  "  catalog [--game GAME] --json  Read Command Center game metadata\n"
                  "  validate [GAME | --layout FILE] [--json]   Check layouts and images\n"
+                 "  preview GAME [--layout FILE] [--sample-data FILE] --json  Resolve a layout for native previews\n"
                  "  sessions list [--json] | clean [--apply]   List or delete test sessions\n"
                  "  capture mac [--session DIR] | console   Capture screens\n"
                  "  rom identify FILE [--expected GAME] [--json]  Check ROM SHA-1\n"
@@ -410,6 +412,21 @@ int main(int argc, char **argv) {
                 }
             }
             return status;
+        } else if (command == "preview") {
+            std::string game; bool json = false; fs::path layout, sample;
+            while (i < args.size()) {
+                auto arg = next();
+                if (arg == "--json" && !json) json = true;
+                else if (arg == "--layout" && layout.empty()) layout = fs::absolute(next());
+                else if (arg == "--sample-data" && sample.empty()) sample = fs::absolute(next());
+                else if (game.empty() && !arg.empty() && arg[0] != '-') game = arg;
+                else throw std::runtime_error("Unexpected preview argument: " + arg);
+            }
+            if (!json || game.empty()) throw std::runtime_error("Use preview GAME [--layout FILE] [--sample-data FILE] --json.");
+            if (layout.empty()) layout = companion::resolve_layout(workspace / "profile", game);
+            auto result = companion::preview::build(workspace, layout, sample);
+            if (result.at("profile") != game) throw std::runtime_error("Layout profile does not match " + game + ".");
+            std::cout << result.dump(2) << '\n';
         } else if (command == "new-game") {
             auto game = next(); std::string system, title, initials;
             while (i < args.size()) {

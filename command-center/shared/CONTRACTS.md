@@ -41,6 +41,68 @@ The output of `list --json` is unchanged.
 
 Each game retains its composite ID, `initials`, ROM SHA-1 and interpreter in `profile/<system>/<game>/profile.json`. `capabilities.macos.game_test` must explicitly be true before a Mac live test is offered or launched. For a workspace profile created before `capabilities` existed, the packaged profile may supply the capability only when ID, SHA-1 and interpreter match; the user's profile is not rewritten. Explicit false or invalid capability data is not approval. Adding an interpreter alone does not claim platform validation. Future platforms must define their own capability and tests rather than infer support from the Mac setting. The Workshop can use design-only profiles without this capability.
 
+## Layout preview
+
+`preview GAME [--layout FILE] [--sample-data FILE] --json` resolves one layout
+for the Command Center's built-in Workshop preview. The native interface draws
+this result itself; it is a close preview, not a pixel-exact Canvas render.
+The separate SDL Workshop window remains the exact renderer and is the only one
+offering integer window multipliers.
+
+The command is one-shot and does not write files. `--layout` can point to an
+unsaved draft (for example a temporary copy of the edited JSON); its `profile`
+must match `GAME`, and assets resolve through that profile's indexed package.
+Without `--sample-data`, the profile's file in `workshop/sample-data` is used.
+Invalid layouts, sample data or missing assets return a nonzero exit code and a
+`retro-canvas-cli: ...` diagnostic on standard error; callers must keep the last
+good preview and show the existing `validate` report instead of parsing it.
+
+The output is `{"version":1, ...}` with:
+
+- `profile`, absolute `layout_file` and `sample_data_file`.
+- `screen`: the fixed `{width:320, height:240}` Canvas screen.
+- `canvas`: `width`, `height`, the centered origin `x`/`y` on the screen,
+  `background_color` as `#RRGGBBAA`, and an absolute `background_image` or null.
+- `font`: absolute `file` of `shared/font.png`, the glyph `alphabet`, and
+  `cell_width`, `glyph_width`, `glyph_height` in pixels.
+- `catalog`: the profile's `components.json` entries as `name`, `type` and a
+  designer-facing `label`. Interfaces show the label, not the name.
+- `elements`: draw order, back to front. Each has `id`, `type`, canvas-relative
+  `x`/`y` (container offsets already applied), Boolean `visible` and `source`.
+
+`source` is `{list, index, container}` and locates the entry in the layout file:
+`list` is `images`, `components` or `texts`, `index` is the position within that
+list, and `container` is the index in `containers` or null for the root lists.
+Editors change that entry and request a new preview; they must not edit
+elements by `id`.
+
+Per type:
+
+| `type` | Fields |
+|---|---|
+| `text` | `text` already formatted with sample data (empty when hidden), `color` `#RRGGBBAA`, integer `scale` |
+| `image` | `width`, `height`, absolute `file`; the PNG is stretched to the box |
+| `image_bar` | `width`, `height`, absolute `file` and `empty_file`, `tile_width`, `fill_width` from 0 to `width` |
+| `state_image` | absolute `file` for the current value and its native `width`/`height`; `file` is null when hidden |
+
+Drawing rules that a native preview must follow:
+
+1. Clear the screen to black, clip to the canvas rectangle, fill
+   `background_color`, then stretch `background_image` over the canvas.
+2. Skip elements with `visible: false`.
+3. Text: uppercase each character and find it in `alphabet`. Glyph *i* is the
+   source rectangle `(i × cell_width, 0, glyph_width, glyph_height)` drawn at
+   `scale`, advancing `cell_width × scale`. Unknown characters advance without
+   drawing. Stop before a glyph whose left edge plus `glyph_width × scale`
+   exceeds the canvas width. Tint by `color`, including alpha.
+4. Image bar: from the left, draw `empty_file` stretched to
+   `tile_width × height` every `tile_width` pixels until `width`, clipped to
+   `width`; then draw `file` the same way, clipped to `fill_width`.
+5. Draw with nearest-neighbor sampling and integer scale only.
+
+New fields can be added within version 1. Removing or changing a field
+requires a new version.
+
 ## Settings and sessions
 
 `settings.json` is a JSON object of absolute, platform-native paths and `console_host`; see `AppSettings` and `src/cli/settings.cpp`. `game-test-settings.json` is currently an object keyed by composite game ID, each value containing absolute `rom`, optional `save` (string or null), and integer `scale` from 1 to 6. Paths are machine-local; they are not portable project assets. Readers reject invalid files and writers preserve entries for other games. Do not silently rewrite a malformed file. The formats are currently unversioned: adding a version requires an explicit migration rather than changing this structure in place.

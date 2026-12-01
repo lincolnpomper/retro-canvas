@@ -64,14 +64,28 @@ The decorative illustrations represent the second-screen canvas. They are editab
 
 ## Build and install on macOS
 
-Building the installer from a checkout requires an Apple Silicon Mac running macOS 27.2 or newer, Xcode Command Line Tools, CMake, SDL2, Lua and Docker Desktop with Linux containers, to build the console binaries. The installed app does not require Docker. The build uses Homebrew's standard Apple Silicon location (`/opt/homebrew`). Run:
+Building the installer from a checkout requires an Apple Silicon Mac running macOS 26 or newer, Xcode Command Line Tools, CMake, SDL2, Lua and Docker Desktop with Linux containers, to build the console binaries. The installed app does not require Docker. The build uses Homebrew's standard Apple Silicon location (`/opt/homebrew`). Run:
 
 ```sh
 ./command-center/macos/build.sh
 open "build/command-center/Retro Canvas Command Center.pkg"
 ```
 
-The installer places **Retro Canvas Command Center.app** in `/Applications`, where Spotlight and the Applications view can find it. This initial build targets **Apple Silicon and macOS 27.2 or later**; Intel Macs and older macOS versions are not supported. The installer checks these requirements. `macos/BuildTools/BuildChecks.swift` checks that every included executable and library is arm64, its minimum macOS version does not exceed 27.2, and it has no unbundled Homebrew dependencies. The build and its native checks do not require Python. The build also expands the final package and runs all bundled Workshop profiles with simulated data. Only tracked project files are included in the initial workspace.
+For development, `build.sh` can skip stages (see `build.sh --help`):
+
+```sh
+./command-center/macos/build.sh --tests-only     # native tools + Swift tests; no Docker, app or installer
+./command-center/macos/build.sh --app-only       # app bundle without tests or installer
+./command-center/macos/build.sh --skip-console   # reuse console binaries already in build/rocknix
+```
+
+`--skip-tests` and `--skip-package` skip single stages. Signed builds must run every stage.
+
+`--clean` deletes `build/command-center` (app, installer and native tools) before building; `--clean-only` deletes it and exits. Neither touches `build/rocknix`, whose console binaries need Docker to rebuild.
+
+The minimum macOS defaults to 26.0. Homebrew libraries take the deployment target of the Mac that built them, so on macOS 27 the checks reject a 26.0 build: pass `--minimum-macos 27.2` there (that build then requires macOS 27.2). Build releases on macOS 26 to support both. When Homebrew's SDL2 is `sdl2-compat`, the build also bundles SDL3 (`brew install sdl3`).
+
+The installer places **Retro Canvas Command Center.app** in `/Applications`, where Spotlight and the Applications view can find it. This initial build targets **Apple Silicon and macOS 26 or later**; Intel Macs and older macOS versions are not supported. The installer checks these requirements. `macos/BuildTools/BuildChecks.swift` checks that every included executable and library is arm64, its minimum macOS version does not exceed the app minimum, and it has no unbundled Homebrew dependencies. The build and its native checks do not require Python. The build also expands the final package and runs all bundled Workshop profiles with simulated data. Only tracked project files are included in the initial workspace.
 
 The ordinary build is for local development: the app has an ad-hoc signature, and the installer is unsigned and not notarized. This is not a release-ready package and may be blocked by Gatekeeper on another Mac. For direct distribution, obtain both **Developer ID Application** and **Developer ID Installer** signing identities, then build with:
 

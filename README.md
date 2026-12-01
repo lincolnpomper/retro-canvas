@@ -53,6 +53,23 @@ The [Windows Command Center](command-center/windows/README.md) is a working
 C++/WinUI development preview with game browsing, layout validation, and Workshop
 launching.
 
+To build the macOS Command Center without Docker (console deploy disabled),
+run on macOS 26:
+
+```sh
+./command-center/macos/build.sh --skip-console
+```
+
+On macOS 27, Homebrew libraries require macOS 27, so set the minimum version:
+
+```sh
+./command-center/macos/build.sh --skip-console --minimum-macos 27.2
+```
+
+That build then runs only on macOS 27.2 or later. Add `--clean` to rebuild
+from scratch, or run `--clean-only` to just delete `build/command-center`. See the
+[Command Center README](command-center/README.md) for all build options.
+
 ## Designing layouts
 
 Use the [Workshop](docs/WORKSHOP.md) to preview layout edits with simulated game

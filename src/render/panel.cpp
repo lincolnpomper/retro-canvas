@@ -8,7 +8,7 @@
 #include <utility>
 
 namespace companion {
-static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /:,-";
+static const char *const alphabet = FontAlphabet;
 
 Panel::Panel(const std::filesystem::path &assets, const std::filesystem::path &fixed_layout,
              int scale, const std::string &initial_profile)

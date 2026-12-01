@@ -7,6 +7,8 @@ namespace companion {
 using Color = std::array<uint8_t, 4>;
 // Fixed logical device display; the canvas is a centered region inside it.
 inline constexpr int ScreenWidth = 320, ScreenHeight = 240;
+// Glyph order in shared/font.png: 3x5 glyphs in 4-pixel cells.
+inline constexpr char FontAlphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 /:,-";
 
 struct Component {
     std::string name;

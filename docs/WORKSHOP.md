@@ -26,6 +26,27 @@ F5 reloads manually. Workshop zoom defaults to 1× and accepts integer values
 from 1× to 6×. Zoom changes the entire preview, not layout coordinates or PNG
 dimensions.
 
+## Edit a layout in the Command Center (macOS)
+
+**Edit Layout** on the selected game opens an inline editor instead of a
+window. The **In this layout** panel has three tabs:
+
+- **Components** shows game data. Choose one from the catalog by its friendly label.
+- **Texts** shows fixed text that you type. `{` and `}` are not allowed.
+- **Images** shows a fixed PNG. Enter its package-relative name without `.png`, for example `images/energy-bar-full`.
+
+Select an item to edit it in the inspector. X and Y are pixels on the 320×240 screen; use the
+arrows or the ↑/↓ keys. An axis centered by an image's `align` is fixed.
+Items inside a group show `group N` and use coordinates relative to that group. New items
+start at 0, 0 at the top level.
+
+The preview is a native rendering that matches the game panel closely, with simulated data;
+the selected item is outlined. **Run with Sample Data** starts the real Canvas renderer
+with integer zoom. **Save** (⌘S) writes `layout.json` once the preview shows your latest change.
+It refuses to overwrite a file changed on disk since the editor opened. Validation issues for
+the saved layout appear above the editor. Closing with unsaved edits asks for confirmation.
+Saving rewrites the file with two-space indentation; key order and number spelling are preserved.
+
 See the [component guide](../assets/COMPONENTS.md) for layout syntax, drawing
 order, native image dimensions, the 320×240 screen and scale examples. Game
 catalogs in `profile/<system>/<game>/components.md` list available components.
@@ -77,6 +98,12 @@ The native `retro-canvas-cli validate --json` also lists independent layout
 structure errors with field paths. Fix those before geometry checks run.
 Unreadable files, malformed JSON, and resource failures that prevent validation
 can still produce a single error.
+
+`retro-canvas-cli preview GAME --json` resolves a layout with its sample data
+into positioned elements, absolute PNG paths and a component catalog for
+native Command Center previews. Use `--layout FILE` for an unsaved draft and
+`--sample-data FILE` to override sample data. The format is described in
+`command-center/shared/CONTRACTS.md`.
 
 A future GitHub workflow should run the self-test and validator on changes to
 assets, sample data or the validator, without ROMs or saves. It is not yet set up.

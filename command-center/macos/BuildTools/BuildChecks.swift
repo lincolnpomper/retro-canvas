@@ -66,7 +66,8 @@ func version(_ value: String) throws -> [Int] {
     guard (1...3).contains(parts.count), parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }), let numbers = Optional(parts.compactMap { Int($0) }), numbers.count == parts.count else { throw BuildError(message: "Invalid macOS version: \(value)") }
     return numbers + Array(repeating: 0, count: 3 - numbers.count)
 }
-func bundle(_ app: URL, requiredVersion: String = "27.2") throws {
+let requiredMinimumMacOS = ProcessInfo.processInfo.environment["RETRO_CANVAS_MINIMUM_MACOS"] ?? "26.0"
+func bundle(_ app: URL, requiredVersion: String = requiredMinimumMacOS) throws {
     let catalog = app.appendingPathComponent("Contents/Resources/Localization/en.json")
     guard let data = try? Data(contentsOf: catalog), let values = try? JSONDecoder().decode([String: String].self, from: data),
           !values.isEmpty, values["sessions.error.active"] != nil else { throw BuildError(message: "The English localization catalog is missing or invalid.") }
@@ -120,7 +121,8 @@ func package(_ pkg: URL) throws {
     let xml=try XMLDocument(contentsOf: expanded.appendingPathComponent("Distribution"), options: [])
     let architectures=try xml.nodes(forXPath: "/installer-gui-script/options/@hostArchitectures").first?.stringValue
     let minimum=try xml.nodes(forXPath: "/installer-gui-script/volume-check/allowed-os-versions/os-version/@min").first?.stringValue
-    try require(architectures == "arm64" && minimum == "27.2", "Installer requirements do not match arm64 and macOS 27.2.")
+    let requiredInstallerVersion = try version(requiredMinimumMacOS)
+    try require(architectures == "arm64" && (try? version(minimum ?? "")) == requiredInstallerVersion, "Installer requirements do not match arm64 and macOS \(requiredMinimumMacOS).")
     let children=try fm.contentsOfDirectory(at: expanded, includingPropertiesForKeys: nil)
     let apps=children.filter { $0.pathExtension == "pkg" }.map { $0.appendingPathComponent("Payload/Retro Canvas Command Center.app") }.filter { fm.fileExists(atPath: $0.path) }
     try require(apps.count == 1, "Installer must contain exactly one application.")

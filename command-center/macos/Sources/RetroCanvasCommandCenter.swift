@@ -503,8 +503,15 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
         let args = captureMacArguments()
         captureSheet = false; run(L("message.capture_mac_screens"), executable, args, kind: .capture)
     }
+    /// Development builds made with `build.sh --skip-console` omit the Linux console executables.
+    var consoleBinariesBundled: Bool {
+        guard let console = Bundle.main.resourceURL?.appendingPathComponent("console") else { return false }
+        return ["retro-canvas", "retro-canvas-console-launcher", "retro-canvas-console-installer"].allSatisfy {
+            FileManager.default.isExecutableFile(atPath: console.appendingPathComponent($0).path)
+        }
+    }
     func deploy() {
-        guard let selected, let root, let resources = Bundle.main.resourceURL, !settings.console_host.isEmpty, !remoteROM.isEmpty else { return }
+        guard consoleBinariesBundled, let selected, let root, let resources = Bundle.main.resourceURL, !settings.console_host.isEmpty, !remoteROM.isEmpty else { return }
         let executable = resources.appendingPathComponent("bin/retro-canvas-cli").path
         let console = resources.appendingPathComponent("console")
         var args = ["--workspace", root.path, "console-deploy", "--host", settings.console_host, "--game", selected.id, "--rom", remoteROM,
@@ -542,12 +549,18 @@ private struct CommandCenterSettingsCommands: Commands {
 struct ContentView: View {
     @StateObject private var model = Center()
     @StateObject private var validation = LayoutValidation()
+    /// Inline Workshop editor for the selected game; nil shows the Workshop card.
+    @StateObject private var workshop = WorkshopEditorHost()
     @Environment(\.scenePhase) private var scenePhase
     var body: some View {
         NavigationSplitView {
             VStack(alignment: .leading, spacing: 10) {
                 HStack { Text(L("ui.games")).font(.caption.weight(.semibold)).foregroundStyle(.secondary); Spacer(); Button(action: { if let root = model.root { model.load(root) } }) { Image(systemName: "arrow.clockwise") }.help(L("ui.refresh_games")).disabled(model.root == nil) }
-                gameList.onChange(of: model.selected) { model.loadGameTestPreference(); model.recheckRequirements(); validation.select(workspace: model.root, game: model.selected) }
+                gameList
+                    // Closing the editor first lets it confirm discarding unsaved edits.
+                    .disabled(workshop.editor != nil)
+                    .help(workshop.editor != nil ? L("workshop.close_to_switch_games") : "")
+                    .onChange(of: model.selected) { if workshop.editor?.profile != model.selected?.id { workshop.editor = nil }; model.loadGameTestPreference(); model.recheckRequirements(); validation.select(workspace: model.root, game: model.selected) }
                 Divider()
                 Picker(L("ui.system"), selection: $model.systemFilter) {
                     Text(L("ui.all_systems")).tag("All Systems")
@@ -605,6 +618,8 @@ struct ContentView: View {
 
     private func gameRow(_ game: Game) -> some View {
         let warnings = model.catalogWarnings(for: game)
+        let editing = workshop.editor?.profile == game.id
+        let locked = workshop.editor != nil && !editing
         return HStack(spacing: 10) {
             GameBadge(initials: game.initials)
             Text(verbatim: game.name)
@@ -620,12 +635,23 @@ struct ContentView: View {
                     .background(Color(red: 1, green: 0.76, blue: 0.23), in: Circle())
                     .accessibilityHidden(true)
             }
+            if editing {
+                Spacer(minLength: 0)
+                Image(systemName: "pencil")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .help(L("workshop.editing"))
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.vertical, 3)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .help(game.name)
+        .opacity(locked ? 0.4 : 1)
+        .animation(.easeInOut(duration: 0.2), value: locked)
+        .help(locked ? L("workshop.close_to_switch_games") : game.name)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(verbatim: game.name))
+        .accessibilityValue(Text(editing ? L("workshop.editing") : ""))
         .accessibilityHint(Text(warnings.isEmpty ? "" : L("catalog.warning_title")))
         .tag(game)
     }
@@ -646,7 +672,14 @@ struct ContentView: View {
                 }
                 attentionCard(game)
                 if !game.layout.isEmpty && model.catalogCheckError == nil {
-                workshopCard(game, showsArtwork: showsWorkshopArtwork)
+                if let editor = workshop.editor, editor.profile == game.id {
+                    WorkshopEditorView(model: editor, onOpenWindow: { model.openWorkshop(for: game) }, onClose: { workshop.editor = nil }) {
+                        workshopValidationStatus
+                    }
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                } else {
+                    workshopCard(game, showsArtwork: showsWorkshopArtwork)
+                }
                 if model.workshopRunning {
                     Label(L("ui.workshop_open", ["game": model.workshopGameName ?? L("ui.game")]), systemImage: "macwindow").font(.caption).foregroundStyle(.secondary)
                 }
@@ -716,6 +749,13 @@ struct ContentView: View {
         }
     }
 
+    private func openInlineWorkshop(_ game: Game) {
+        guard let root = model.root else { return }
+        let editor = WorkshopEditorModel(gameName: game.name, workspace: root, profile: game.id,
+                                         layoutFile: root.appendingPathComponent("profile/\(game.layout)"))
+        withAnimation(.easeInOut(duration: 0.2)) { workshop.editor = editor }
+    }
+
     private func workshopCard(_ game: Game, showsArtwork: Bool) -> some View {
         HStack(spacing: 24) {
             if showsArtwork {
@@ -724,11 +764,15 @@ struct ContentView: View {
             }
             VStack(alignment: .leading, spacing: 9) {
                 Text(L("ui.workshop")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                Text(L("ui.preview_your_layout")).font(.title3.bold())
-                Text(L("ui.preview_the_panel_with_simulated_data_saved_changes_appear_a")).foregroundStyle(.secondary)
+                Text(L("workshop.card_title")).font(.title3.bold())
+                Text(L("workshop.card_description")).foregroundStyle(.secondary)
                 HStack {
-                    Button(L("ui.open_workshop")) { model.openWorkshop(for: game) }
+                    Button(L("workshop.edit_layout")) { openInlineWorkshop(game) }
                         .buttonStyle(.borderedProminent)
+                        .disabled(model.root == nil || model.busy || !model.workshopReady)
+                        .fixedSize()
+                    Button(L("workshop.run_sample_data")) { model.openWorkshop(for: game) }
+                        .help(L("workshop.run_sample_data_help"))
                         .disabled(!model.workshopRunning && (model.busy || !model.workshopReady))
                         .fixedSize()
                     Spacer(minLength: 0)
@@ -736,18 +780,22 @@ struct ContentView: View {
                         ForEach(1...6, id: \.self) { Text("\($0)×").tag($0) }
                     }.frame(width: 115)
                 }
-                switch validation.state {
-                case .issues:
-                    workshopValidationWarning(L("ui.layout_issues_found"), symbol: "exclamationmark.triangle.fill")
-                case .unavailable:
-                    workshopValidationWarning(L("ui.validation_unavailable"), symbol: "exclamationmark.circle.fill")
-                case .waiting, .validating, .valid:
-                    EmptyView()
-                }
+                workshopValidationStatus
             }
         }
         .padding(20)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    @ViewBuilder private var workshopValidationStatus: some View {
+        switch validation.state {
+        case .issues:
+            workshopValidationWarning(L("ui.layout_issues_found"), symbol: "exclamationmark.triangle.fill")
+        case .unavailable:
+            workshopValidationWarning(L("ui.validation_unavailable"), symbol: "exclamationmark.circle.fill")
+        case .waiting, .validating, .valid:
+            EmptyView()
+        }
     }
 
     private func workshopValidationWarning(_ title: String, symbol: String) -> some View {
@@ -796,7 +844,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 15) { Text(L("ui.test_with_game")).font(.title2.bold()); Text(L("ui.choose_a_rom_for_the_selected_game_the_original_save_is_not_")).foregroundStyle(.secondary); HStack { Button(L("ui.choose_rom")) { model.chooseFile(L("ui.choose_a_supported_rom")) }; Text(model.rom?.lastPathComponent ?? L("message.no_rom_selected")).lineLimit(1) }; if !model.romStatus.isEmpty { Label(model.romStatus, systemImage: model.romValid ? "checkmark.circle" : (model.romChecking ? "hourglass" : "exclamationmark.triangle.fill")).foregroundStyle(model.romValid ? Color.green : (model.romChecking ? Color.secondary : Color.orange)).fixedSize(horizontal: false, vertical: true) }; HStack { Button(L("ui.choose_save")) { model.chooseFile(L("ui.choose_a_save"), intoSave: true) }; Text(model.save?.lastPathComponent ?? L("message.optional")).lineLimit(1); if model.save != nil { Button(L("ui.clear")) { model.save = nil; model.gameSettingsError = "" } } }; if !model.gameSettingsError.isEmpty { Label(model.gameSettingsError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }; Picker(L("ui.game_scale"), selection: $model.testScale) { ForEach(1...6, id: \.self) { Text("\($0)×").tag($0) } }; HStack { Spacer(); Button(L("ui.cancel")) { model.gameSheet = false }; Button(L("ui.ok")) { model.confirmGameSettings() }.keyboardShortcut(.defaultAction).disabled(!model.romValid || model.romChecking) } }.padding(24).frame(width: 500)
     }
     var deployDialog: some View {
-        VStack(alignment: .leading, spacing: 15) { Text(L("ui.deploy_to_console_2")).font(.title2.bold()); Text(L("ui.deploys_a_separate_test_port_for_the_selected_game_the_rom_m")).foregroundStyle(.secondary); Text(L("ui.console_host", ["host": model.settings.console_host])); TextField(L("ui.rom_path_on_console"), text: $model.remoteROM); TextField(L("ui.save_path_on_console_optional"), text: $model.remoteSave); HStack { Spacer(); Button(L("ui.cancel")) { model.deploySheet = false }; Button(L("ui.deploy")) { model.deploy() }.disabled(model.remoteROM.isEmpty) } }.padding(24).frame(width: 500)
+        VStack(alignment: .leading, spacing: 15) { Text(L("ui.deploy_to_console_2")).font(.title2.bold()); Text(L("ui.deploys_a_separate_test_port_for_the_selected_game_the_rom_m")).foregroundStyle(.secondary); if !model.consoleBinariesBundled { Label(L("ui.deploy_console_binaries_missing"), systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }; Text(L("ui.console_host", ["host": model.settings.console_host])); TextField(L("ui.rom_path_on_console"), text: $model.remoteROM); TextField(L("ui.save_path_on_console_optional"), text: $model.remoteSave); HStack { Spacer(); Button(L("ui.cancel")) { model.deploySheet = false }; Button(L("ui.deploy")) { model.deploy() }.disabled(model.remoteROM.isEmpty || !model.consoleBinariesBundled) } }.padding(24).frame(width: 500)
     }
     var captureDialog: some View {
         VStack(alignment: .leading, spacing: 15) {
