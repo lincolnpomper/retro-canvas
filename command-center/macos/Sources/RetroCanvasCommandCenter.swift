@@ -23,10 +23,11 @@ struct GameCatalog: Decodable {
         let layout: String?
         let sample: String?
         let warnings: [CatalogWarning]
+        let missing_files: [String]
         let workshopReady: Bool
         let liveAssetsReady: Bool
         enum CodingKeys: String, CodingKey {
-            case id, title, system, initials, layout, sample, warnings
+            case id, title, system, initials, layout, sample, warnings, missing_files
             case workshopReady = "workshop_ready", liveAssetsReady = "live_assets_ready"
         }
     }
@@ -53,7 +54,7 @@ struct GameCatalog: Decodable {
         guard catalog.version == 1 else { throw SettingsError.invalid(L("catalog.unavailable")) }
         return catalog.games.map {
             Game(id: $0.id, layout: $0.layout ?? "", initials: $0.initials, title: $0.title, catalogSystem: $0.system,
-                 warnings: $0.warnings, workshopReady: $0.workshopReady, liveAssetsReady: $0.liveAssetsReady, sample: $0.sample)
+                 warnings: $0.warnings, missingFiles: $0.missing_files, workshopReady: $0.workshopReady, liveAssetsReady: $0.liveAssetsReady, sample: $0.sample)
         }
     }
 }
@@ -65,16 +66,18 @@ struct Game: Identifiable, Hashable {
     private let title: String?
     private let catalogSystem: String?
     let warnings: [CatalogWarning]
+    let missingFiles: [String]
     let workshopReady: Bool
     let liveAssetsReady: Bool
     let sample: String?
     init(id: String, layout: String, initials: String? = nil, title: String? = nil, catalogSystem: String? = nil,
-         warnings: [CatalogWarning] = [], workshopReady: Bool = true, liveAssetsReady: Bool = true, sample: String? = nil) {
+         warnings: [CatalogWarning] = [], missingFiles: [String] = [], workshopReady: Bool = true, liveAssetsReady: Bool = true, sample: String? = nil) {
         self.id = id
         self.layout = layout
         self.title = title
         self.catalogSystem = catalogSystem
         self.warnings = warnings
+        self.missingFiles = missingFiles
         self.workshopReady = workshopReady
         self.liveAssetsReady = liveAssetsReady
         self.sample = sample
@@ -226,7 +229,7 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     var workshopReady: Bool { checkedGame?.workshopReady == true && checks.workshop.isEmpty }
     var liveReady: Bool { checkedGame?.liveAssetsReady == true && checks.live.isEmpty }
     func attention(for game: Game) -> GameAttention {
-        GameAttention(game: game, warnings: catalogWarnings(for: game), catalogError: catalogCheckError, checks: checks)
+        GameAttention(game: game, warnings: catalogWarnings(for: game), missingFiles: checkedGame?.id == game.id ? checkedGame!.missingFiles : game.missingFiles, catalogError: catalogCheckError, checks: checks)
     }
     private var shouldPrepareWorkspace = true
     init(initializeWorkspace: Bool = true) {

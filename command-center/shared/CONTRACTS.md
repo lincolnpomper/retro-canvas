@@ -30,8 +30,9 @@ Localized text must never be used as a protocol identifier. Only the generic str
 It returns `{"version":1,"games":[...]}` using `profile/index.json` for
 membership. Each game has `id`, `title`, `system`, optional metadata `initials`,
 a `layout` relative to `profile/`, a `sample` relative to the workspace, and
-`warnings` with stable `code` and `path` fields. Missing or invalid resources
-do not omit a game; an invalid indexed path is returned as `layout: null` and
+`warnings` with stable `code` and `path` fields. Workspace-relative paths with
+the `missing_file` warning are also collected in `missing_files`. Missing or
+invalid resources do not omit a game; an invalid indexed path is returned as `layout: null` and
 file actions must not use it. `workshop_ready` and `live_assets_ready` describe
 file presence, not correctness. `windows_game_test` and `macos_game_test`
 describe profile metadata, not permission to launch. Layout validation and

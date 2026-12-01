@@ -43,7 +43,7 @@ import Foundation
         precondition(ready.workshop.isEmpty && ready.live.isEmpty && ready.validation.isEmpty && ready.captureMac.isEmpty && ready.captureConsole.isEmpty)
         precondition(!ready.workshopOnly)
         func attention(_ checks: RuntimeChecks, warnings: [CatalogWarning] = [], error: String? = nil) -> GameAttention {
-            GameAttention(game: game, warnings: warnings, catalogError: error, checks: checks)
+            GameAttention(game: game, warnings: warnings, missingFiles: warnings.filter { $0.code == "missing_file" }.map(\.path), catalogError: error, checks: checks)
         }
         precondition(attention(ready).items.isEmpty)
         let profilePath = "profile/snes/super-metroid/profile.json"
@@ -53,7 +53,8 @@ import Foundation
         let profileWarning = CatalogWarning(code: "missing_file", path: profilePath)
         let missingProfile = attention(evaluate(), warnings: [profileWarning])
         precondition(missingProfile.items == [
-            .init(message: "Live testing is not available for this game.", detail: profileWarning.message)
+            .init(message: "Missing file(s):\n\(profilePath)"),
+            .init(message: "Live testing is not available for this game.")
         ] && !missingProfile.showsSettings)
         try profileData.write(to: profile)
         let catalogError = L("catalog.refresh_required")
@@ -98,7 +99,9 @@ import Foundation
         let missingLayout = evaluate()
         precondition(missingLayout.workshop.contains { $0.id == "layout" } && missingLayout.validation.contains { $0.id == "layout" })
         let layoutWarning = CatalogWarning(code: "missing_file", path: layoutPath)
-        precondition(attention(missingLayout, warnings: [layoutWarning]).items.contains(.init(message: layoutWarning.message)))
+        precondition(attention(missingLayout, warnings: [layoutWarning]).items.contains(.init(message: "Missing file(s):\n\(layoutPath)")))
+        let both = attention(missingLayout, warnings: [layoutWarning, profileWarning])
+        precondition(both.items.filter { $0.message.hasPrefix("Missing file(s):") } == [.init(message: "Missing file(s):\n\(layoutPath)\n\(profilePath)")])
         precondition(!attention(missingLayout, warnings: [layoutWarning]).items.contains { item in
             missingLayout.workshop.contains { $0.id == "layout" && $0.message == item.message }
         })

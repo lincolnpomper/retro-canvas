@@ -6,6 +6,7 @@
   "catalog.invalid_entry": "Invalid game entry in {path}.",
   "catalog.invalid_profile": "Invalid game metadata in {path}.",
   "catalog.missing_file": "Missing file: {path}",
+  "catalog.missing_files": "Missing file(s):",
   "catalog.outside_workspace": "Path is outside the workspace: {path}",
   "catalog.sample_unavailable": "Workshop sample data is missing or ambiguous: {path}",
   "artwork.accessibility": "Decorative illustration for {game}",

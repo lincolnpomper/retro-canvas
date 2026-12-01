@@ -60,11 +60,12 @@ Json game_catalog(const fs::path &workspace, const std::string &selected) {
         auto system = id.substr(0, id.find('-'));
         std::transform(system.begin(), system.end(), system.begin(), [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
         Json game = {{"id", id}, {"title", title_from_id(id)}, {"system", system},
-                     {"initials", nullptr}, {"layout", nullptr}, {"sample", nullptr}, {"warnings", Json::array()},
+                     {"initials", nullptr}, {"layout", nullptr}, {"sample", nullptr}, {"warnings", Json::array()}, {"missing_files", Json::array()},
                      {"workshop_ready", false}, {"live_assets_ready", false},
                      {"windows_game_test", false}, {"macos_game_test", false}};
         auto warn = [&](const char *code, const fs::path &path) {
             game["warnings"].push_back({{"code", code}, {"path", path.generic_u8string()}});
+            if (std::string(code) == "missing_file") game["missing_files"].push_back(path.generic_u8string());
         };
         auto check_file = [&](const fs::path &relative) {
             if (!inside(root, root / relative)) { warn("outside_workspace", relative); return false; }
