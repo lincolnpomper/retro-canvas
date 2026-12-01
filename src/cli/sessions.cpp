@@ -1,5 +1,6 @@
 #include "sessions.hpp"
 #include <algorithm>
+#include <array>
 #include <cwctype>
 #include <regex>
 #include <fstream>
@@ -19,28 +20,43 @@
 #endif
 namespace fs = std::filesystem;
 namespace cli {
+static bool plain_entry(const fs::path &path, bool directory) {
+#ifdef _WIN32
+    const auto attributes = GetFileAttributesW(path.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
+#endif
+    std::error_code ec;
+    const auto state = fs::symlink_status(path, ec);
+    return !ec && (directory ? fs::is_directory(state) : fs::is_regular_file(state));
+}
 std::vector<fs::path> sessions(const fs::path &folder) {
     std::vector<fs::path> result;
     if (!fs::exists(folder)) return result;
     if (!fs::is_directory(folder)) throw std::runtime_error("Test sessions path is not a directory: " + folder.string());
-    const std::regex pattern("session-[0-9]{8}-[0-9]{6}-[0-9]{6}-[a-z0-9_]{8}");
+    static const std::basic_regex<fs::path::value_type> pattern(
+        fs::path("session-[0-9]{8}-[0-9]{6}-[0-9]{6}-[a-z0-9_]{8}").native());
     for (const auto &entry : fs::directory_iterator(folder))
-        if (!entry.is_symlink() && entry.is_directory() && std::regex_match(entry.path().filename().string(), pattern)) result.push_back(entry.path());
+        if (std::regex_match(entry.path().filename().native(), pattern) && plain_entry(entry.path(), true))
+            result.push_back(entry.path());
     std::sort(result.begin(), result.end());
     return result;
 }
-std::vector<fs::path> sessions_for_game(const fs::path &folder,const std::string &game) {
-    if(!std::regex_match(game,std::regex("[a-z0-9]+(-[a-z0-9]+)*"))) throw std::runtime_error("Invalid game ID.");
-    std::vector<fs::path> result;
-    for(const auto &path:sessions(folder)) {
-        const auto file=path/"profile-id.txt";std::error_code ec;
-        const auto status=fs::symlink_status(file,ec);
-        if(ec || fs::is_symlink(status) || !fs::is_regular_file(status) || fs::file_size(file,ec)>4096 || ec)continue;
-        std::ifstream input(file);std::string id;std::getline(input,id);
-        auto first=id.find_first_not_of(" \t\r\n"),last=id.find_last_not_of(" \t\r\n");
-        id=first==std::string::npos?std::string():id.substr(first,last-first+1);
-        std::string extra;while(std::getline(input,extra))if(extra.find_first_not_of(" \t\r")!=std::string::npos){id.clear();break;}
-        if(id==game)result.push_back(path);
+std::vector<SavedSession> sessions_for_game(const fs::path &folder, const std::string &game) {
+    static const std::regex pattern("[a-z0-9]+(-[a-z0-9]+)*");
+    if (!std::regex_match(game, pattern)) throw std::runtime_error("Invalid game ID.");
+    std::vector<SavedSession> result;
+    for (const auto &path : sessions(folder)) {
+        const auto marker = path / "profile-id.txt";
+        if (!plain_entry(marker, false)) continue;
+        std::ifstream input(marker, std::ios::binary);
+        std::array<char, 4097> buffer;
+        input.read(buffer.data(), buffer.size());
+        if (!input.eof() || input.bad() || input.gcount() == 0) continue;
+        std::string id(buffer.data(), static_cast<size_t>(input.gcount()));
+        const auto last = id.find_last_not_of(" \t\r\n");
+        if (last == std::string::npos) continue;
+        id.resize(last + 1);
+        if (id == game) result.push_back({path, plain_entry(path / (game + ".srm"), false)});
     }
     return result;
 }
@@ -84,7 +100,7 @@ void clean_sessions(const fs::path &folder, const std::vector<fs::path> &targets
     const auto current = sessions(folder);
     for (const auto &path : targets) {
         if (std::find(current.begin(), current.end(), path) == current.end()) throw std::runtime_error("Session changed before deletion: " + path.string());
-        if (fs::is_symlink(path) || !fs::is_directory(path)) throw std::runtime_error("Session changed before deletion: " + path.string());
+        if (!plain_entry(path, true)) throw std::runtime_error("Session changed before deletion: " + path.string());
         fs::remove_all(path);
     }
 }

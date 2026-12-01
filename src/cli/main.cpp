@@ -344,12 +344,19 @@ int main(int argc, char **argv) {
             }
             if ((operation != "list" && operation != "clean") || (operation == "list" && apply) || (operation == "clean" && (json || !game.empty() || !directory.empty()))) throw std::runtime_error("Use sessions list [--game ID] [--directory DIR] [--json] or sessions clean [--apply].");
             fs::path folder = directory.empty() ? fs::u8path(config.at("test_sessions").get<std::string>()) : directory;
-            auto found = game.empty() ? cli::sessions(folder) : cli::sessions_for_game(folder,game); std::vector<std::string> names;
+            std::vector<fs::path> found;
+            Json entries = Json::array();
+            if (game.empty()) found = cli::sessions(folder);
+            else for (const auto &entry : cli::sessions_for_game(folder, game)) {
+                found.push_back(entry.path);
+                if (json) entries.push_back({{"name", entry.path.filename().string()},
+                                             {"path", entry.path.u8string()}, {"has_save", entry.has_save}});
+            }
+            std::vector<std::string> names;
             for (const auto &path : found) names.push_back(path.filename().string());
             if (json && !game.empty()) {
-                Json entries=Json::array();for(const auto &path:found){auto save=path/(game+".srm");std::error_code ec;auto state=fs::symlink_status(save,ec);entries.push_back({{"name",path.filename().string()},{"path",path.string()},{"has_save",!ec && fs::is_regular_file(state) && !fs::is_symlink(state)}});}
-                std::cout<<Json{{"version",1},{"directory",folder.string()},{"game",game},{"sessions",entries}}.dump(2)<<'\n';
-            } else if (json) std::cout << Json{{"directory",folder.string()},{"sessions",names}}.dump(2) << '\n';
+                std::cout<<Json{{"version",1},{"directory",folder.u8string()},{"game",game},{"sessions",entries}}.dump(2)<<'\n';
+            } else if (json) std::cout << Json{{"directory",folder.u8string()},{"sessions",names}}.dump(2) << '\n';
             else {
                 std::cout << names.size() << " saved test sessions in " << folder.string() << ".\n";
                 for (const auto &name : names) std::cout << "  " << name << '\n';

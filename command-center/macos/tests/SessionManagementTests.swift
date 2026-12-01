@@ -19,15 +19,17 @@ import Darwin
         let other = try session("session-20261128-140000-000003-abcdefgh", "snes-super-metroid")
         let unrelated = root.appendingPathComponent("my-files"); try fm.createDirectory(at: unrelated, withIntermediateDirectories: false)
         try fm.createSymbolicLink(at: root.appendingPathComponent("session-20261128-150000-000004-abcdefgh"), withDestinationURL: first)
-        try "save".write(to: first.appendingPathComponent("gba-fire-emblem-sacred-stones.srm"), atomically: true, encoding: .utf8)
-        let manager = SessionManagement(root: root, gameID: "gba-fire-emblem-sacred-stones", activePath: nil, gameStarting: false)
-        let rows = try manager.list()
-        precondition(rows.count == 2 && rows[0].url == second.resolvingSymlinksInPath() && rows[1].url == first.resolvingSymlinksInPath() && rows[1].hasSave, "game filtering, ordering, or save detection failed")
-        if let executable = ProcessInfo.processInfo.environment["RETRO_TEST_CLI"] {
-            let shared = SessionManagement(root: root, gameID: "gba-fire-emblem-sacred-stones", activePath: nil, gameStarting: false, cli: URL(fileURLWithPath: executable))
-            let viaCLI = try shared.list()
-            precondition(viaCLI == rows, "shared CLI session list differs from safety checks")
+        let save = first.appendingPathComponent("gba-fire-emblem-sacred-stones.srm")
+        try "save".write(to: save, atomically: true, encoding: .utf8)
+        try fm.createSymbolicLink(at: second.appendingPathComponent(save.lastPathComponent), withDestinationURL: save)
+        guard let executable = ProcessInfo.processInfo.environment["RETRO_TEST_CLI"] else {
+            throw SessionManagementError.backendUnavailable
         }
+        let manager = SessionManagement(root: root, gameID: "gba-fire-emblem-sacred-stones", activePath: nil,
+                                        gameStarting: false, cli: URL(fileURLWithPath: executable))
+        let rows = try manager.list()
+        precondition(rows.count == 2 && rows[0].url == second.resolvingSymlinksInPath() && !rows[0].hasSave
+                     && rows[1].url == first.resolvingSymlinksInPath() && rows[1].hasSave, "game filtering, ordering, or save detection failed")
         let active = SessionManagement(root: root, gameID: "gba-fire-emblem-sacred-stones", activePath: first.path, gameStarting: false)
         var didMove = false
         do { try active.trash(rows) { _ in didMove = true }; preconditionFailure("active session accepted") } catch SessionManagementError.activeSession {}

@@ -24,6 +24,18 @@ enum SessionManagementError: LocalizedError {
 }
 
 struct SessionManagement {
+    private struct ListReport: Decodable {
+        struct Entry: Decodable {
+            let path: String
+            let hasSave: Bool
+            enum CodingKeys: String, CodingKey { case path; case hasSave = "has_save" }
+        }
+        let version: Int
+        let game: String
+        let directory: String
+        let sessions: [Entry]
+    }
+
     private static let namePattern = #"^session-[0-9]{8}-[0-9]{6}-[0-9]{6}-[a-z0-9_]{8}$"#
     let root: URL
     let gameID: String
@@ -43,7 +55,7 @@ struct SessionManagement {
         // A reused PID may conservatively block removal, but never risks an active session.
         return kill(pid, 0) == 0 || errno == EPERM
     }
-    private func checkedSession(_ url: URL) -> SavedSession? {
+    private func checkedSession(_ url: URL, hasSave: Bool) -> SavedSession? {
         let url = url.standardizedFileURL
         guard url.deletingLastPathComponent() == folder,
               url.lastPathComponent.range(of: Self.namePattern, options: .regularExpression) != nil,
@@ -60,41 +72,34 @@ struct SessionManagement {
         dateFormatter.locale = Locale(identifier: "en_US_POSIX")
         dateFormatter.dateFormat = "yyyyMMdd-HHmmss"
         let dateString = String(url.lastPathComponent.dropFirst("session-".count).prefix(15))
-        let save = url.appendingPathComponent("\(gameID).srm")
-        let saveValues = try? save.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         return SavedSession(url: url, date: dateFormatter.date(from: dateString) ?? values.creationDate,
-                            hasSave: saveValues?.isRegularFile == true && saveValues?.isSymbolicLink != true,
-                            isActive: isActive(url), fileNumber: fileNumber)
+                            hasSave: hasSave, isActive: isActive(url), fileNumber: fileNumber)
     }
     func list() throws -> [SavedSession] {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory) else { return [] }
         guard isDirectory.boolValue else { throw SessionManagementError.invalidDirectory }
-        let candidates: [URL]
-        if let cli {
-            let process = Process(); process.executableURL = cli
-            process.arguments = ["sessions", "list", "--game", gameID, "--directory", folder.path, "--json"]
-            let output = Pipe(); process.standardOutput = output; process.standardError = FileHandle.nullDevice
-            do { try process.run() } catch { throw SessionManagementError.backendUnavailable }
-            let data = output.fileHandleForReading.readDataToEndOfFile(); process.waitUntilExit()
-            guard process.terminationStatus == 0, let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                  object["version"] as? Int == 1, object["game"] as? String == gameID,
-                  let directory = object["directory"] as? String, URL(fileURLWithPath: directory).standardizedFileURL.resolvingSymlinksInPath() == folder,
-                  let entries = object["sessions"] as? [[String: Any]] else { throw SessionManagementError.backendUnavailable }
-            candidates = entries.compactMap { entry in guard let path = entry["path"] as? String, path.hasPrefix("/") else { return nil }; return URL(fileURLWithPath: path) }
-        } else {
-            // Test fixtures can exercise the safety checks without launching a process.
-            candidates = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles])
-        }
-        return candidates
-            .compactMap { checkedSession($0) }
+        guard let cli else { throw SessionManagementError.backendUnavailable }
+        let process = Process(); process.executableURL = cli
+        process.arguments = ["sessions", "list", "--game", gameID, "--directory", folder.path, "--json"]
+        let output = Pipe(); process.standardOutput = output; process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { throw SessionManagementError.backendUnavailable }
+        let data = output.fileHandleForReading.readDataToEndOfFile(); process.waitUntilExit()
+        guard process.terminationStatus == 0, let report = try? JSONDecoder().decode(ListReport.self, from: data),
+              report.version == 1, report.game == gameID, report.directory.hasPrefix("/"),
+              URL(fileURLWithPath: report.directory).standardizedFileURL.resolvingSymlinksInPath() == folder,
+              report.sessions.allSatisfy({ $0.path.hasPrefix("/") }) else { throw SessionManagementError.backendUnavailable }
+        return report.sessions
+            .compactMap { checkedSession(URL(fileURLWithPath: $0.path), hasSave: $0.hasSave) }
             .sorted { $0.url.lastPathComponent > $1.url.lastPathComponent }
     }
     func trash(_ selected: [SavedSession], move: (URL) throws -> Void = { url in var result: NSURL?; try FileManager.default.trashItem(at: url, resultingItemURL: &result) }) throws {
         guard !selected.isEmpty else { return }
         // Check the complete selection before any mutation; check again immediately before each move.
         func verify(_ item: SavedSession) throws -> SavedSession {
-            guard let current = checkedSession(item.url), current.fileNumber == item.fileNumber else { throw SessionManagementError.invalidSelection }
+            guard let current = checkedSession(item.url, hasSave: item.hasSave), current.fileNumber == item.fileNumber else {
+                throw SessionManagementError.invalidSelection
+            }
             guard !current.isActive else { throw SessionManagementError.activeSession }
             return current
         }
