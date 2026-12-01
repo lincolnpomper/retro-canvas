@@ -167,6 +167,7 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     @Published var checks = RuntimeChecks()
     @Published private(set) var checkedGame: Game?
     @Published private(set) var catalogCheckError: String?
+    @Published private var catalogWarningsByGame: [String: [CatalogWarning]] = [:]
     @Published var rom: URL?
     @Published var romStatus = ""
     @Published var romValid = false
@@ -204,13 +205,19 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
         }
         if finish && !gameOutputBuffer.isEmpty { output += displayLine(String(decoding: gameOutputBuffer, as: UTF8.self)); gameOutputBuffer.removeAll() }
     }
-    func recheckRequirements() {
+    func catalogWarnings(for game: Game) -> [CatalogWarning] {
+        catalogWarningsByGame[game.id] ?? game.warnings
+    }
+
+    func recheckRequirements(executable: URL? = SettingsBackend.executable) {
         checkedGame = nil; catalogCheckError = nil; checks = RuntimeChecks()
         guard let game = selected, !game.layout.isEmpty, let root, let resources = Bundle.main.resourceURL else { return }
         do {
-            guard let current = try GameCatalog.load(workspace: root, gameID: game.id).first, current.layout == game.layout else {
+            guard let current = try GameCatalog.load(workspace: root, gameID: game.id, executable: executable).first else {
                 throw SettingsError.invalid(L("catalog.refresh_required"))
             }
+            catalogWarningsByGame[game.id] = current.warnings
+            guard current.layout == game.layout else { throw SettingsError.invalid(L("catalog.refresh_required")) }
             checkedGame = current
             checks = RuntimeChecks.evaluate(game: current, workspace: root, settings: settings, resources: resources,
                                             ssh: CommandAvailability.hasCommand("ssh"))
@@ -218,10 +225,8 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     }
     var workshopReady: Bool { checkedGame?.workshopReady == true && checks.workshop.isEmpty }
     var liveReady: Bool { checkedGame?.liveAssetsReady == true && checks.live.isEmpty }
-    var setupIssues: [RuntimeIssue] {
-        var seen = Set<String>()
-        return (checks.workshop + checks.live + checks.validation + checks.captureMac + checks.captureConsole)
-            .filter { seen.insert($0.id).inserted }
+    func attention(for game: Game) -> GameAttention {
+        GameAttention(game: game, warnings: catalogWarnings(for: game), catalogError: catalogCheckError, checks: checks)
     }
     private var shouldPrepareWorkspace = true
     init(initializeWorkspace: Bool = true) {
@@ -319,6 +324,7 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
         } catch { status = L("errors.open_project", ["error": error.localizedDescription]); showOutput = true; output = status }
     }
     private func showCatalog(_ entries: [Game], at url: URL) {
+        catalogWarningsByGame.removeAll()
         root = url
         games = entries.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         selected = games.first(where: { $0.id == selected?.id }) ?? games.first
@@ -595,7 +601,7 @@ struct ContentView: View {
     }
 
     private func gameRow(_ game: Game) -> some View {
-        let warnings = model.checkedGame?.id == game.id ? (model.checkedGame?.warnings ?? []) : game.warnings
+        let warnings = model.catalogWarnings(for: game)
         return HStack(spacing: 10) {
             GameBadge(initials: game.initials)
             Text(verbatim: game.name)
@@ -604,7 +610,12 @@ struct ContentView: View {
                 .truncationMode(.tail)
                 .fixedSize(horizontal: false, vertical: true)
             if !warnings.isEmpty {
-                Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).accessibilityHidden(true)
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.black)
+                    .frame(width: 20, height: 20)
+                    .background(Color(red: 1, green: 0.76, blue: 0.23), in: Circle())
+                    .accessibilityHidden(true)
             }
         }
         .padding(.vertical, 3)
@@ -630,22 +641,8 @@ struct ContentView: View {
                     }
                     Text(L("ui.design_preview_and_validate_this_games_panel")).foregroundStyle(.secondary)
                 }
-                let warnings = model.checkedGame?.id == game.id ? (model.checkedGame?.warnings ?? []) : game.warnings
-                if !warnings.isEmpty || model.catalogCheckError != nil {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(L("catalog.warning_title"), systemImage: "exclamationmark.triangle").font(.headline)
-                        ForEach(warnings, id: \.self) { Text($0.message).font(.callout) }
-                        if let error = model.catalogCheckError { Text(error).font(.callout) }
-                    }
-                }
+                attentionCard(game)
                 if !game.layout.isEmpty && model.catalogCheckError == nil {
-                if !model.setupIssues.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label(L("ui.some_features_need_attention"), systemImage: "exclamationmark.triangle.fill").font(.headline)
-                        ForEach(model.setupIssues) { issue in Text("• \(issue.message)").font(.callout).fixedSize(horizontal: false, vertical: true) }
-                        HStack { Button(L("ui.settings"), action: model.showSettings).disabled(model.busy); Button(L("ui.recheck")) { model.recheckRequirements() } }
-                    }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-                }
                 workshopCard(game, showsArtwork: showsWorkshopArtwork)
                 if model.workshopRunning {
                     Label(L("ui.workshop_open", ["game": model.workshopGameName ?? L("ui.game")]), systemImage: "macwindow").font(.caption).foregroundStyle(.secondary)
@@ -683,6 +680,36 @@ struct ContentView: View {
                 HStack { if model.busy { ProgressView().controlSize(.small) }; Text(model.status).font(.caption).foregroundStyle(.secondary); Spacer(); Button(model.showOutput ? L("ui.hide_output") : L("ui.show_output")) { model.showOutput.toggle() } }
                 if model.showOutput { ScrollView { Text(model.output.isEmpty ? L("ui.no_output_yet") : model.output).font(.system(.caption, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }.frame(minHeight: 100, maxHeight: 230).padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8)) }
             }.padding(28)
+        }
+    }
+
+    @ViewBuilder private func attentionCard(_ game: Game) -> some View {
+        let attention = model.attention(for: game)
+        if !attention.items.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(L("ui.some_features_need_attention"), systemImage: "exclamationmark.triangle.fill")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(attention.items, id: \.self) { item in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.message)
+                        if let detail = item.detail { Text(detail).foregroundStyle(.secondary) }
+                    }.font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    if attention.showsSettings {
+                        Button(L("ui.settings"), action: model.showSettings).disabled(model.busy)
+                    }
+                    if let root = model.root {
+                        if game.layout.isEmpty {
+                            Button(L("ui.refresh_games")) { model.load(root) }
+                        } else {
+                            Button(L("ui.recheck")) { model.recheckRequirements() }
+                        }
+                    }
+                }
+            }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
         }
     }
 

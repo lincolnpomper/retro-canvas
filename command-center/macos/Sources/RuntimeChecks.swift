@@ -79,6 +79,49 @@ struct RuntimeChecks: Equatable {
     }
 }
 
+struct GameAttention {
+    struct Item: Hashable {
+        let message: String
+        var detail: String? = nil
+    }
+
+    let items: [Item]
+    let showsSettings: Bool
+
+    init(game: Game, warnings: [CatalogWarning], catalogError: String?, checks: RuntimeChecks) {
+        let issues = checks.workshop + checks.live + checks.validation + checks.captureMac + checks.captureConsole
+        showsSettings = issues.contains { $0.id == "retroarch" || $0.id == "core" }
+
+        var items: [Item] = []
+        if let catalogError { items.append(Item(message: catalogError)) }
+        var coveredIssues = Set<String>()
+        let folder = "profile/\(game.folder)"
+        for warning in warnings {
+            if warning.path == "\(folder)/profile.json",
+               let impact = checks.live.first(where: { $0.id == "live-profile" || $0.id == "profile" }) {
+                items.append(Item(message: impact.message, detail: warning.message))
+                coveredIssues.insert(impact.id)
+            } else {
+                items.append(Item(message: warning.message))
+            }
+            if warning.code == "missing_file" || warning.code == "outside_workspace" {
+                switch warning.path {
+                case "profile/\(game.layout)": coveredIssues.insert("layout")
+                case "\(folder)/components.json": coveredIssues.insert("catalog")
+                case "profile/shared/font.png": coveredIssues.insert("font")
+                default: break
+                }
+            }
+            if warning.code == "sample_unavailable" || warning.path == "workshop/sample-data" {
+                coveredIssues.insert("sample")
+            }
+        }
+        items += issues.filter { coveredIssues.insert($0.id).inserted }.map { Item(message: $0.message) }
+        var seen = Set<Item>()
+        self.items = items.filter { seen.insert($0).inserted }
+    }
+}
+
 enum CommandAvailability {
     // The system's python3 and swift are developer-tool shims: don't invoke them
     // when no toolchain is selected, because macOS may offer to install one.

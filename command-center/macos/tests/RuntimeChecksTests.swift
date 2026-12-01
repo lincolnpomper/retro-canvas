@@ -42,6 +42,22 @@ import Foundation
         let ready = evaluate()
         precondition(ready.workshop.isEmpty && ready.live.isEmpty && ready.validation.isEmpty && ready.captureMac.isEmpty && ready.captureConsole.isEmpty)
         precondition(!ready.workshopOnly)
+        func attention(_ checks: RuntimeChecks, warnings: [CatalogWarning] = [], error: String? = nil) -> GameAttention {
+            GameAttention(game: game, warnings: warnings, catalogError: error, checks: checks)
+        }
+        precondition(attention(ready).items.isEmpty)
+        let profilePath = "profile/snes/super-metroid/profile.json"
+        let profile = workspace.appendingPathComponent(profilePath)
+        let profileData = try Data(contentsOf: profile)
+        try fm.removeItem(at: profile)
+        let profileWarning = CatalogWarning(code: "missing_file", path: profilePath)
+        let missingProfile = attention(evaluate(), warnings: [profileWarning])
+        precondition(missingProfile.items == [
+            .init(message: "Live testing is not available for this game.", detail: profileWarning.message)
+        ] && !missingProfile.showsSettings)
+        try profileData.write(to: profile)
+        let catalogError = L("catalog.refresh_required")
+        precondition(attention(RuntimeChecks(), error: catalogError).items == [.init(message: catalogError)])
         try fm.removeItem(at: cores.appendingPathComponent("snes9x_libretro.dylib"))
         let missingCore = evaluate()
         precondition(missingCore.live.contains { $0.id == "core" } && missingCore.workshop.isEmpty && missingCore.validation.isEmpty)
@@ -51,6 +67,8 @@ import Foundation
         let missingRetroArch = evaluate()
         precondition(missingRetroArch.live.contains { $0.id == "retroarch" } && missingRetroArch.captureMac.contains { $0.id == "retroarch" })
         precondition(missingRetroArch.captureConsole.isEmpty && missingRetroArch.workshop.isEmpty)
+        let retroArchAttention = attention(missingRetroArch)
+        precondition(retroArchAttention.showsSettings && retroArchAttention.items.count == 1)
         settings.retroarch = tmp.path // Directories must not count as executable applications.
         precondition(evaluate().live.contains { $0.id == "retroarch" })
         settings.retroarch = tmp.appendingPathComponent("RetroArch").path
@@ -75,8 +93,15 @@ import Foundation
         precondition(evaluate(oldGame).workshopOnly, "Different identities must not inherit capabilities")
         try file(workspace, "profile/snes/old/profile.json", #"{"id":"snes-old","sha1":"abc","interpreter":"old.lua","capabilities":{"macos":{"game_test":false}}}"#)
         precondition(evaluate(oldGame).workshopOnly, "Explicit false must override bundled capability")
-        try fm.removeItem(at: workspace.appendingPathComponent("profile/snes/super-metroid/layout.json"))
-        precondition(evaluate().workshop.contains { $0.id == "layout" } && evaluate().validation.contains { $0.id == "layout" })
+        let layoutPath = "profile/snes/super-metroid/layout.json"
+        try fm.removeItem(at: workspace.appendingPathComponent(layoutPath))
+        let missingLayout = evaluate()
+        precondition(missingLayout.workshop.contains { $0.id == "layout" } && missingLayout.validation.contains { $0.id == "layout" })
+        let layoutWarning = CatalogWarning(code: "missing_file", path: layoutPath)
+        precondition(attention(missingLayout, warnings: [layoutWarning]).items.contains(.init(message: layoutWarning.message)))
+        precondition(!attention(missingLayout, warnings: [layoutWarning]).items.contains { item in
+            missingLayout.workshop.contains { $0.id == "layout" && $0.message == item.message }
+        })
         print("PASS: game-specific prerequisites, independent actions, missing paths, SSH and simulated-only games")
     }
 }

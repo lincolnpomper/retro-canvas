@@ -58,6 +58,24 @@ This change has not been built or run on Windows.
 
 The shared catalog now replaces Windows' directory scan. Rebuild the CLI and
 WinUI app together and follow the [catalog acceptance checks](shared/NEXT_STEPS.md#catalog-verification-on-windows).
+To check sidebar warnings in a disposable workspace, select Metroid Fusion,
+move its `profile.json` out of the game folder, and wait for the warning.
+Select Fire Emblem and confirm Metroid Fusion still shows the native warning
+badge at the right edge of the expanded row, alongside the initials and game
+title. A long title should truncate before the badge, and the tooltip should
+still show the full title. In the compact sidebar, the badge should appear
+at the upper-right of the initials, not replace them. Restore the file and
+reselect Metroid Fusion (or use **Refresh games**); only the badge should
+disappear. Check the badge in light, dark, and contrast themes.
+
+The selected game's **Some features need attention** InfoBar combines catalog
+warnings and game-test prerequisites. With the profile missing, check that the
+same InfoBar shows the file path and explains why live testing is unavailable,
+while Workshop stays enabled. Restore the profile and use **Recheck**. For a
+game that supports live testing, temporarily configure an unavailable RetroArch
+path and confirm **Settings…** appears in the InfoBar and that fixing the path
+clears the corresponding warning.
+
 The Windows build and UI behavior have not yet been verified.
 
 ## Priorities

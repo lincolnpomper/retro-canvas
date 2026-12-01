@@ -46,6 +46,11 @@ The app checks common prerequisites on launch, on game selection, after saving S
 
 In **All Systems**, the sidebar groups games by system. Game names can wrap to
 two lines; hover over a row to see its full name. VoiceOver uses the full name.
+A detected game-file warning stays on that game's row when you select another
+game. Recheck the game or refresh the list after restoring a missing file.
+On macOS, **Some features need attention** groups game-file warnings and
+missing prerequisites in one card for the selected game. **Settings…** is
+shown only when a reported issue can be addressed in app settings.
 
 The selected game’s layout is checked automatically at selection and after relevant files change. On macOS the app uses FSEvents and waits one second after changes settle; it does not poll on a timer. The Workshop card shows a warning only when the layout has issues or validation is unavailable. Expand it to see the report. The check covers the validator’s rules and does not replace visual review in Workshop.
 
