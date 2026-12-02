@@ -570,7 +570,10 @@ struct ContentView: View {
                 Button(action: model.showSettings) {
                     Label(L("ui.settings"), systemImage: "gearshape")
                 }.disabled(model.busy)
-            }.padding(12).navigationSplitViewColumnWidth(min: 190, ideal: 225)
+            }
+            .disabled(workshop.editor != nil)
+            .padding(12)
+            .navigationSplitViewColumnWidth(min: 190, ideal: 225)
         } detail: {
             if let game = model.selected, model.root != nil {
                 GeometryReader { geometry in
@@ -595,7 +598,7 @@ struct ContentView: View {
         .alert(L("ui.workshop_already_open"), isPresented: $model.workshopAlreadyOpen) { Button(L("ui.ok"), role: .cancel) {} } message: { Text(L("ui.close_the_current_workshop_before_opening_another_one")) }
     }
     private var settingsAction: (() -> Void)? {
-        guard !model.busy, !model.settingsSheet else { return nil }
+        guard !model.busy, !model.settingsSheet, workshop.editor == nil else { return nil }
         return { model.showSettings() }
     }
 
@@ -670,7 +673,8 @@ struct ContentView: View {
                     }
                     Text(L("ui.design_preview_and_validate_this_games_panel")).foregroundStyle(.secondary)
                 }
-                attentionCard(game)
+                // Temporarily hidden to reproduce the Workshop layout issue without the attention card.
+                // attentionCard(game)
                 if !game.layout.isEmpty && model.catalogCheckError == nil {
                 if let editor = workshop.editor, editor.profile == game.id {
                     WorkshopEditorView(model: editor, onOpenWindow: { model.openWorkshop(for: game) }, onClose: { workshop.editor = nil }) {
