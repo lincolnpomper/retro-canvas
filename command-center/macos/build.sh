@@ -32,6 +32,9 @@ Cleaning (never touches build/rocknix, which needs Docker to rebuild):
 
 Signing (release builds; incompatible with skipped stages):
   --application-identity ID --installer-identity ID
+
+Quick local app build (no Docker, tests or installer):
+  ./command-center/macos/build.sh --skip-console --app-only
 USAGE
 }
 

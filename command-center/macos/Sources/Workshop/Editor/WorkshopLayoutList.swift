@@ -13,6 +13,7 @@ struct WorkshopLayoutList: View {
                 }
             }
             .pickerStyle(.segmented)
+            .controlSize(.small)
             .labelsHidden()
 
             List(selection: Binding(get: { model.selectedEntry?.source }, set: { model.select($0) })) {
