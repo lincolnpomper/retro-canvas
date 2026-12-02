@@ -5,6 +5,7 @@ param(
     [string]$Output = '',
     [switch]$Wsl,
     [switch]$WithCli,
+    [switch]$NoCache,
     [string]$WslDistribution = 'Ubuntu'
 )
 
@@ -55,6 +56,20 @@ if (-not $imageFound) {
     Invoke-Docker -Arguments @('build', '--platform', 'linux/arm64', '-t', $Image, (Convert-LocalPath (Join-Path $repo 'tools\rocknix')))
 }
 
+$cacheArguments = @()
+if (-not $NoCache) {
+    $imageId = & $dockerPath @prefix image inspect $Image --format '{{.Id}}'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not identify the build image.' }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $key = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes("$repo`n$imageId"))).Replace('-', '').Substring(0, 24).ToLowerInvariant()
+    } finally { $sha.Dispose() }
+    $volume = "retro-canvas-rocknix-$key"
+    Invoke-Docker -Arguments @('volume', 'create', $volume)
+    $cacheArguments = @('--mount', "type=volume,source=$volume,target=/companion-build")
+    Write-Host "Incremental build cache: $volume"
+}
+
 $staging = Join-Path ([IO.Path]::GetTempPath()) ('retro-canvas-rocknix-' + [guid]::NewGuid().ToString('N'))
 $container = $null
 try {
@@ -63,15 +78,18 @@ try {
     Copy-Item -LiteralPath (Join-Path $repo 'src'),(Join-Path $repo 'third_party') -Destination $staging -Recurse
     $artifacts = @('retro-canvas', 'retro-canvas-console-installer', 'retro-canvas-console-launcher')
     if ($WithCli) { $artifacts += 'retro-canvas-cli' }
-    $buildCommand = 'set -eu; cmake -S /companion-source -B /companion-build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DLUA_LIBRARY=/usr/lib/aarch64-linux-gnu/liblua5.4.a; cmake --build /companion-build --target ' + ($artifacts -join ' ') + ' -j ' + $Jobs
-    $container = & $dockerPath @prefix create --platform linux/arm64 --network none --entrypoint sh $Image -c $buildCommand
+    $buildCommand = 'set -eu; mkdir -p /companion-build; command -v flock >/dev/null || { echo "Build image requires flock (util-linux)." >&2; exit 1; }; exec 9>/companion-build/.retro-canvas.lock; flock -n 9 || { echo "Build cache is busy; retry later or use -NoCache." >&2; exit 1; }; cmake -S /companion-source -B /companion-build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DLUA_LIBRARY=/usr/lib/aarch64-linux-gnu/liblua5.4.a; cmake --build /companion-build --target ' + ($artifacts -join ' ') + ' -j ' + $Jobs
+    $buildCommand += '; mkdir /companion-result; for artifact in ' + ($artifacts -join ' ') + '; do cp "/companion-build/$artifact" /companion-result/; done'
+    $container = & $dockerPath @prefix create --platform linux/arm64 --network none --cpus $Jobs @cacheArguments --entrypoint sh $Image -c $buildCommand
     if ($LASTEXITCODE -ne 0 -or -not $container) { throw 'Could not create the Linux ARM64 build container.' }
     $container = ($container | Select-Object -Last 1).Trim()
     Invoke-Docker -Arguments @('cp', (Convert-LocalPath $staging), "${container}:/companion-source")
     Invoke-Docker -Arguments @('start', '-a', $container)
+    $exitCode = & $dockerPath @prefix inspect $container --format '{{.State.ExitCode}}'
+    if ($LASTEXITCODE -ne 0 -or $exitCode -ne '0') { throw "Linux ARM64 build failed (exit $exitCode)." }
     $result = Join-Path $staging 'result'
     New-Item -ItemType Directory -Path $result | Out-Null
-    foreach ($artifact in $artifacts) { Invoke-Docker -Arguments @('cp', "${container}:/companion-build/$artifact", (Convert-LocalPath (Join-Path $result $artifact))) }
+    foreach ($artifact in $artifacts) { Invoke-Docker -Arguments @('cp', "${container}:/companion-result/$artifact", (Convert-LocalPath (Join-Path $result $artifact))) }
     New-Item -ItemType Directory -Force -Path $Output | Out-Null
     foreach ($artifact in $artifacts) { Copy-Item -LiteralPath (Join-Path $result $artifact) -Destination (Join-Path $Output $artifact) -Force }
     Write-Host "Linux ARM64 binaries created in $Output"

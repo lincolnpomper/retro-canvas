@@ -1,10 +1,12 @@
 #pragma once
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 struct RuntimeIssue {
-    std::wstring message;
+    std::string messageKey;
     bool settingsAction = false;
+    std::map<std::string, std::string> parameters = {};
 };
 struct RuntimePaths {
     std::filesystem::path cli, panel, retroarch, cores, profile, sessions;

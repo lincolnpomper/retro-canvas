@@ -38,12 +38,25 @@ From PowerShell at the repository root, build the core, CLI, panel and WinUI app
 .\scripts\build-windows.ps1
 ```
 
-Add `-Test` to run the native C++ and WinUI tests (Python tests are excluded).
+Native C++ and WinUI tests run by default (Python tests are excluded).
+Use `-SkipTests` to skip them; `-Test` remains accepted for existing commands
+and cannot be combined with `-SkipTests`.
 Use `-Jobs 8` to change build parallelism, or `-UcrtBin` for a nonstandard
 MSYS2 UCRT64 installation. The script finds Visual Studio with `vswhere` and
 sets up MSVC separately from UCRT64. Close the app before rebuilding its
 executable. The first UI configuration may restore the Windows App SDK as
 explained above.
+
+Use `-Clean` to remove `build/native` before building, or `-CleanOnly` to
+remove it and exit without requiring the toolchains. Close the app and any
+running tests first. This removes native and WinUI builds, development packages,
+installers and the downloaded runtime cache, but never `build/rocknix` or user
+workspaces. `-CleanOnly` cannot be combined with `-Package`, `-Test` or
+`-SkipTests`. For a fresh package build:
+
+```powershell
+.\scripts\build-windows.ps1 -Clean -Package
+```
 
 Keep the two build directories separate because they use different compilers.
 Incremental builds reuse them; if a cache was configured for the wrong compiler,
@@ -67,11 +80,22 @@ Docker Desktop. `-WslDistribution` selects another WSL distribution. That
 distribution needs Docker Engine, Docker Buildx and ARM64 binfmt emulation.
 This build does not yet integrate console deployment into the Windows app.
 
+Incremental Linux build objects remain in a Docker volume keyed by checkout
+path and image ID; changing the toolchain image selects a new cache. Sources
+are copied into each temporary container, with no host bind mounts or exposed
+ports. `-NoCache` builds without reusing or deleting the existing cache. A busy
+cache fails explicitly; retry after the other build or use `-NoCache`.
+The default remains two jobs for lower-resource PCs, and the container CPU quota
+matches `-Jobs`. Use `-Jobs 1` to reduce resource use further. Custom images must
+provide `flock` (util-linux). Cache volumes persist after the temporary container
+is removed and are not deleted by the Windows build's `-Clean`/`-CleanOnly`.
+
 ## Prepare the two development packages
 
 Run `.\scripts\build-windows.ps1 -Package` after building the tools. It creates
 `build/native/package-full` and `build/native/package-lite`; neither is an
 installer or a release. The script refuses to overwrite an existing package.
+Use `-Clean -Package` to rebuild from scratch rather than deleting output manually.
 
 Both contain the same native application, CLI, panel, workspace template, and
 UCRT libraries. The full package additionally includes the Microsoft-signed
@@ -84,6 +108,22 @@ The runtime installer is included but is not run by these development folders.
 For offline
 packaging, run `scripts/package-windows.ps1` with `-RuntimeInstaller` pointing
 to the verified official installer and select `-Variant Full`.
+
+Each package is checked automatically before packaging reports success and
+again before creating an installer. `scripts/test-windows-package.ps1` checks
+required files, localization, artwork and profile discovery, then runs the
+packaged CLI's layout validation and JSON preview and both headless Workshop
+entry points for every bundled game. Its tool processes use a minimal Windows
+PATH so an MSYS2 installation cannot hide missing bundled DLLs. These checks
+remain enabled with `-SkipTests`, which only skips build-time unit tests.
+To repeat the checks independently:
+
+```powershell
+.\scripts\test-windows-package.ps1 -PackageRoot .\build\native\package-lite
+```
+
+This is not a GUI launch test or a substitute for installing on a clean Windows
+machine and checking runtime installation, upgrades and uninstall.
 
 ## Build Windows installers
 

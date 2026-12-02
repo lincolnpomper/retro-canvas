@@ -178,5 +178,13 @@ suites passed; first-run still needs a clean-machine installation check.
 The Windows PowerShell ROCKNIX build was run through Docker Engine in Ubuntu
 WSL with ARM64 emulation. The renderer, console installer, console launcher,
 and optional Linux CLI compiled and were identified as Linux ARM64 ELF files.
+
+The subsequent build-parity changes add default unit-test execution (`-SkipTests`
+opts out), `-Clean`/`-CleanOnly`, explicit artwork-tool selection for custom
+UCRT64 paths, localized runtime diagnostics and automated package checks before
+installer creation. Diagnostics tests and macOS regression tests were run on
+macOS; the modified PowerShell flow and WinUI integration still need execution
+on Windows. Package checks exercise the bundled CLI and both headless Workshop
+entry points, not GUI launch or clean-machine runtime installation.
 The resulting binaries have not yet been tested on the console. Windows
 Command Center deployment integration and release distribution remain pending.

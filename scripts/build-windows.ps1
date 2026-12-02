@@ -1,7 +1,10 @@
 [CmdletBinding()]
 param(
     [switch]$Test,
+    [switch]$SkipTests,
     [switch]$Package,
+    [switch]$Clean,
+    [switch]$CleanOnly,
     [ValidateRange(1, 64)][int]$Jobs = 4,
     [string]$UcrtBin = 'C:\msys64\ucrt64\bin'
 )
@@ -9,6 +12,26 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $originalPath = $env:PATH
+if ($env:OS -ne 'Windows_NT') { throw 'Build on Windows with the x64 MSVC and MSYS2 UCRT64 toolchains.' }
+if ($Test -and $SkipTests) { throw 'Use either -Test or -SkipTests, not both. Tests run by default.' }
+if ($CleanOnly -and ($Test -or $SkipTests -or $Package)) { throw '-CleanOnly cannot be combined with build stages.' }
+$runTests = -not $SkipTests
+$UcrtBin = [IO.Path]::GetFullPath($UcrtBin).TrimEnd('\', '/')
+
+if ($Clean -or $CleanOnly) {
+    $buildRoot = Join-Path $repo 'build'
+    $destination = Join-Path $buildRoot 'native'
+    foreach ($path in @($buildRoot, $destination)) {
+        if ((Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Refusing to clean through a link: $path"
+        }
+    }
+    if (Test-Path -LiteralPath $destination) {
+        Write-Host "Removing $destination"
+        Remove-Item -LiteralPath $destination -Recurse -Force
+    }
+    if ($CleanOnly) { Write-Host 'Clean complete.'; return }
+}
 
 function Invoke-Checked {
     param([string]$Program, [string[]]$Arguments)
@@ -20,6 +43,8 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $UcrtBin 'g++.exe') -PathType Leaf)) {
         throw "MSYS2 UCRT64 compiler not found in '$UcrtBin'. Install the dependencies in command-center/windows/README.md or pass -UcrtBin."
     }
+    $rsvg = Join-Path $UcrtBin 'rsvg-convert.exe'
+    if (-not (Test-Path -LiteralPath $rsvg -PathType Leaf)) { throw "Artwork converter not found: $rsvg. Install the UCRT64 librsvg package." }
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
     if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
         throw 'Visual Studio Installer was not found. Install Visual Studio Build Tools with the C++ desktop workload.'
@@ -39,19 +64,20 @@ try {
     try {
         Write-Host 'Building the core, CLI and panel with MSYS2 UCRT64...'
         $env:PATH = "$UcrtBin;$originalPath"
-        Invoke-Checked 'cmake' @('-S', '.', '-B', 'build/native', '-G', 'Ninja', '-DBUILD_TESTING=ON')
+        Invoke-Checked 'cmake' @('-S', '.', '-B', 'build/native', '-G', 'Ninja', '-DBUILD_TESTING=ON', '-DCMAKE_BUILD_TYPE=Release')
         Invoke-Checked 'cmake' @('--build', 'build/native', '-j', "$Jobs")
 
         Write-Host 'Building the WinUI app with MSVC...'
         # Never let UCRT64 tools override the MSVC compiler or linker in this process.
         $env:PATH = (($originalPath -split ';') | Where-Object { $_ -and ($_ -ne $UcrtBin) -and ($_ -notmatch '(?i)[\\/]msys64[\\/](ucrt64|mingw64|clang64)[\\/]bin[\\/]?$') }) -join ';'
-        $uiCommand = 'call "' + $vcvars + '" >nul && cmake -S command-center/windows -B build/native/windows-ui -G Ninja -DBUILD_TESTING=ON && cmake --build build/native/windows-ui -j ' + $Jobs
-        if ($Test) { $uiCommand += ' && ctest --test-dir build/native/windows-ui --output-on-failure' }
+        $artworkOption = ' "-DRSVG_CONVERT:FILEPATH=' + $rsvg + '"'
+        $uiCommand = 'call "' + $vcvars + '" >nul && cmake -S command-center/windows -B build/native/windows-ui -G Ninja -DBUILD_TESTING=ON' + $artworkOption + ' && cmake --build build/native/windows-ui -j ' + $Jobs
+        if ($runTests) { $uiCommand += ' && ctest --test-dir build/native/windows-ui --output-on-failure' }
         if ($Package) {
-            $uiCommand += ' && cmake -S command-center/windows -B build/native/windows-package-ui -G Ninja -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded && cmake --build build/native/windows-package-ui -j ' + $Jobs
+            $uiCommand += ' && cmake -S command-center/windows -B build/native/windows-package-ui -G Ninja -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded' + $artworkOption + ' && cmake --build build/native/windows-package-ui -j ' + $Jobs
         }
         Invoke-Checked 'cmd.exe' @('/d', '/s', '/c', $uiCommand)
-        if ($Test) {
+        if ($runTests) {
             $env:PATH = "$UcrtBin;$originalPath"
             Invoke-Checked 'ctest' @('--test-dir', 'build/native', '--output-on-failure', '-E', 'python|parity', '-j', "$Jobs")
         }

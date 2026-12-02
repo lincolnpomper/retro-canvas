@@ -1,4 +1,11 @@
 {
+  "runtime.windows.tools_missing": "Command Center tools are missing. Rebuild the native CLI and panel, then reopen the app.",
+  "runtime.windows.panel_missing": "The Retro Canvas panel is missing. Rebuild the native CLI and panel, then reopen the app.",
+  "runtime.windows.retroarch_missing": "RetroArch was not found. Install it or choose retroarch.exe in Settings.",
+  "runtime.windows.cores_missing": "The RetroArch cores folder is unavailable. Choose the cores folder in Settings.",
+  "runtime.windows.core_missing": "The required core {core} is missing. Install it in RetroArch or select the correct cores folder in Settings.",
+  "runtime.windows.profile_invalid": "The game profile does not identify a valid Windows core. Restore the game files and refresh the game list.",
+  "runtime.windows.sessions_invalid": "The test sessions location is unavailable or is not a folder. Choose another location in Settings.",
   "settings.invalid_report": "The settings tool did not return a valid result.",
   "catalog.warning_title": "Game files need attention",
   "catalog.unavailable": "Could not load the game catalog.",

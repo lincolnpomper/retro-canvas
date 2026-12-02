@@ -4,7 +4,7 @@
 
 The macOS Command Center bundles the Linux ARM64 renderer, installer and launcher, so deploying from the app needs SSH access but not Python or Docker. In Developer tools, choose **Deploy to console**, enter the ROM's absolute path on the console and optionally the absolute path of a save on the console. The ROM SHA-1 must match the selected profile; the source save is copied into each isolated session. A local save upload is not yet supported by this native flow.
 
-For command-line use, first build the CLI and run `./scripts/build-rocknix-local.sh`, then run:
+For command-line use, first build the native host CLI and run `./scripts/build-rocknix-local.sh`, then run:
 
 ```sh
 ./build/native/retro-canvas-cli --workspace "$PWD" console-deploy --host rgdsplus.local --game gba-metroid-fusion --rom "/storage/roms/gba/Metroid - Fusion (U)(GBANow).zip" --save "/storage/roms/gba/Metroid - Fusion (U)(GBANow).srm"
