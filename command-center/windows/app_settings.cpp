@@ -47,8 +47,9 @@ json readAppSettings(const fs::path& file, const fs::path& home) {
     }
     return cli::effective_settings(defaults, saved);
 }
-void writeAppSettings(const fs::path& file, const json& settings) {
-    const auto output = cli::merged_settings(file, settings);
+namespace {
+void saveSettings(const fs::path& file, const json& settings, bool replace) {
+    const auto output = replace ? cli::merged_settings(file, settings) : cli::effective_settings(settings, json::object());
     fs::create_directories(file.parent_path()); fs::path temporary; HANDLE handle = INVALID_HANDLE_VALUE;
     for (unsigned i=0; i<100 && handle == INVALID_HANDLE_VALUE; ++i) {
         temporary = file.parent_path() / (L".retro-settings-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()) + L"-" + std::to_wstring(i) + L".tmp");
@@ -60,6 +61,9 @@ void writeAppSettings(const fs::path& file, const json& settings) {
         auto data = output.dump(2) + "\n"; DWORD written = 0;
         if (data.size() > MAXDWORD || !WriteFile(handle, data.data(), static_cast<DWORD>(data.size()), &written, nullptr) || written != data.size() || !FlushFileBuffers(handle)) throw std::runtime_error("Cannot write settings.");
         CloseHandle(handle); handle = INVALID_HANDLE_VALUE;
-        if (!MoveFileExW(temporary.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) throw std::runtime_error("Cannot save settings.");
+        if (!MoveFileExW(temporary.c_str(), file.c_str(), MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0))) throw std::runtime_error("Cannot save settings; the file may already exist.");
     } catch (...) { if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle); DeleteFileW(temporary.c_str()); throw; }
 }
+}
+void writeAppSettings(const fs::path& file, const json& settings) { saveSettings(file, settings, true); }
+void createAppSettings(const fs::path& file, const json& settings) { saveSettings(file, settings, false); }

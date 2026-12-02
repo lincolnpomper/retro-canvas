@@ -1,4 +1,5 @@
 #include "session_windows.hpp"
+#include "windows_session_profile.hpp"
 #include "rom.hpp"
 #include "sessions.hpp"
 #include "sha1.hpp"
@@ -99,10 +100,9 @@ int run_windows_session(const fs::path& workspace, const fs::path& tools, const 
     std::ifstream profileFile(layout.parent_path() / "profile.json"); auto profile = nlohmann::json::parse(profileFile);
     if (!profile.contains("windows_retroarch_session")) throw std::runtime_error("Windows game testing is unavailable for this profile.");
     const auto& sessionSpec = profile.at("windows_retroarch_session");
-    auto coreName = sessionSpec.at("core").get<std::string>();
+    auto coreName = windows_session_core(profile);
     auto extension = sessionSpec.at("rom_extension").get<std::string>();
-    if (coreName.empty() || fs::path(coreName).filename() != coreName || fs::path(coreName).extension() != ".dll" ||
-        extension.empty() || extension.front() != '.' || extension.find_first_not_of(".abcdefghijklmnopqrstuvwxyz0123456789") != std::string::npos)
+    if (extension.empty() || extension.front() != '.' || extension.find_first_not_of(".abcdefghijklmnopqrstuvwxyz0123456789") != std::string::npos)
         throw std::runtime_error("Invalid Windows session profile.");
     auto script = profile.at("interpreter").get<std::string>();
     if (fs::path(script).filename() != script || fs::path(script).extension() != ".lua" || !fs::is_regular_file(layout.parent_path() / script)) throw std::runtime_error("Game interpreter is missing or invalid.");
