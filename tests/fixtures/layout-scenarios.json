@@ -1,0 +1,473 @@
+[
+  {
+    "name": "background-only",
+    "layout": {
+      "profile": "layout-test",
+      "width": 64,
+      "height": 64
+    },
+    "positions": [],
+    "issues": [],
+    "reject": false
+  },
+  {
+    "name": "direct-defaults",
+    "layout": {
+      "profile": "layout-test",
+      "width": 64,
+      "height": 64,
+      "components": [
+        {
+          "name": "one"
+        }
+      ]
+    },
+    "positions": [
+      {
+        "name": "one",
+        "x": 0,
+        "y": 0
+      }
+    ],
+    "issues": [],
+    "reject": false
+  },
+  {
+    "name": "container-defaults",
+    "layout": {
+      "profile": "layout-test",
+      "width": 64,
+      "height": 64,
+      "containers": [
+        {
+          "components": [
+            {
+              "name": "one"
+            }
+          ]
+        }
+      ]
+    },
+    "positions": [
+      {
+        "name": "one",
+        "x": 0,
+        "y": 0
+      }
+    ],
+    "issues": [],
+    "reject": false
+  },
+  {
+    "name": "direct-before-relative-children",
+    "layout": {
+      "profile": "layout-test",
+      "width": 64,
+      "height": 64,
+      "components": [
+        {
+          "name": "one",
+          "x": 4,
+          "y": 4
+        }
+      ],
+      "containers": [
+        {
+          "x": 8,
+          "y": 8,
+          "components": [
+            {
+              "name": "two"
+            }
+          ]
+        }
+      ]
+    },
+    "positions": [
+      {
+        "name": "one",
+        "x": 4,
+        "y": 4
+      },
+      {
+        "name": "two",
+        "x": 8,
+        "y": 8
+      }
+    ],
+    "issues": [
+      "overlap"
+    ],
+    "reject": false
+  },
+  {
+    "name": "cross-container-overlap",
+    "layout": {
+      "profile": "layout-test",
+      "width": 64,
+      "height": 64,
+      "containers": [
+        {
+          "x": 8,
+          "components": [
+            {
+              "name": "one"
+            }
+          ]
+        },
+        {
+          "x": 8,
+          "components": [
+            {
+              "name": "two"
+            }
+          ]
+        }
+      ]
+    },
+    "positions": [
+      {
+        "name": "one",
+        "x": 8,
+        "y": 0
+      },
+      {
+        "name": "two",
+        "x": 8,
+        "y": 0
+      }
+    ],
+    "issues": [
+      "overlap"
+    ],
+    "reject": false
+  },
+  {
+    "name": "relative-outside-canvas",
+    "layout": {
+      "profile": "layout-test",
+      "width": 64,
+      "height": 64,
+      "containers": [
+        {
+          "x": 60,
+          "components": [
+            {
+              "name": "one"
+            }
+          ]
+        }
+      ]
+    },
+    "positions": [],
+    "issues": [
+      "outside_canvas"
+    ],
+    "reject": true
+  },
+  {
+    "name": "nested-container-rejected",
+    "layout": {
+      "profile": "layout-test",
+      "width": 64,
+      "height": 64,
+      "containers": [
+        {
+          "containers": []
+        }
+      ]
+    },
+    "positions": [],
+    "issues": [],
+    "reject": true
+  },
+  {
+    "name": "decorative-images-and-container",
+    "layout": {
+      "profile": "layout-test",
+      "width": 64,
+      "height": 64,
+      "components": [],
+      "containers": [
+        {
+          "x": 24,
+          "y": 16,
+          "components": [],
+          "images": [
+            {
+              "image": "tile.png"
+            }
+          ]
+        }
+      ],
+      "images": [
+        {
+          "image": "tile.png"
+        },
+        {
+          "image": "tile.png",
+          "x": 16
+        }
+      ]
+    },
+    "positions": [
+      {
+        "name": "__image_0",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "name": "__image_1",
+        "x": 16,
+        "y": 0
+      },
+      {
+        "name": "__image_2",
+        "x": 24,
+        "y": 16
+      }
+    ],
+    "issues": [],
+    "reject": false
+  },
+  {
+    "name": "decorative-image-overlap",
+    "layout": {
+      "profile": "layout-test",
+      "width": 64,
+      "height": 64,
+      "components": [
+        {
+          "name": "one",
+          "x": 4
+        }
+      ],
+      "images": [
+        {
+          "image": "tile.png"
+        }
+      ]
+    },
+    "positions": [
+      {
+        "name": "__image_0",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "name": "one",
+        "x": 4,
+        "y": 0
+      }
+    ],
+    "issues": [],
+    "reject": false
+  },
+  {
+    "name": "decorative-image-outside",
+    "layout": {
+      "profile": "layout-test",
+      "width": 64,
+      "height": 64,
+      "components": [],
+      "images": [
+        {
+          "image": "tile.png",
+          "x": 60
+        }
+      ]
+    },
+    "positions": [],
+    "issues": [
+      "outside_canvas"
+    ],
+    "reject": true
+  },
+  {
+    "name": "decorative-image-with-name-rejected",
+    "layout": {
+      "profile": "layout-test",
+      "width": 64,
+      "height": 64,
+      "components": [
+        {
+          "name": "one",
+          "image": "tile.png"
+        }
+      ]
+    },
+    "positions": [],
+    "issues": [],
+    "reject": true
+  },
+  {
+    "name": "decorative-image-traversal-rejected",
+    "layout": {
+      "profile": "layout-test",
+      "width": 64,
+      "height": 64,
+      "components": [],
+      "images": [
+        {
+          "image": "../tile.png"
+        }
+      ]
+    },
+    "positions": [],
+    "issues": [],
+    "reject": true
+  },
+  {
+    "name": "align-both-odd",
+    "layout": {
+      "profile": "layout-test",
+      "width": 65,
+      "height": 63,
+      "images": [
+        {
+          "image": "tile.png",
+          "align": "both"
+        }
+      ]
+    },
+    "positions": [
+      {
+        "name": "__image_0",
+        "x": 28,
+        "y": 27
+      }
+    ],
+    "issues": [],
+    "reject": false
+  },
+  {
+    "name": "align-horizontal",
+    "layout": {
+      "profile": "layout-test",
+      "width": 65,
+      "height": 63,
+      "images": [
+        {
+          "image": "tile.png",
+          "align": "horizontal",
+          "y": 9
+        }
+      ]
+    },
+    "positions": [
+      {
+        "name": "__image_0",
+        "x": 28,
+        "y": 9
+      }
+    ],
+    "issues": [],
+    "reject": false
+  },
+  {
+    "name": "align-vertical",
+    "layout": {
+      "profile": "layout-test",
+      "width": 65,
+      "height": 63,
+      "images": [
+        {
+          "image": "tile.png",
+          "align": "vertical",
+          "x": 7
+        }
+      ]
+    },
+    "positions": [
+      {
+        "name": "__image_0",
+        "x": 7,
+        "y": 27
+      }
+    ],
+    "issues": [],
+    "reject": false
+  },
+  {
+    "name": "align-container-canvas",
+    "layout": {
+      "profile": "layout-test",
+      "width": 65,
+      "height": 63,
+      "containers": [
+        {
+          "x": 10,
+          "y": 12,
+          "images": [
+            {
+              "image": "tile.png",
+              "align": "horizontal",
+              "y": 3
+            }
+          ]
+        }
+      ]
+    },
+    "positions": [
+      {
+        "name": "__image_0",
+        "x": 28,
+        "y": 15
+      }
+    ],
+    "issues": [],
+    "reject": false
+  },
+  {
+    "name": "align-conflicting-coordinate",
+    "layout": {
+      "profile": "layout-test",
+      "width": 65,
+      "height": 63,
+      "images": [
+        {
+          "image": "tile.png",
+          "align": "both",
+          "x": 0
+        }
+      ]
+    },
+    "positions": [],
+    "issues": [],
+    "reject": true
+  },
+  {
+    "name": "align-invalid",
+    "layout": {
+      "profile": "layout-test",
+      "width": 65,
+      "height": 63,
+      "images": [
+        {
+          "image": "tile.png",
+          "align": "center"
+        }
+      ]
+    },
+    "positions": [],
+    "issues": [],
+    "reject": true
+  },
+  {
+    "name": "align-too-large",
+    "layout": {
+      "profile": "layout-test",
+      "width": 7,
+      "height": 63,
+      "images": [
+        {
+          "image": "tile.png",
+          "align": "both"
+        }
+      ]
+    },
+    "positions": [],
+    "issues": [],
+    "reject": true
+  }
+]

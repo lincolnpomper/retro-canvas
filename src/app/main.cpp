@@ -1,0 +1,346 @@
+#include "companion.hpp"
+#include "panel.hpp"
+#include "game_scale.hpp"
+#include "workshop.hpp"
+#ifdef _WIN32
+#include "verified_session.hpp"
+#include "../cli/sha1.hpp"
+#endif
+#include <atomic>
+#include <chrono>
+#include <csignal>
+#include <fstream>
+#include <iostream>
+#include <memory>
+#include <mutex>
+#include <set>
+#include <thread>
+
+using namespace companion;
+
+namespace {
+volatile std::sig_atomic_t interrupted = 0;
+
+void signal_handler(int) {
+    interrupted = 1;
+}
+
+int integer(const std::string &text) {
+    size_t used = 0;
+    int value = std::stoi(text, &used);
+    if (used != text.size())
+        throw std::invalid_argument("invalid number: " + text);
+    return value;
+}
+} // namespace
+
+int main(int argc, char **argv) {
+    try {
+        int port = 55357, seconds = 0, samples = 0;
+        bool workshop_mode = false, headless = false, explicit_workshop_scale = false;
+        int game_scale = 1, game_pid = 0, game_width = 256, game_height = 224;
+        std::filesystem::path profiles = "profile", record, captures, assets = "profile",
+                              fixed_layout, validate_path, game_log, sample_file,
+                              sample_data = "workshop/sample-data", verified_session_rom;
+        std::string workshop_profile, initial_profile;
+        for (int i = 1; i < argc; ++i) {
+            std::string arg = argv[i];
+            auto next = [&]() -> std::string {
+                if (++i >= argc)
+                    throw std::invalid_argument("missing value for " + arg);
+                return argv[i];
+            };
+            if (arg == "--scale") {
+                game_scale = integer(next());
+                explicit_workshop_scale = true;
+            } else if (arg == "--game-log")
+                game_log = next();
+            else if (arg == "--game-scale")
+                game_scale = integer(next());
+            else if (arg == "--game-pid")
+                game_pid = integer(next());
+            else if (arg == "--game-width")
+                game_width = integer(next());
+            else if (arg == "--game-height")
+                game_height = integer(next());
+            else if (arg == "--port")
+                port = integer(next());
+            else if (arg == "--seconds")
+                seconds = integer(next());
+            else if (arg == "--samples")
+                samples = integer(next());
+            else if (arg == "--initial-profile")
+                initial_profile = next();
+            else if (arg == "--verified-session-rom")
+                verified_session_rom = next();
+            else if (arg == "--profile-dir")
+                profiles = next();
+            else if (arg == "--record")
+                record = next();
+            else if (arg == "--capture-dir")
+                captures = next();
+            else if (arg == "--assets-dir")
+                assets = next();
+            else if (arg == "--layout")
+                fixed_layout = next();
+            else if (arg == "--sample-data")
+                sample_file = next();
+            else if (arg == "--sample-data-dir")
+                sample_data = next();
+            else if (arg == "--workshop") {
+                workshop_mode = true;
+                workshop_profile = next();
+            } else if (arg == "--validate-layout")
+                validate_path = next();
+            else if (arg == "--demo")
+                workshop_mode = true;
+            else if (arg == "--headless")
+                headless = true;
+            else if (arg == "--help") {
+                std::cout << "retro-canvas [--workshop PROFILE_ID] [--headless] [--port "
+                             "N] [--seconds N] [--samples N]\n"
+                             "  [--profile-dir DIR] [--initial-profile ID] [--record NEW.jsonl] "
+                             "[--capture-dir DIR]\n"
+                             "  [--assets-dir DIR] [--layout FILE] "
+                             "[--sample-data FILE] [--sample-data-dir DIR]\n"
+                             "  [--scale 1..6] (Workshop; default 1x; automatic reload)\n"
+                             "  [--game-scale 1..16] [--game-pid PID --game-log FILE --game-width "
+                             "W --game-height H]\n"
+                             "  --validate-layout FILE (checks layout and production assets "
+                             "without SDL/ROM)\n";
+                return 0;
+            } else
+                throw std::invalid_argument("unknown option: " + arg);
+        }
+        if (explicit_workshop_scale && (game_scale < 1 || game_scale > 6))
+            throw std::invalid_argument("workshop scale must be 1..6");
+        if (game_scale < 1 || game_scale > 16 || game_pid < 0 || game_width < 1 ||
+            game_height < 1 || game_width > 4096 || game_height > 4096)
+            throw std::invalid_argument("invalid game scale/dimensions");
+        if (port < 1 || port > 65535 || seconds < 0 || samples < 0)
+            throw std::invalid_argument("invalid limits");
+        std::signal(SIGINT, signal_handler);
+        std::signal(SIGTERM, signal_handler);
+        if (headless && !captures.empty())
+            throw std::invalid_argument("capture requires a window");
+        if (!validate_path.empty()) {
+            auto layout = load_layout(validate_path, assets);
+            std::cout << "Layout and assets valid: " << validate_path << '\n';
+            return 0;
+        }
+        if (workshop_mode) {
+            WorkshopOptions options;
+            options.assets = assets;
+            options.layout = fixed_layout;
+            options.profile = workshop_profile;
+            options.scale = game_scale;
+            options.seconds = seconds;
+            options.samples = samples;
+            options.headless = headless;
+            options.record = record;
+            options.captures = captures;
+            options.sample_file = sample_file;
+            options.sample_data = sample_data;
+            return run_workshop(options, [] { return interrupted != 0; });
+        }
+        auto loaded = load_profiles(profiles);
+#ifdef _WIN32
+        Bytes verified_rom;
+        std::string verified_crc;
+        uint32_t verified_rom_address = 0;
+        std::vector<std::string> verified_core_ids;
+        if (!verified_session_rom.empty()) {
+            const auto size = std::filesystem::file_size(verified_session_rom);
+            if (!size || size > 32 * 1024 * 1024) throw std::invalid_argument("invalid verified ROM size");
+            std::ifstream in(verified_session_rom, std::ios::binary);
+            verified_rom.resize(static_cast<size_t>(size));
+            if (!in.read(reinterpret_cast<char *>(verified_rom.data()), static_cast<std::streamsize>(size)))
+                throw std::runtime_error("cannot read verified session ROM");
+            for (const auto &profile : loaded) if (profile.at("id") == initial_profile) {
+                const auto &spec = profile.at("windows_retroarch_session");
+                auto extension = spec.at("rom_extension").get<std::string>();
+                if (extension.empty() || extension.front() != '.' || extension.find_first_not_of(".abcdefghijklmnopqrstuvwxyz0123456789") != std::string::npos ||
+                    verified_session_rom.filename() != initial_profile + extension)
+                    throw std::invalid_argument("invalid session ROM filename");
+                if (cli::sha1_bytes(verified_rom.data(), verified_rom.size()) != profile.at("sha1"))
+                    throw std::runtime_error("session ROM hash does not match profile");
+                verified_crc = profile.at("crc32").get<std::string>();
+                verified_rom_address = spec.at("rom_address").get<uint32_t>();
+                verified_core_ids = spec.at("core_ids").get<std::vector<std::string>>();
+            }
+            if (verified_crc.empty()) throw std::runtime_error("session profile unavailable");
+        }
+#else
+        if (!verified_session_rom.empty())
+            throw std::invalid_argument("verified sessions are only available on Windows");
+#endif
+        std::string display_title = "RETRO CANVAS";
+        if (!initial_profile.empty()) {
+            bool found = false;
+            for (const auto &profile : loaded) {
+                if (profile.at("id") == initial_profile) {
+                    display_title = profile.at("title").get<std::string>();
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                // A research-only profile may have a designer layout without a live interpreter.
+                // Resolve it explicitly, but keep collection limited to validated loaded profiles.
+                resolve_layout(assets, initial_profile);
+                display_title = initial_profile;
+                std::cerr << "Research-only layout: live memory data is unavailable for "
+                          << initial_profile << '\n';
+            }
+        }
+        std::ofstream log;
+        if (!record.empty()) {
+            if (std::filesystem::exists(record))
+                throw std::runtime_error("record already exists");
+            log.open(record);
+            if (!log)
+                throw std::runtime_error("cannot open record");
+        }
+        if (!captures.empty())
+            std::filesystem::create_directories(captures);
+        std::unique_ptr<Panel> panel;
+        if (!headless)
+            panel = std::make_unique<Panel>(assets, fixed_layout, game_scale, initial_profile);
+        std::atomic<int> render_scale{game_scale};
+        auto scale_polled = std::chrono::steady_clock::now() - std::chrono::seconds(1);
+        std::atomic<bool> running{true}, done{false};
+        std::mutex mutex;
+        Sample latest;
+        auto updated = std::chrono::steady_clock::now();
+        unsigned sequence = 0;
+        const auto start = updated;
+        // Network waits never block SDL's event loop. No emulator/controller/audio code here.
+        std::thread worker([&] {
+            try {
+                UdpReader reader(port, !verified_session_rom.empty());
+#ifdef _WIN32
+                std::unique_ptr<VerifiedSessionReader> verified_reader;
+                if (!verified_rom.empty())
+                    verified_reader = std::make_unique<VerifiedSessionReader>(reader, std::move(verified_rom), verified_crc, initial_profile, verified_rom_address, verified_core_ids);
+                Reader &active_reader = verified_reader ? static_cast<Reader &>(*verified_reader) : static_cast<Reader &>(reader);
+#else
+                Reader &active_reader = reader;
+#endif
+                TransitionRetainer retainer;
+                unsigned count = 0;
+                while (running && !interrupted) {
+                    auto began = std::chrono::steady_clock::now();
+                    if (seconds && began - start >= std::chrono::seconds(seconds))
+                        break;
+                    Sample sample = collect(active_reader, loaded);
+                    auto now = std::chrono::steady_clock::now();
+                    sample = retainer.apply(std::move(sample), now);
+                    auto json = sample.json();
+                    json["elapsed_ms"] =
+                        std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();
+                    json["simulated"] = false;
+                    json["render_scale"] = render_scale.load();
+                    json["duration_ms"] =
+                        std::chrono::duration_cast<std::chrono::milliseconds>(now - began).count();
+                    if (log.is_open()) {
+                        log << json.dump() << '\n';
+                        log.flush();
+                        if (!log)
+                            throw std::runtime_error("record write failed");
+                    }
+                    if (headless)
+                        std::cout << json.dump() << std::endl;
+                    {
+                        std::lock_guard<std::mutex> lock(mutex);
+                        latest = std::move(sample);
+                        updated = now;
+                        ++sequence;
+                    }
+                    if (samples && ++count >= static_cast<unsigned>(samples))
+                        break;
+                    auto next = began + std::chrono::milliseconds(200);
+                    while (running && !interrupted && std::chrono::steady_clock::now() < next)
+                        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                }
+            } catch (const std::exception &error) {
+                std::lock_guard<std::mutex> lock(mutex);
+                latest = {};
+                latest.state = "ERROR";
+                latest.error = error.what();
+                ++sequence;
+            }
+            done = true;
+        });
+        std::set<std::string> captured;
+        bool failed = false;
+        try {
+            while (running && !interrupted) {
+                Sample sample;
+                unsigned generation;
+                {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    sample = latest;
+                    generation = sequence;
+                    // Full verified-session samples take longer because each status
+                    // includes ROM guards. Allow a complete sample without flicker.
+                    const auto stale_after = verified_session_rom.empty() ? std::chrono::milliseconds(1000)
+                                                                         : std::chrono::milliseconds(2000);
+                    if (std::chrono::steady_clock::now() - updated > stale_after) {
+                        sample = {};
+                        sample.state = "DISCONNECTED";
+                        sample.error = "stale sample";
+                    }
+                }
+                if (!sample.profile.empty())
+                    display_title = sample.title;
+                else
+                    sample.title = display_title;
+                if (sample.state == "ERROR") {
+                    std::cerr << sample.error << '\n';
+                    failed = true;
+                }
+                if (panel) {
+                    auto now = std::chrono::steady_clock::now();
+                    if ((game_pid || !game_log.empty()) &&
+                        now - scale_polled >= std::chrono::milliseconds(500)) {
+                        if (auto scale = game_log_scale(game_log, game_width, game_height)) {
+                            if (panel->scale() != *scale)
+                                std::cerr << "Game scale: " << *scale << "x\n";
+                            panel->set_scale(*scale);
+                            render_scale = *scale;
+                        }
+                        scale_polled = now;
+                    }
+                    if (!panel->events())
+                        break;
+                    panel->draw(sample);
+                    std::filesystem::path path;
+                    if (generation && !captures.empty() && captured.insert(sample.state).second)
+                        path = captures / ("panel-" + sample.state + ".png");
+                    panel->capture(path);
+                }
+                if (done)
+                    break;
+                std::this_thread::sleep_for(std::chrono::milliseconds(16));
+            }
+        } catch (...) {
+            running = false;
+            worker.join();
+            throw;
+        }
+        running = false;
+        worker.join();
+        // Worker may have failed immediately before main's last snapshot.
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (latest.state == "ERROR") {
+                std::cerr << latest.error << '\n';
+                failed = true;
+            }
+        }
+        return failed ? 1 : 0;
+    } catch (const std::exception &error) {
+        std::cerr << "Companion: " << error.what() << '\n';
+        return 1;
+    }
+}

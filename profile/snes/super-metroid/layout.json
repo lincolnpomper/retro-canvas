@@ -1,0 +1,102 @@
+{
+  "$schema": "../../component-layout.schema.json",
+  "profile": "snes-super-metroid",
+  "width": 320,
+  "height": 240,
+  "background-color": "#330E16",
+  "components": [
+    {
+      "name": "energy.value",
+      "x": 88,
+      "y": 38
+    },
+    {
+      "name": "energy.bar",
+      "x": 36,
+      "y": 52
+    },
+    {
+      "name": "ammo.missile.value",
+      "x": 80,
+      "y": 84
+    },
+    {
+      "name": "ammo.super_missile.value",
+      "x": 80,
+      "y": 118
+    },
+    {
+      "name": "ammo.power_bomb.value",
+      "x": 80,
+      "y": 152
+    },
+    {
+      "name": "world.location",
+      "x": 36,
+      "y": 182
+    },
+    {
+      "name": "time.value",
+      "x": 36,
+      "y": 194
+    },
+    {
+      "name": "ammo.missile.icon",
+      "x": 36,
+      "y": 80
+    },
+    {
+      "name": "ammo.super_missile.icon",
+      "x": 36,
+      "y": 114
+    },
+    {
+      "name": "ammo.power_bomb.icon",
+      "x": 36,
+      "y": 148
+    }
+  ],
+  "texts": [
+    {
+      "text": "Super Metroid",
+      "x": 36,
+      "y": 8,
+      "color": "#41DCE6",
+      "visible": "always"
+    },
+    {
+      "text": "ENERGY",
+      "x": 36,
+      "y": 36,
+      "color": "#96A5B4",
+      "visible": "data"
+    },
+    {
+      "text": "MISSILES",
+      "x": 36,
+      "y": 72,
+      "color": "#96A5B4",
+      "visible": "data"
+    },
+    {
+      "text": "SUPER MISSILES",
+      "x": 36,
+      "y": 106,
+      "color": "#96A5B4",
+      "visible": "data"
+    },
+    {
+      "text": "POWER BOMBS",
+      "x": 36,
+      "y": 140,
+      "color": "#96A5B4",
+      "visible": "data"
+    }
+  ],
+  "images": [
+    {
+      "image": "images/border.png",
+      "align": "both"
+    }
+  ]
+}

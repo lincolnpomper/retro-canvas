@@ -1,0 +1,209 @@
+import CoreGraphics
+import Foundation
+
+/// State of the inline Workshop editor for one game layout.
+/// Edits change an in-memory `LayoutDraft`; each change writes the draft to a private
+/// temporary file and asks the CLI for a new preview. Failed previews keep the last good one.
+@MainActor
+final class WorkshopEditorModel: ObservableObject {
+    let gameName: String
+    let profile: String
+    let layoutFile: URL
+    let workspace: URL
+
+    @Published private(set) var draft: LayoutDraft?
+    @Published private(set) var preview: CGImage?
+    @Published private(set) var document: LayoutPreviewDocument?
+    @Published private(set) var previewError: String?
+    @Published private(set) var loadError: String?
+    @Published private(set) var editError: String?
+    @Published private(set) var saveError: String?
+    @Published var tab: WorkshopTab = .components
+    @Published private var selections: [WorkshopTab: LayoutDraft.Source] = [:]
+
+    // Transient form input, kept here because the views cannot use `@State` (see WorkshopEditorHost).
+    @Published var newComponentName = ""
+    @Published var newText = ""
+    @Published var newImageName = ""
+    @Published var imageNameInput = ""
+    @Published var confirmingClose = false
+    /// List row under the mouse pointer; its remove button is shown.
+    @Published var hoveredSource: LayoutDraft.Source?
+
+    private let worker: WorkshopPreviewWorker
+    private let draftDirectory: URL
+    @Published private var savedData: Data?
+    /// Bytes of the draft whose preview last rendered; the CLI rejected anything else.
+    @Published private var previewedData: Data?
+    private var generation = 0
+    private var pendingPreview: Task<Void, Never>?
+
+    init(gameName: String, workspace: URL, profile: String, layoutFile: URL, loader: LayoutPreviewLoader = LayoutPreviewLoader()) {
+        self.gameName = gameName
+        self.workspace = workspace
+        self.profile = profile
+        self.layoutFile = layoutFile
+        worker = WorkshopPreviewWorker(loader: loader)
+        draftDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("RetroCanvasWorkshop-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    // MARK: - Lifecycle
+
+    /// Reads the layout once; reappearing views keep the current draft.
+    func open() async {
+        guard draft == nil, loadError == nil else { return }
+        do {
+            let data = try Data(contentsOf: layoutFile)
+            draft = try LayoutDraft(data: data)
+            savedData = data
+        } catch {
+            loadError = L("workshop.load_failed", ["error": String(describing: error)])
+            return
+        }
+        await refreshPreview(using: nil)
+    }
+
+    func close() {
+        pendingPreview?.cancel()
+        try? FileManager.default.removeItem(at: draftDirectory)
+    }
+
+    var isDirty: Bool { draft.map { $0.data != savedData } ?? false }
+
+    /// Only drafts the CLI has accepted and rendered can be saved.
+    var canSave: Bool { isDirty && draft?.data == previewedData }
+
+    // MARK: - Saving
+
+    /// Writes the draft over the layout file. Refuses if the file changed on disk since it was opened,
+    /// so edits made in a text editor or by a workspace update are never silently overwritten.
+    func save() {
+        guard canSave, let data = draft?.data else { return }
+        do {
+            let current = try Data(contentsOf: layoutFile)
+            guard current == savedData else {
+                saveError = L("workshop.changed_on_disk")
+                return
+            }
+            try data.write(to: layoutFile, options: .atomic)
+            savedData = data
+            saveError = nil
+        } catch {
+            saveError = L("workshop.save_failed", ["error": error.localizedDescription])
+        }
+    }
+
+    // MARK: - Lists and selection
+
+    var catalog: [LayoutPreviewDocument.CatalogEntry] {
+        (document?.catalog ?? []).sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+    }
+
+    func entries(in tab: WorkshopTab) -> [LayoutDraft.Entry] {
+        draft?.entries(in: tab.list) ?? []
+    }
+
+    /// Designers see catalog labels, never technical component names.
+    func title(of entry: LayoutDraft.Entry) -> String {
+        guard entry.source.list == .components else { return entry.value }
+        return document?.catalog.first { $0.name == entry.value }?.label ?? entry.value
+    }
+
+    var selectedEntry: LayoutDraft.Entry? {
+        selections[tab].flatMap { draft?.entry(at: $0) }
+    }
+
+    func select(_ source: LayoutDraft.Source?) {
+        selections[tab] = source
+    }
+
+    var selectionFrame: PixelRect? {
+        guard let source = selectedEntry?.source, let document else { return nil }
+        return WorkshopSelectionFrame.frame(of: source, in: document)
+    }
+
+    // MARK: - Edits
+
+    func addComponent(_ name: String) { add { try $0.addComponent(name) } }
+
+    func addText(_ text: String) { add { try $0.addText(WorkshopInputRules.sanitizedText(text)) } }
+
+    func addImage(_ name: String) {
+        guard WorkshopInputRules.isValidImageName(name) else { editError = L("workshop.image_name_invalid"); return }
+        add { try $0.addImage(name) }
+    }
+
+    func remove(_ source: LayoutDraft.Source) {
+        edit { $0.remove(source) }
+        if selections[tab] == source { selections[tab] = nil }
+    }
+
+    func setPosition(_ source: LayoutDraft.Source, x: Int, y: Int) {
+        edit { $0.setPosition(source, x: x, y: y) }
+    }
+
+    func setText(_ source: LayoutDraft.Source, text: String) {
+        edit { $0.setText(source, text: WorkshopInputRules.sanitizedText(text)) }
+    }
+
+    func setImageName(_ source: LayoutDraft.Source, name: String) {
+        guard WorkshopInputRules.isValidImageName(name) else { return }
+        edit { $0.setImageName(source, name: name) }
+    }
+
+    private func add(_ change: (inout LayoutDraft) throws -> LayoutDraft.Source) {
+        guard var updated = draft else { return }
+        do {
+            let source = try change(&updated)
+            draft = updated
+            selections[tab] = source
+            draftChanged()
+        } catch {
+            editError = String(describing: error)
+        }
+    }
+
+    private func edit(_ change: (inout LayoutDraft) -> Void) {
+        guard var updated = draft else { return }
+        change(&updated)
+        guard updated != draft else { return }
+        draft = updated
+        draftChanged()
+    }
+
+    // MARK: - Preview
+
+    private func draftChanged() {
+        editError = nil
+        pendingPreview?.cancel()
+        pendingPreview = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled, let self, let draft = self.draft else { return }
+            await self.refreshPreview(using: draft)
+        }
+    }
+
+    private func refreshPreview(using draft: LayoutDraft?) async {
+        generation += 1
+        let current = generation
+        let data = draft?.data ?? savedData
+        do {
+            var layout: URL?
+            if let draft {
+                try FileManager.default.createDirectory(at: draftDirectory, withIntermediateDirectories: true)
+                let file = draftDirectory.appendingPathComponent("layout.json")
+                try draft.data.write(to: file, options: .atomic)
+                layout = file
+            }
+            let result = try await worker.preview(workspace: workspace, profile: profile, layout: layout)
+            guard current == generation else { return }
+            document = result.document
+            preview = result.image
+            previewError = nil
+            previewedData = data
+        } catch {
+            guard current == generation else { return }
+            previewError = String(describing: error)
+        }
+    }
+}

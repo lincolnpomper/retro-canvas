@@ -1,0 +1,83 @@
+#include "layout_preview.hpp"
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+namespace fs = std::filesystem;
+using companion::Json;
+namespace {
+void check(bool condition, const std::string &message) {
+    if (!condition) throw std::runtime_error(message);
+}
+const Json &find(const Json &elements, const std::string &id) {
+    for (const auto &e : elements)
+        if (e.at("id") == id) return e;
+    throw std::runtime_error("missing element " + id);
+}
+} // namespace
+
+int main() {
+    const fs::path workspace = TEST_SOURCE_DIR;
+    auto temp = fs::temp_directory_path() /
+                ("retro-layout-preview-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    try {
+        check(companion::preview::component_label("ammo.missile.bar", "ammo / missile / bar") == "Ammo missile bar", "label from description");
+        check(companion::preview::component_label("time.value", "") == "Time value", "label from name");
+
+        auto layout_file = workspace / "profile/gba/metroid-fusion/layout.json";
+        Json raw;
+        { std::ifstream in(layout_file); in >> raw; }
+        auto preview = companion::preview::build(workspace, layout_file);
+        check(preview.at("version") == 1 && preview.at("profile") == "gba-metroid-fusion", "header");
+        check(preview.at("canvas").at("width") == 320 && preview.at("canvas").at("x") == 0, "canvas size");
+        check(preview.at("canvas").at("background_color") == "#090E16FF", "background color");
+        check(fs::is_regular_file(preview.at("font").at("file").get<std::string>()), "font file");
+        const auto &elements = preview.at("elements");
+        check(elements.size() == raw.value("images", Json::array()).size() + raw.at("components").size() +
+                                     raw.at("texts").size(), "one element per layout entry");
+
+        const auto &bar = find(elements, "energy_bar");
+        check(bar.at("type") == "image_bar" && bar.at("visible") == true, "energy bar visible");
+        check(bar.at("source") == Json{{"list", "components"}, {"index", 1}, {"container", nullptr}}, "bar source");
+        check(bar.at("fill_width").get<int>() >= 0 && bar.at("fill_width") <= bar.at("width"), "bar fill range");
+        check(fs::is_regular_file(bar.at("file").get<std::string>()) &&
+                  fs::is_regular_file(bar.at("empty_file").get<std::string>()), "bar files");
+
+        const auto &title = find(elements, "__text_0");
+        check(title.at("text") == "Metroid Fusion" && title.at("color") == "#41DCE6FF", "fixed text");
+        check(find(elements, "energy_value").at("text").get<std::string>().find(" / ") != std::string::npos,
+              "dynamic text formatted with sample data");
+
+        bool listed = false;
+        for (const auto &entry : preview.at("catalog"))
+            if (entry.at("name") == "energy.bar") listed = entry.at("label") == "Energy bar" && entry.at("type") == "image_bar";
+        check(listed, "catalog entry");
+
+        // An unsaved layout outside the package resolves assets through the profile index.
+        fs::create_directories(temp);
+        auto draft = temp / "draft.json";
+        Json edited = {{"profile", "gba-metroid-fusion"}, {"width", 320}, {"height", 240},
+                       {"components", {{{"name", "energy.bar"}, {"x", 20}, {"y", 30}}}},
+                       {"containers", {{{"x", 10}, {"y", 100}, {"texts", {{{"text", "HELLO"}, {"x", 2}}}}}}}};
+        { std::ofstream out(draft); out << edited.dump(); }
+        auto moved = companion::preview::build(workspace, draft).at("elements");
+        check(moved.size() == 2, "draft element count");
+        check(find(moved, "energy_bar").at("x") == 20 && find(moved, "energy_bar").at("y") == 30, "draft position");
+        const auto &nested = find(moved, "__text_0");
+        check(nested.at("x") == 12 && nested.at("y") == 100, "container offset");
+        check(nested.at("source") == Json{{"list", "texts"}, {"index", 0}, {"container", 0}}, "container source");
+
+        edited["components"] = Json::array({{{"name", "missing.component"}}});
+        { std::ofstream out(draft); out << edited.dump(); }
+        bool rejected = false;
+        try { companion::preview::build(workspace, draft); } catch (const std::exception &) { rejected = true; }
+        check(rejected, "unknown component rejected");
+        fs::remove_all(temp);
+        std::cout << "layout preview tests passed\n";
+        return 0;
+    } catch (const std::exception &error) {
+        fs::remove_all(temp);
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Retro Canvas Command Center — Updated Prototype</title>
+<style>
+  :root { color-scheme: light dark; font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: light-dark(#efefed, #121316); color: light-dark(#22242a, #f1f1f3); }
+  button { font: inherit; cursor: pointer; }
+  #app { --surface: light-dark(#fff, #202126); --panel: light-dark(#f6f6f4, #191a1e); --ink: light-dark(#22242a, #f1f1f3); --muted: light-dark(#737780, #a5a8b0); --line: light-dark(#e4e5e3, #383a41); --selected: light-dark(#e9e7f2, #302d3d); --accent: light-dark(#6553a2, #b9a8ec); display: grid; grid-template-columns: 248px minmax(0, 1fr); max-width: 1180px; min-height: 740px; margin: auto; overflow: hidden; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 18px 60px #0002; }
+  #app button { color: inherit; }
+  .sidebar { display: flex; flex-direction: column; min-width: 0; padding: 20px 14px 14px; background: var(--panel); border-right: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 2px 9px 24px; font-size: 13px; font-weight: 680; }
+  .brand-icon { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 8px; background: #7462b4; color: white; font-size: 19px; }
+  .brand small { display: block; margin-top: 2px; color: var(--muted); font-size: 9px; font-weight: 600; letter-spacing: .13em; }
+  .side-title { display: flex; justify-content: space-between; padding: 0 10px 9px; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .11em; }
+  .filter-row { display: flex; gap: 5px; padding: 0 7px 12px; }
+  .filter { border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: transparent; color: var(--muted) !important; font-size: 10px; }
+  .filter.active { border-color: transparent; background: var(--selected); color: var(--ink) !important; }
+  .game-list { display: grid; gap: 3px; }
+  .game { display: flex; width: 100%; align-items: center; gap: 10px; border: 0; border-radius: 8px; padding: 9px; background: transparent; text-align: left; }
+  .game:hover { background: color-mix(in srgb, var(--selected) 55%, transparent); }
+  .game.selected { background: var(--selected); }
+  .game-icon { display: grid; width: 30px; height: 30px; flex: none; place-items: center; border-radius: 7px; background: var(--surface); color: var(--accent); font-size: 10px; font-weight: 750; }
+  .game-label { min-width: 0; }
+  .game-name,.game-system { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .game-name { font-size: 11px; font-weight: 620; }
+  .game-system { margin-top: 3px; color: var(--muted); font-size: 10px; }
+  .side-bottom { display: grid; gap: 8px; margin-top: auto; padding: 18px 8px 0; }
+  .side-link { display: flex; align-items: center; gap: 9px; border: 0; padding: 7px 3px; background: none; color: var(--muted) !important; text-align: left; font-size: 11px; }
+  .workspace-path { overflow: hidden; padding: 10px 11px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+  .main { min-width: 0; padding: 28px 34px 26px; }
+  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 11px; }
+  .toolbar .crumb { font-weight: 650; letter-spacing: .08em; }
+  .icon-button { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; background: var(--surface); font-size: 11px; }
+  .heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin: 29px 0 22px; }
+  .eyebrow { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .12em; }
+  h1,h2,p { margin: 0; }
+  h1 { margin-top: 6px; font-size: 29px; letter-spacing: -.035em; }
+  .subtitle { margin-top: 7px; color: var(--muted); font-size: 12px; }
+  .badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; padding-top: 5px; }
+  .badge { border: 1px solid var(--line); border-radius: 20px; padding: 6px 9px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+  .badge.ready { border-color: color-mix(in srgb, #38865c 30%, var(--line)); color: light-dark(#267246, #8fd6aa); }
+  .workshop { display: grid; grid-template-columns: 190px minmax(0,1fr); align-items: center; gap: 24px; padding: 20px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); }
+  .art { display: grid; height: 132px; place-items: center; border-radius: 8px; background: light-dark(#e5e1ed, #302d3b); }
+  .screen { display: grid; width: 131px; min-height: 95px; grid-template-columns: 1fr auto; align-content: center; gap: 6px 9px; padding: 10px; border: 4px solid #b7a3bf; outline: 2px solid #574961; background: #211a2b; color: #eee8f0; font: 8px ui-monospace, SFMono-Regular, Menlo, monospace; box-shadow: 0 5px 16px #0004; }
+  .screen span { color: #a7aec4; }
+  .screen b { text-align: right; }
+  .screen .meter { grid-column: 1 / 3; height: 5px; background: #554650; }
+  .screen .meter i { display: block; width: 78%; height: 100%; background: #d7bb79; }
+  .screen .room { grid-column: 1 / 3; color: #81d1c7; }
+  .workshop h2 { margin: 5px 0 7px; font-size: 17px; }
+  .workshop p { max-width: 440px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+  .workshop-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .primary { border: 0; border-radius: 7px; padding: 9px 13px; background: #7462b4; color: white !important; font-size: 11px; font-weight: 650; }
+  .note { color: var(--muted); font-size: 10px; }
+  .validation { margin-top: 11px; border: 1px solid color-mix(in srgb, #c58b32 35%, var(--line)); border-radius: 8px; background: color-mix(in srgb, #e0a944 9%, var(--surface)); }
+  .validation summary { padding: 10px 12px; color: light-dark(#77551e, #e7c783); cursor: pointer; font-size: 11px; font-weight: 620; }
+  .validation p { padding: 0 12px 11px 29px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+  .section-heading { display: flex; align-items: baseline; justify-content: space-between; margin: 26px 0 11px; }
+  .section-heading h2 { font-size: 14px; }
+  .section-heading span { color: var(--muted); font-size: 9px; font-weight: 650; letter-spacing: .12em; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .action { display: flex; min-width: 0; align-items: center; gap: 11px; border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: var(--surface); text-align: left; }
+  .action:hover { background: var(--panel); }
+  .action-icon { display: grid; width: 31px; height: 31px; flex: none; place-items: center; border-radius: 7px; background: var(--selected); color: var(--accent); font-size: 15px; }
+  .action-copy { min-width: 0; }
+  .action strong,.action small { display: block; }
+  .action strong { font-size: 11px; }
+  .action small { margin-top: 4px; color: var(--muted); font-size: 10px; line-height: 1.35; }
+  .arrow { margin-left: auto; color: var(--muted); }
+  .dev { margin-top: 19px; border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 11px; }
+  .dev summary { cursor: pointer; }
+  .dev-buttons { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; }
+  .dev-buttons button { border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; background: var(--surface); font-size: 10px; }
+  .feedback { min-height: 16px; margin-top: 14px; color: var(--muted); font-size: 10px; }
+  @media (max-width: 780px) { body { padding: 10px; } #app { grid-template-columns: 190px minmax(0,1fr); } .main { padding: 22px 20px; } .workshop { grid-template-columns: 145px minmax(0,1fr); gap: 15px; } .art { height: 115px; } }
+  @media (max-width: 600px) { #app { display: block; } .sidebar { border-right: 0; border-bottom: 1px solid var(--line); padding: 14px; } .brand { padding-bottom: 15px; } .side-title,.filter-row,.side-bottom { display: none; } .game-list { grid-template-columns: repeat(2,minmax(0,1fr)); } .main { padding: 20px 16px; } .heading { display: block; } .badges { justify-content: flex-start; margin-top: 12px; } .workshop { grid-template-columns: 1fr; } .art { height: 110px; } .actions { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div id="app" aria-label="Retro Canvas Command Center prototype">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-icon">▦</span><span>Retro Canvas<small>COMMAND CENTER</small></span></div>
+    <div class="side-title">ALL SYSTEMS <span id="game-count">6</span></div>
+    <div class="filter-row" aria-label="Filter games by system">
+      <button class="filter active" data-filter="All">All</button>
+      <button class="filter" data-filter="SNES">SNES</button>
+      <button class="filter" data-filter="GBA">GBA</button>
+    </div>
+    <nav class="game-list" aria-label="Available games"></nav>
+    <div class="side-bottom">
+      <button class="side-link" data-action="Settings">⚙ &nbsp; Settings</button>
+      <div class="workspace-path" title="Workspace folder">⌁ &nbsp; ~/Documents/Retro-Canvas</div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="toolbar"><span class="crumb">GAMES <span> / </span> <span id="crumb">METROID FUSION</span></span><button class="icon-button" data-action="Refresh games">↻ <span>Refresh games</span></button></div>
+    <header class="heading">
+      <div><div class="eyebrow" id="system">GAME BOY ADVANCE</div><h1 id="game-name">Metroid Fusion</h1><p class="subtitle">Game layout and tools</p></div>
+      <div class="badges"><span class="badge ready" id="support-badge">● Live game supported</span><span class="badge">Workshop available</span></div>
+    </header>
+    <section class="workshop">
+      <div class="art" aria-hidden="true"><div class="screen"><span>ENERGY</span><b>99 / 99</b><div class="meter"><i></i></div><span>MISSILES</span><b>25 / 30</b><span class="room">AREA 1 / ROOM 04</span></div></div>
+      <div>
+        <div class="eyebrow">WORKSHOP</div><h2>Preview your layout</h2>
+        <p>See the panel with simulated game data. Changes to the layout, component catalog, images, or sample data update the preview automatically.</p>
+        <div class="workshop-actions"><button class="primary" data-action="Open Workshop">▶ &nbsp; Open Workshop</button><span class="note">No ROM needed for preview</span></div>
+      </div>
+    </section>
+    <details class="validation">
+      <summary>⚠ &nbsp; Example validation warning · 2 issues</summary>
+      <p><strong>components[2]</strong> — component extends beyond the canvas.<br><strong>images[1]</strong> — referenced PNG was not found. Fix these in the layout files, then save to recheck.</p>
+    </details>
+    <div class="section-heading"><h2>Game tools</h2><span>DESIGN &amp; TEST</span></div>
+    <section class="actions" aria-label="Game tools">
+      <button class="action" data-action="Open Files"><span class="action-icon">▤</span><span class="action-copy"><strong>Open Files</strong><small>Layout, component catalog, images, and sample data</small></span><span class="arrow">↗</span></button>
+      <button class="action" data-action="Test with game"><span class="action-icon">▷</span><span class="action-copy"><strong>Test with game</strong><small id="test-detail">Launch with a verified ROM and optional save</small></span><span class="arrow">→</span></button>
+      <button class="action" data-action="Capture screens"><span class="action-icon">▣</span><span class="action-copy"><strong>Capture screens</strong><small>Capture the Mac or connected console screens</small></span><span class="arrow">→</span></button>
+      <button class="action" data-action="Manage Test Sessions"><span class="action-icon">◷</span><span class="action-copy"><strong>Manage Test Sessions</strong><small>Review or move completed sessions to Trash</small></span><span class="arrow">→</span></button>
+    </section>
+    <details class="dev"><summary>Developer tools</summary><div class="dev-buttons"><button data-action="Build app">Build app</button><button data-action="Run tests">Run tests</button><button data-action="Validate all layouts">Validate all layouts</button><button data-action="Deploy to console">Deploy to console</button></div></details>
+    <div id="feedback" class="feedback" aria-live="polite">Prototype only — controls do not execute commands or change files.</div>
+  </main>
+</div>
+<script>
+(() => {
+  const root = document.getElementById("app");
+  const games = [
+    { name: "Super Metroid", system: "SNES", initials: "SM", live: true },
+    { name: "Super Mario World", system: "SNES", initials: "MW", live: true },
+    { name: "Metroid Fusion", system: "GBA", initials: "MF", live: true },
+    { name: "Metroid Zero Mission", system: "GBA", initials: "ZM", live: true },
+    { name: "Fire Emblem: The Sacred Stones", system: "GBA", initials: "FE", live: true },
+    { name: "Yoshi’s Island", system: "SNES", initials: "YI", live: false }
+  ];
+  const list = root.querySelector(".game-list");
+  let selected = 2;
+  let filter = "All";
+  function render() {
+    list.replaceChildren();
+    const visibleGames = games.map((game, index) => ({ game, index })).filter(({ game }) => filter === "All" || game.system === filter);
+    visibleGames.forEach(({ game, index }) => {
+      const button = document.createElement("button");
+      button.className = "game" + (index === selected ? " selected" : "");
+      button.setAttribute("aria-pressed", String(index === selected));
+      button.innerHTML = `<span class="game-icon">${game.initials}</span><span class="game-label"><span class="game-name"></span><span class="game-system">${game.system}</span></span>`;
+      button.querySelector(".game-name").textContent = game.name;
+      button.addEventListener("click", () => { selected = index; render(); feedback(`Selected ${game.name}.`); });
+      list.append(button);
+    });
+    document.getElementById("game-count").textContent = String(visibleGames.length);
+    const game = games[selected];
+    document.getElementById("game-name").textContent = game.name;
+    document.getElementById("crumb").textContent = game.name.toUpperCase();
+    document.getElementById("system").textContent = game.system === "SNES" ? "SUPER NINTENDO" : "GAME BOY ADVANCE";
+    document.getElementById("support-badge").textContent = game.live ? "● Live game supported" : "Workshop only";
+    document.getElementById("support-badge").classList.toggle("ready", game.live);
+    document.getElementById("test-detail").textContent = game.live ? "Launch with a verified ROM and optional save" : "Live game testing is not enabled for this profile";
+    document.querySelector(".validation").open = false;
+  }
+  function feedback(message) { root.querySelector("#feedback").textContent = message + " Prototype only — no command was executed."; }
+  root.querySelectorAll(".filter").forEach(button => button.addEventListener("click", () => {
+    filter = button.dataset.filter;
+    root.querySelectorAll(".filter").forEach(item => item.classList.toggle("active", item === button));
+    render();
+  }));
+  root.querySelectorAll("[data-action]").forEach(button => button.addEventListener("click", () => feedback(`${button.dataset.action} · ${games[selected].name}`)));
+  render();
+})();
+</script>
+</body>
+</html>

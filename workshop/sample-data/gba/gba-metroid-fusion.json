@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "profile": "gba-metroid-fusion",
+  "title": "Metroid Fusion",
+  "values": {
+    "energy": 399,
+    "max_energy": 499,
+    "missiles": 67,
+    "max_missiles": 70,
+    "power_bombs": 10,
+    "max_power_bombs": 10,
+    "area": 4,
+    "room": 1,
+    "hours": 1,
+    "minutes": 23,
+    "seconds": 45
+  }
+}

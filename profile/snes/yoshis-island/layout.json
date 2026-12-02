@@ -1,0 +1,85 @@
+{
+  "$schema": "../../component-layout.schema.json",
+  "profile": "snes-yoshis-island",
+  "width": 320,
+  "height": 240,
+  "background-color": "#182D25",
+  "images": [],
+  "components": [
+    {
+      "name": "session.status",
+      "x": 16,
+      "y": 32
+    },
+    {
+      "name": "session.message",
+      "x": 16,
+      "y": 48
+    }
+  ],
+  "containers": [
+    {
+      "x": 24,
+      "y": 80,
+      "components": [
+        {
+          "name": "stars.value",
+          "x": 0,
+          "y": 12
+        }
+      ],
+      "texts": [
+        {
+          "text": "STARS",
+          "color": "#C0D1B7",
+          "visible": "data"
+        }
+      ]
+    },
+    {
+      "x": 120,
+      "y": 80,
+      "components": [
+        {
+          "name": "red_coins.value",
+          "x": 0,
+          "y": 12
+        }
+      ],
+      "texts": [
+        {
+          "text": "RED COINS",
+          "color": "#C0D1B7",
+          "visible": "data"
+        }
+      ]
+    },
+    {
+      "x": 240,
+      "y": 80,
+      "components": [
+        {
+          "name": "flowers.value",
+          "x": 0,
+          "y": 12
+        }
+      ],
+      "texts": [
+        {
+          "text": "FLOWERS",
+          "color": "#C0D1B7",
+          "visible": "data"
+        }
+      ]
+    }
+  ],
+  "texts": [
+    {
+      "text": "Yoshi's Island",
+      "x": 16,
+      "y": 16,
+      "color": "#8DE69D",
+      "visible": "always"
+    }
+  ]
+}

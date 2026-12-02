@@ -1,0 +1,146 @@
+# Windows Command Center
+
+The C++/WinUI development preview can browse workspace games, validate layouts,
+and launch the [Workshop](../../docs/WORKSHOP.md). Use a development checkout;
+there is no release installer. See [Windows progress](../WINDOWS_PROGRESS.md)
+for the feature matrix, verification history, and remaining work.
+
+## Set up the toolchains
+
+1. Install Visual Studio Build Tools with the C++ desktop workload, an x64 MSVC
+   toolset and a Windows SDK, plus Git, CMake, Ninja, and MSYS2.
+2. Install [WinApp CLI](https://github.com/microsoft/WinAppCli) with
+   `winget install --id Microsoft.WinAppCli --exact --source winget`.
+   In a new x64 Visual Studio developer command prompt, check `where winapp`
+   and `winapp --version`.
+3. In an MSYS2 UCRT64 terminal, install the core, CLI, panel, and artwork tools:
+
+   ```sh
+   pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-sdl2-compat mingw-w64-ucrt-x86_64-lua mingw-w64-ucrt-x86_64-librsvg
+   ```
+
+`rsvg-convert` rasterizes the shared SVG artwork during the UI build. Make it
+available to the UI build without putting UCRT64's compiler or linker ahead
+of MSVC on PATH. Python is optional; when found it enables additional tests,
+some of which have Windows path and encoding limitations.
+
+The first UI configuration runs `winapp restore` if `.winapp` is missing.
+It requires internet access, restores the versions in `winapp.yaml`, and may
+update the NuGet cache and install the required Windows App SDK runtime.
+Run `winapp restore` manually in this directory after changing `winapp.yaml`,
+or set `WINAPP_SDK_DIR` to an existing separately managed SDK.
+
+## Build and test
+
+From PowerShell at the repository root, build the core, CLI, panel and WinUI app:
+
+```powershell
+.\scripts\build-windows.ps1
+```
+
+Add `-Test` to run the native C++ and WinUI tests (Python tests are excluded).
+Use `-Jobs 8` to change build parallelism, or `-UcrtBin` for a nonstandard
+MSYS2 UCRT64 installation. The script finds Visual Studio with `vswhere` and
+sets up MSVC separately from UCRT64. Close the app before rebuilding its
+executable. The first UI configuration may restore the Windows App SDK as
+explained above.
+
+Keep the two build directories separate because they use different compilers.
+Incremental builds reuse them; if a cache was configured for the wrong compiler,
+use a fresh directory for that build. The preview locates
+`build/native/retro-canvas-cli.exe` relative to the development repository and
+adds the standard UCRT64 runtime directory to its own PATH when it finds the
+CLI. Nonstandard MSYS2 runtime locations must already be on PATH.
+
+## Build the console binaries
+
+`powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-rocknix.ps1`
+builds the three ROCKNIX Linux ARM64 binaries needed for deployment in
+`build/rocknix` without Python, using the same Docker image as the Mac build.
+Use `-WithCli` to additionally build the optional Linux command-line tool.
+The Docker CLI needs a running Linux container engine (local or remote) with
+ARM64 emulation; the CLI alone is insufficient. `-Jobs` controls parallelism
+(default 2),
+`-Image` selects an existing image and `-Output` selects another output folder.
+Use `-Wsl` to call Docker inside the Ubuntu WSL distribution directly, without
+Docker Desktop. `-WslDistribution` selects another WSL distribution. That
+distribution needs Docker Engine, Docker Buildx and ARM64 binfmt emulation.
+This build does not yet integrate console deployment into the Windows app.
+
+## Prepare the two development packages
+
+Run `.\scripts\build-windows.ps1 -Package` after building the tools. It creates
+`build/native/package-full` and `build/native/package-lite`; neither is an
+installer or a release. The script refuses to overwrite an existing package.
+
+Both contain the same native application, CLI, panel, workspace template, and
+UCRT libraries. The full package additionally includes the Microsoft-signed
+Windows App SDK 1.8.6 x64 runtime installer, downloaded from Microsoft and
+verified by SHA-256 and Authenticode. The lite package requires a compatible
+shared Windows App SDK runtime already installed. Its bootstrapper checks for
+a matching runtime at launch. The two packages do not require .NET.
+
+The runtime installer is included but is not run by these development folders.
+For offline
+packaging, run `scripts/package-windows.ps1` with `-RuntimeInstaller` pointing
+to the verified official installer and select `-Variant Full`.
+
+## Build Windows installers
+
+After preparing both package folders, install Inno Setup 6 or 7 and run
+`.\scripts\build-installer-windows.ps1 -Version 0.0.0-dev`. The resulting
+full and lite x64 installers are in `build/native/installers`. Use
+`-InnoCompiler <path>` if ISCC.exe is not in a standard location or on PATH.
+Existing installers are not overwritten. The package build needs to be repeated
+after changing application files; the installer script uses the existing folders.
+
+Both variants install per user and share an application identity, so either can
+update the other. The full installer includes the Microsoft runtime installer and
+runs it when the compatible runtime is absent. Lite checks the same minimum
+runtime version as the application and directs users to Full if it is missing.
+Neither removes the shared runtime on uninstall. Windows 11 x64 is the current
+target. These development installers are unsigned and require clean-machine,
+licensing, upgrade and signing validation before release. First-run workspace
+creation uses the Windows local application data folder, normally outside
+OneDrive. If no settings exist, the installed app creates `Retro-Canvas` there
+from its template, including directories for
+layout projects, test sessions and screenshots. An existing valid workspace is
+reused without changing its files; an unrelated existing folder is left alone
+and the app asks the user to choose a workspace in Settings. Existing settings
+are respected. Workspace upgrades and backups are not implemented yet.
+
+## Use the preview
+
+Run `build/native/windows-ui/RetroCanvasCommandCenter.exe` from the development checkout.
+
+- **Workspace:** Use Settings to select an existing workspace. To create one,
+  enter a new folder outside the checkout whose parent already exists, then
+  confirm. The preview stages profiles and sample data from the checkout before
+  creating the folder. Close Workshop and any game test before switching.
+  If saving Settings fails after creation, the folder remains available to select.
+- **Workshop:** Select a game and open Workshop to preview its layout. Only one
+  Workshop can run at a time. Open the game files from the app and use its layout
+  validation status to check the selected layout.
+- **Game test:** Choose an extracted ROM, an optional save, and a scale in the
+  game's settings. See the [feature matrix](../WINDOWS_PROGRESS.md#comparison-with-macos)
+  for supported profiles and limits. The CLI requires `--experimental`, an
+  explicit game ID, and a bounded duration. Sessions retain copies of the game
+  files; they do not play against the original save.
+- **Sessions:** The session manager rechecks identity, profile, and process
+  status before requesting the Recycle Bin. Missing or inaccessible PIDs and
+  reused PIDs can block an inactive session. If recycling is unavailable,
+  Windows is asked to warn before permanent deletion.
+
+If neither RetroArch path is configured, the preview suggests the first
+`retroarch.exe` with an adjacent `cores` directory it finds in the user's AppData
+`RetroArch` or `Programs/RetroArch` folders, `Games/RetroArch` or `RetroArch` on
+the system drive, or Steam's default Program Files location. It does not save
+the suggestion automatically or override explicit paths. For a custom Steam
+library or portable install, choose paths manually. Discovery does not establish
+compatibility: the experimental launcher requires a RetroArch build supporting
+`network_cmd_bind_address` and checks that the session UDP endpoint binds to
+`127.0.0.1`. The tested Steam build is not compatible.
+
+The selected game warning identifies missing program and core files, links to
+Settings when appropriate, and offers Recheck. These checks verify paths and file presence, not binary compatibility,
+permissions or network availability; the game launcher checks those at start.

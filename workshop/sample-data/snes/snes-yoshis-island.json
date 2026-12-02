@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "profile": "snes-yoshis-island",
+  "title": "Yoshi's Island",
+  "values": {
+    "stars": 10,
+    "red_coins": 4,
+    "flowers": 1
+  }
+}

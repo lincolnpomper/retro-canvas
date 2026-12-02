@@ -1,0 +1,4 @@
+interface:
+  display_name: "Retro Canvas Game Profile"
+  short_description: "Research and validate a new game profile"
+  default_prompt: "Use $retro-canvas-game-profile to research and implement support for a game."

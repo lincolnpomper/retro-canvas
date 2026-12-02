@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="160"
+   height="110"
+   viewBox="0 0 160 110"
+   version="1.1"
+   id="svg9"
+   sodipodi:docname="gba-metroid-zero-mission.svg"
+   inkscape:version="1.4.4 (dcaf3e7, 2026-05-05)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs9" />
+  <sodipodi:namedview
+     id="namedview9"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="5.5"
+     inkscape:cx="79.181818"
+     inkscape:cy="55"
+     inkscape:window-width="1663"
+     inkscape:window-height="932"
+     inkscape:window-x="252"
+     inkscape:window-y="30"
+     inkscape:window-maximized="0"
+     inkscape:current-layer="svg9" />
+  <rect
+     x="5"
+     y="4"
+     width="150"
+     height="102"
+     fill="#597a64"
+     id="rect1"
+     style="font-family:Menlo, monospace" />
+  <rect
+     x="9"
+     y="8"
+     width="142"
+     height="94"
+     fill="#0d1a17"
+     id="rect2"
+     style="font-family:Menlo, monospace" />
+  <text
+     x="17"
+     y="19.799999"
+     font-size="8px"
+     fill="#b5d879"
+     font-weight="bold"
+     id="text2"
+     style="font-family:Menlo, monospace">ZERO MISSION</text>
+  <text
+     x="17"
+     y="34.950001"
+     font-size="7px"
+     fill="#edeaf2"
+     id="text3"
+     style="font-family:Menlo, monospace">ENERGY</text>
+  <text
+     x="91"
+     y="34.950001"
+     font-size="7px"
+     fill="#edeaf2"
+     id="text4"
+     style="font-family:Menlo, monospace">399 / 499</text>
+  <rect
+     x="17"
+     y="41"
+     width="121"
+     height="5"
+     fill="#3c4054"
+     id="rect4"
+     style="font-family:Menlo, monospace" />
+  <rect
+     x="17"
+     y="41"
+     width="96.800003"
+     height="5"
+     fill="#9acb69"
+     id="rect5"
+     style="font-family:Menlo, monospace" />
+  <text
+     x="17"
+     y="60.950001"
+     font-size="7px"
+     fill="#edeaf2"
+     id="text5"
+     style="font-family:Menlo, monospace">MISSILES</text>
+  <text
+     x="98"
+     y="60.950001"
+     font-size="7px"
+     fill="#edeaf2"
+     id="text6"
+     style="font-family:Menlo, monospace">67 / 70</text>
+  <text
+     x="17"
+     y="73.949997"
+     font-size="7px"
+     fill="#edeaf2"
+     id="text7"
+     style="font-family:Menlo, monospace">SUPER MISSILES</text>
+  <text
+     x="98"
+     y="73.949997"
+     font-size="7px"
+     fill="#edeaf2"
+     id="text8"
+     style="font-family:Menlo, monospace">15 / 20</text>
+  <text
+     x="17"
+     y="91.949997"
+     font-size="7px"
+     fill="#91dfbd"
+     font-weight="bold"
+     id="text9"
+     style="font-family:Menlo, monospace">BRINSTAR</text>
+</svg>

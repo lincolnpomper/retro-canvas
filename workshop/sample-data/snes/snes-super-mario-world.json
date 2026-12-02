@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "profile": "snes-super-mario-world",
+  "title": "Super Mario World",
+  "values": {
+    "lives": 5,
+    "coins": 12,
+    "score": 12340,
+    "time": 284,
+    "powerup": 1,
+    "item_box": 4,
+    "level": 41,
+    "dragon_coins": 2
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "profile": "gba-metroid-zero-mission",
+  "components": {
+    "session.status": {
+      "type": "text",
+      "text": "{state}",
+      "color": "#96A5B4",
+      "visible": "always",
+      "description": "session / status"
+    },
+    "energy.value": {
+      "type": "text",
+      "text": "{energy} / {max_energy}",
+      "color": "#EBF0F5",
+      "visible": "data",
+      "description": "energy / value"
+    },
+    "energy.bar": {
+      "type": "image_bar",
+      "field": "energy",
+      "maximum": "max_energy",
+      "visible": "data",
+      "file": "images/energy-bar-full.png",
+      "empty_file": "images/energy-bar-empty.png",
+      "description": "energy / bar"
+    },
+    "ammo.missile.value": {
+      "type": "text",
+      "text": "{missiles} / {max_missiles}",
+      "color": "#EBF0F5",
+      "visible": "data",
+      "description": "ammo / missile / value"
+    },
+    "ammo.missile.bar": {
+      "type": "image_bar",
+      "field": "missiles",
+      "maximum": "max_missiles",
+      "visible": "data",
+      "file": "images/ammo-missile-bar-full.png",
+      "empty_file": "images/ammo-missile-bar-empty.png",
+      "description": "ammo / missile / bar"
+    },
+    "ammo.super_missile.value": {
+      "type": "text",
+      "text": "{supers} / {max_supers}",
+      "color": "#EBF0F5",
+      "visible": "data",
+      "description": "ammo / super_missile / value"
+    },
+    "ammo.super_missile.bar": {
+      "type": "image_bar",
+      "field": "supers",
+      "maximum": "max_supers",
+      "visible": "data",
+      "file": "images/ammo-super-missile-bar-full.png",
+      "empty_file": "images/ammo-super-missile-bar-empty.png",
+      "description": "ammo / super_missile / bar"
+    },
+    "ammo.power_bomb.value": {
+      "type": "text",
+      "text": "{power_bombs} / {max_power_bombs}",
+      "color": "#EBF0F5",
+      "visible": "data",
+      "description": "ammo / power_bomb / value"
+    },
+    "ammo.power_bomb.bar": {
+      "type": "image_bar",
+      "field": "power_bombs",
+      "maximum": "max_power_bombs",
+      "visible": "data",
+      "file": "images/ammo-power-bomb-bar-full.png",
+      "empty_file": "images/ammo-power-bomb-bar-empty.png",
+      "description": "ammo / power_bomb / bar"
+    },
+    "world.location": {
+      "type": "text",
+      "text": "AREA {area} / ROOM {room}",
+      "color": "#96A5B4",
+      "visible": "data",
+      "description": "world / location"
+    },
+    "time.value": {
+      "type": "text",
+      "text": "TIME {hours:02}:{minutes:02}:{seconds:02}",
+      "color": "#96A5B4",
+      "visible": "data",
+      "description": "time / value"
+    },
+    "session.message": {
+      "type": "text",
+      "text": "{error}",
+      "color": "#96A5B4",
+      "visible": "empty",
+      "description": "session / message"
+    }
+  }
+}
