@@ -186,5 +186,30 @@ installer creation. Diagnostics tests and macOS regression tests were run on
 macOS; the modified PowerShell flow and WinUI integration still need execution
 on Windows. Package checks exercise the bundled CLI and both headless Workshop
 entry points, not GUI launch or clean-machine runtime installation.
+
+### Build-parity acceptance checks before merging
+
+Keep `feature/windows-build-packaging-parity` open until these checks have
+passed on Windows:
+
+```powershell
+.\scripts\build-windows.ps1 -Clean -Package
+.\scripts\build-installer-windows.ps1 -Version 0.0.0-dev
+.\scripts\build-rocknix.ps1 -Wsl
+.\scripts\build-rocknix.ps1 -Wsl
+```
+
+- Confirm native and WinUI tests pass and both Full/Lite packages pass their
+  automatic validation. Existing installer outputs are not overwritten; choose
+  a new version or output directory when repeating installer creation.
+- Confirm the second ROCKNIX build reuses compiled objects. The default remains
+  two jobs; use `-Jobs 1` for lower-resource machines. Omit `-Wsl` when using
+  a directly available Docker engine.
+- Verify runtime diagnostic messages and the missing-core name in the UI.
+- Test Full runtime installation and Lite's missing-runtime guidance on a
+  clean Windows machine without the required runtime.
+
+Record Windows results here before merging into `main`. macOS validation
+does not establish that the PowerShell scripts or WinUI integration work.
 The resulting binaries have not yet been tested on the console. Windows
 Command Center deployment integration and release distribution remain pending.
