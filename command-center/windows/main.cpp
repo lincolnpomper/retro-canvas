@@ -211,7 +211,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             if (!fs::is_regular_file(cli)) throw std::runtime_error("The development CLI is unavailable.");
             const RuntimePaths paths{cli, cli.parent_path() / L"retro-canvas.exe", retroarch, cores, current.layout.parent_path() / L"profile.json", sessions};
             const auto issues = checkGameRuntime(paths);
-            if (!issues.empty()) throw std::runtime_error(to_string(hstring(issues.front().message)));
+            if (!issues.empty()) throw std::runtime_error(to_string(hstring(runtimeMessage(issues.front()))));
             std::vector<std::wstring> args = {L"--workspace", root.wstring(), L"game", L"windows", pref->rom.wstring(), L"--expected", games[selected].id,
                 L"--retroarch", retroarch.wstring(), L"--cores", cores.wstring(), L"--sessions", sessions.wstring(),
                 L"--seconds", L"300", L"--game-scale", std::to_wstring(pref->scale), L"--experimental", L"--events-json"};
@@ -298,6 +298,19 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
     std::wstring text(const char* key, const wchar_t* fallback) const {
         auto it = strings.find(key);
         return it != strings.end() && it->is_string() ? wide(it->get<std::string>()) : fallback;
+    }
+    std::wstring runtimeMessage(const RuntimeIssue& issue) const {
+        auto message = text(issue.messageKey.c_str(), wide(issue.messageKey).c_str());
+        for (const auto& [key, value] : issue.parameters) {
+            const auto placeholder = L"{" + wide(key) + L"}";
+            const auto replacement = wide(value);
+            size_t offset = 0;
+            while ((offset = message.find(placeholder, offset)) != std::wstring::npos) {
+                message.replace(offset, placeholder.size(), replacement);
+                offset += replacement.size();
+            }
+        }
+        return message;
     }
     void validate() {
         if (games.empty()) return;
@@ -724,7 +737,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                     fs::u8path(settings.at("retroarch").get<std::string>()), fs::u8path(settings.at("retroarch_cores").get<std::string>()),
                     game.layout.parent_path() / L"profile.json", fs::u8path(settings.at("test_sessions").get<std::string>())};
                 const auto issues = checkGameRuntime(paths);
-                for (const auto& issue : issues) { append(issue.message); showSettingsAction |= issue.settingsAction; }
+                for (const auto& issue : issues) { append(runtimeMessage(issue)); showSettingsAction |= issue.settingsAction; }
                 ready = issues.empty();
             } catch (const std::exception& e) {
                 auto line = text("errors.read_settings", L"Could not read settings: {error}");

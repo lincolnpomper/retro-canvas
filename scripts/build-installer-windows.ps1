@@ -30,6 +30,7 @@ foreach ($variant in @('Full', 'Lite')) {
     if (-not (Test-Path -LiteralPath (Join-Path $package 'retro-canvas-package.json') -PathType Leaf)) { throw "Package not found: $package" }
     $target = Join-Path $Output "RetroCanvas-$Version-$variant-x64.exe"
     if (Test-Path -LiteralPath $target) { throw "Installer already exists: $target" }
+    & (Join-Path $PSScriptRoot 'test-windows-package.ps1') -PackageRoot $package
 }
 foreach ($variant in @('Full', 'Lite')) {
     $package = if ($variant -eq 'Full') { $FullPackage } else { $LitePackage }

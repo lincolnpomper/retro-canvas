@@ -83,6 +83,27 @@ For development, `build.sh` can skip stages (see `build.sh --help`):
 
 `--clean` deletes `build/command-center` (app, installer and native tools) before building; `--clean-only` deletes it and exits. Neither touches `build/rocknix`, whose console binaries need Docker to rebuild.
 
+The console stage builds only the three Linux ARM64 executables bundled for
+deployment; the Linux CLI is optional. Its Docker build reuses an incremental
+named volume isolated by checkout path and build image ID. Temporary containers
+are removed, but the cache volume remains and is not affected by `--clean`.
+Concurrent use of the same cache fails explicitly rather than corrupting it.
+No existing services, ports, Docker settings or host bind mounts are changed.
+To build the console artifacts independently:
+
+```sh
+./scripts/build-rocknix-local.sh --jobs 2
+./scripts/build-rocknix-local.sh --with-cli
+./scripts/build-rocknix-local.sh --no-cache
+```
+
+The default is four jobs; `--jobs 1` reduces resource use further. The container's
+CPU quota matches the job count. `--no-cache` uses a temporary build directory
+without changing the existing cache. Custom build images must provide `flock`
+(util-linux). If Docker Buildx reports permission errors in its local activity
+files, `DOCKER_BUILDKIT=0 ./command-center/macos/build.sh` can use the classic
+builder where supported, without changing permissions or Docker configuration.
+
 The minimum macOS defaults to 26.0. Homebrew libraries take the deployment target of the Mac that built them, so on macOS 27 the checks reject a 26.0 build: pass `--minimum-macos 27.2` there (that build then requires macOS 27.2). Build releases on macOS 26 to support both. When Homebrew's SDL2 is `sdl2-compat`, the build also bundles SDL3 (`brew install sdl3`).
 
 The installer places **Retro Canvas Command Center.app** in `/Applications`, where Spotlight and the Applications view can find it. This initial build targets **Apple Silicon and macOS 26 or later**; Intel Macs and older macOS versions are not supported. The installer checks these requirements. `macos/BuildTools/BuildChecks.swift` checks that every included executable and library is arm64, its minimum macOS version does not exceed the app minimum, and it has no unbundled Homebrew dependencies. The build and its native checks do not require Python. The build also expands the final package and runs all bundled Workshop profiles with simulated data. Only tracked project files are included in the initial workspace.

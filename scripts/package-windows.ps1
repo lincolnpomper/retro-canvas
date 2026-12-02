@@ -100,6 +100,7 @@ try {
     }
     [IO.File]::WriteAllText((Join-Path $Output 'README.txt'), $readme + "`r`n", [Text.UTF8Encoding]::new($false))
     [IO.File]::WriteAllText((Join-Path $Output 'retro-canvas-package.json'), (@{version=1; windows_app_sdk="framework-dependent"; variant=$Variant; runtime_version="1.8.260317003"} | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
+    & (Join-Path $PSScriptRoot 'test-windows-package.ps1') -PackageRoot $Output
     Write-Host "$Variant development package created: $Output"
     Write-Host 'Requires the shared Windows App SDK runtime; this folder is not an installer or release build.'
 } finally { Pop-Location }
