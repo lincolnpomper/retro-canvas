@@ -7,11 +7,24 @@ linking SwiftUI directly to C++.
 
 | Priority | What to share | What stays native | Status |
 | --- | --- | --- | --- |
-| 1. ROM verification | Both apps use `rom identify --expected GAME --json`. Verify only the selected profile when `--expected` is supplied; search the catalog only when no game is specified. | File pickers and error presentation. | Implemented; Windows build and verification pending. |
-| 2. Game catalog | Both apps use `catalog --json` and `profile/index.json` for membership. Missing files leave games visible with warnings. Detailed validation runs for the selected game and action, including Workshop-only profiles. | Sorting, filtering and navigation. | Implemented; Windows build and verification pending. |
-| 3. Settings and game preferences | Both formats now share C++ parsing, validation and updates. Keep existing file formats and preserve unrelated entries when saving. | Settings location, RetroArch discovery and filesystem-specific atomic writes. | Implemented; Windows build and verification pending. |
-| 4. Saved sessions | Reuse the shared read-only session discovery and save detection. Preserve Windows protections against junctions and other reparse points. | Process status, directory identity checks and native Trash or Recycle Bin operations. Recheck before moving. | Implemented; Windows build and verification pending. |
+| 1. ROM verification | Both apps use `rom identify --expected GAME --json`. Verify only the selected profile when `--expected` is supplied; search the catalog only when no game is specified. | File pickers and error presentation. | Implemented; Windows builds and native tests passed; interactive acceptance checks remain. |
+| 2. Game catalog | Both apps use `catalog --json` and `profile/index.json` for membership. Missing files leave games visible with warnings. Detailed validation runs for the selected game and action, including Workshop-only profiles. | Sorting, filtering and navigation. | Implemented; Windows builds and native tests passed; interactive acceptance checks remain. |
+| 3. Settings and game preferences | Both formats now share C++ parsing, validation and updates. Keep existing file formats and preserve unrelated entries when saving. | Settings location, RetroArch discovery and filesystem-specific atomic writes. | Implemented; Windows builds and native tests passed; interactive acceptance checks remain. |
+| 4. Saved sessions | Reuse the shared read-only session discovery and save detection. Preserve Windows protections against junctions and other reparse points. | Process status, directory identity checks and native Trash or Recycle Bin operations. Recheck before moving. | Implemented; Windows builds and native tests passed; interactive acceptance checks remain. |
 | 5. Workspaces and prerequisites | Share required-resource and workspace-version checks first. Consolidate installation and updates only after defining compatible staging, backup and recovery behavior. | Folder pickers, filesystem operations and change notifications. | Pending. |
+
+## Console runtime distribution and ROCKNIX deployment
+
+- Provide the Linux ARM64 console executables to ordinary users of both macOS
+  and Windows, either bundled with the Command Center installer or available
+  as versioned GitHub Releases downloads. Decide and implement the distribution
+  approach, including version compatibility and missing-artifact feedback, so
+  users do not have to build the binaries or install Docker or Python.
+- Keep the deployment action explicitly ROCKNIX-specific in both interfaces,
+  even if the distributed Linux ARM64 binaries also support other systems. The
+  existing macOS deploy flow and the pending Windows implementation should use
+  shared deployment logic where practical and retain native UI. Validate the
+  complete installation flow on ROCKNIX from both platforms.
 
 ## ROM verification on Windows
 

@@ -3,6 +3,8 @@
 #include "workspace_create.hpp"
 #include <stdexcept>
 #include <string>
+#include <fstream>
+#include <nlohmann/json.hpp>
 
 namespace fs = std::filesystem;
 namespace {
@@ -22,6 +24,15 @@ void copyTree(const fs::path& source, const fs::path& target) {
         else throw std::runtime_error("Workspace source contains an unsupported item.");
     }
 }
+}
+bool validDesignerWorkspace(const fs::path& path) {
+    std::error_code ec;
+    if (!fs::is_regular_file(path / L"profile/index.json", ec)) return false;
+    try {
+        std::ifstream input(path / L"profile/index.json");
+        auto index = nlohmann::json::parse(input);
+        return index.is_object() && index.contains("profiles") && index["profiles"].is_object();
+    } catch (...) { return false; }
 }
 void createDesignerWorkspace(const fs::path& source, const fs::path& destination) {
     if (!source.is_absolute() || !destination.is_absolute() || destination.filename().empty() ||
@@ -50,6 +61,7 @@ void createDesignerWorkspace(const fs::path& source, const fs::path& destination
     try {
         copyTree(source / L"profile", stage / L"profile");
         copyTree(source / L"workshop", stage / L"workshop");
+        for (const auto* name : {L"layout-projects", L"testing", L"screenshots"}) fs::create_directory(stage / name);
         if (!MoveFileExW(stage.c_str(), destination.c_str(), MOVEFILE_WRITE_THROUGH))
             throw std::runtime_error("Could not finish creating the workspace; the destination may already exist.");
     } catch (...) {

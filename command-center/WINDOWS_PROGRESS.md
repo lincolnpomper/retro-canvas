@@ -1,6 +1,6 @@
 # Windows Command Center progress
 
-Review date: 2026-11-30. This is a snapshot of the development checkout,
+Review date: 2026-12-02. This is a snapshot of the development checkout,
 including uncommitted work, not a release or a claim about another machine.
 The macOS app and its current source are the functional reference; Windows
 uses native conventions rather than copying macOS controls. There is no reliable
@@ -13,46 +13,33 @@ core workflows remain incomplete.
 | --- | --- | --- |
 | Interface | SwiftUI app with game navigation and artwork | C++/WinUI development preview uses standard WinUI resources and controls for navigation and Settings, with native file and folder pickers. Artwork and game filters work. Visual parity, themes, accessibility, scaling and window sizes need broader checks. |
 | Workshop and validation | Workshop, file access and automatic validation | Workshop, file access, validation and debounced native file monitoring work in the preview. A simulated Fire Emblem Workshop was checked; diagnostic presentation and wider interaction testing remain. |
-| Settings and workspace | Settings, first-run workspace creation and managed updates with backups | Settings can switch an existing workspace or create a new designer workspace in a nonexistent folder after confirmation, copying profiles and Workshop data from the development repository. Creation uses a staging folder and refuses existing destinations and source links; the UI and Workshop were checked with temporary settings. Updates, backups, recovery and a packaged workspace template remain pending. |
-| ROM, save and scale | Per-game selection and saved preferences | Extracted ROMs are checked against the selected game before saving; save selection and scale persist. Matching and mismatched ROMs and preference editing were checked with temporary settings. ZIP selection in this flow is not implemented. |
+| Settings and workspace | Settings, first-run workspace creation and managed updates with backups | The installed app creates a workspace in the Windows local application data folder on first launch when settings are absent. Existing valid workspaces are reused, and unrelated existing folders are left untouched. Settings can also switch or create a workspace. Creation uses a staging folder and refuses existing destinations and source links. Managed updates, backups and recovery remain pending. |
+| ROM, save and scale | Per-game selection and saved preferences | Extracted ROMs are checked against the selected game before saving; save selection and scale persist. Matching and mismatched ROMs and preference editing were checked with temporary settings. On this development machine, GBA ROMs are stored as extracted files in `C:\Games\ROMs\gba-canvas`; the SNES ROMs used were already extracted `.smc` files. ZIP support is not required for the current workflow. |
 | Live game test | Isolated local sessions for enabled profiles | Experimental UI launcher supports Fire Emblem: The Sacred Stones, Metroid Fusion, and Metroid: Zero Mission, with a five-minute limit. Broader game and lifecycle coverage and SNES sessions remain pending. |
 | RetroArch | Configurable executable and cores | Configurable paths; the portable development build was tested. When neither path is configured, Windows suggests the first installation found in a limited set of standard and common portable locations. This does not establish compatibility or find custom Steam libraries. The current experimental launcher rejects the installed Steam build; broader Steam compatibility is deferred. |
 | Sessions and captures | Session listing and Trash; Mac and console capture where available | The Windows UI lists sessions for the selected game, blocks active or uncertain sessions, and requests the Recycle Bin after confirmation. If Windows cannot recycle an item, the Shell is configured to warn before permanent deletion. A local-volume backend test reached the Recycle Bin and the dialog was checked with fixtures. The unavailable-bin warning and final UI operation remain unverified. Capture remains pending. |
-| Requirements and diagnostics | Prerequisite checks and action-specific feedback | Partial validation and launch errors are displayed; a complete requirements screen and actionable diagnostics are pending. |
+| Requirements and diagnostics | Prerequisite checks and action-specific feedback | The WinUI game warning reports game-test program, core and session-path issues, offers Settings and Recheck, and disables live testing when required files are missing. A temporary-settings UI check covered a missing core, navigation to Settings and recovery after Recheck. File existence does not prove compatibility, permissions or network availability; those are checked during launch. Capture and console diagnostics remain pending with those features. |
 | Console tools | Mac app can deploy to and capture from the console | Windows Command Center integration is pending; do not infer console support from the Mac implementation. |
-| Distribution | Mac app bundles its runtime and workspace; release signing remains a separate concern | Windows is a development preview requiring local tools and runtime. A self-contained GitHub Releases installer, installation/uninstallation, signing and clean-machine testing are pending. |
+| Distribution | Mac app bundles its runtime and workspace; release signing remains a separate concern | Windows has unsigned development installers in full and lite variants. Full includes the official Windows App SDK runtime installer; Lite requires a compatible installed runtime. Both install per user and share an identity for upgrades. Local installation, variant upgrades and uninstallation passed with the runtime already installed. Runtime installation on a clean machine, release publishing, licensing, signing and clean-machine testing remain pending. |
 
 ## Workshop validation follow-up
 
-- **Already in source; rebuild and verify on Windows.** The shared CLI now
-  reports multiple independent structural layout errors in a single run.
-  The WinUI report reader already lists each `invalid_layout` issue as
-  `path: message`. Rebuild both the CLI (`build/native/retro-canvas-cli.exe`)
-  and Command Center using the [Windows build instructions](windows/README.md).
-  There is no separate validator to port. See the
-  [validation contract](shared/CONTRACTS.md) for report fields and exit codes.
-- **Still to port: show validation warnings in the Workshop card.** Show an
-  expandable **Layout issues found** or **Layout validation unavailable**
-  notice below the Workshop controls, with a warning icon and readable text.
-  Keep the full diagnostic list available without turning Command Center into
-  an editor. Show nothing while waiting, validating, or after a clean result.
-  Omit **Layout valid**, **Last checked**, and **No ROM required**; Workshop
-  should still be usable without a ROM. Keep automatic validation on selection
-  and relevant file changes. Remove **Validate now** from the normal workflow;
-  retain a manual retry if Windows file monitoring is unavailable, since it is
-  currently the fallback.
-- **Acceptance check.** In a test workspace, save a Fire Emblem layout with
-  several independent invalid fields and confirm that all reported paths appear
-  in one warning. Restore the layout and confirm the warning clears without
-  clicking a button. Check separately that an unavailable CLI or file watcher
-  is not presented as a clean layout.
+The WinUI Workshop card now shows an expandable warning with the CLI's
+individual layout issues, or a validation-unavailable notice. Clean and
+in-progress validation do not show a success message. Automatic validation is
+retained; a manual retry appears if Windows file monitoring fails.
 
+On 2026-12-01, the CLI and UI were rebuilt on Windows. In a disposable
+workspace, a Fire Emblem layout with invalid width and height displayed both
+errors in the card; restoring it cleared the warning automatically. Workshop
+remained enabled without a ROM. Missing CLI and watcher failure still need a
+separate interactive check.
 ## Shared ROM verification follow-up
 
 The Windows ROM picker already calls `rom identify --expected GAME --json`.
 The shared CLI now checks only that profile. Rebuild both Windows targets and
 follow the [ROM acceptance checks](shared/NEXT_STEPS.md#rom-verification-on-windows).
-This change has not been built or run on Windows.
+The native ROM tests passed on Windows; the disposable-workspace ROM picker checks remain pending.
 
 ## Shared catalog follow-up
 
@@ -76,16 +63,15 @@ game that supports live testing, temporarily configure an unavailable RetroArch
 path and confirm **Settings…** appears in the InfoBar and that fixing the path
 clears the corresponding warning.
 
-The Windows build and UI behavior have not yet been verified.
+The Windows build and native catalog tests passed. The missing-file badge, theme and settings scenarios described above remain to be checked interactively.
 
 ## Priorities
 
-1. Complete safe workspace updates, with backup and recovery, and package a
-   workspace template for use outside a development checkout.
+1. Implement safe workspace updates, with backup and recovery; validate first-run setup and updates on a clean machine.
 2. Extend and validate game sessions, especially SNES; remove experimental
    limits only after lifecycle, isolation, errors and save preservation are tested.
 3. Verify Recycle Bin behavior end to end, including when recycling is
-   unavailable; implement captures and improve requirements and error reporting.
+   unavailable; implement captures and add diagnostics for capture and console tools.
 4. Finish Windows appearance, responsiveness, accessibility and localization;
    package and validate an installer on a clean machine.
    The initial distribution target is a Windows 11 `.exe` installer from GitHub
@@ -157,3 +143,40 @@ all games, RG DS Plus, or Windows.
 
 See [Windows build and usage](windows/README.md), [macOS review](REVIEW.md),
 and [shared contracts](shared/CONTRACTS.md).
+
+On 2026-12-01, the rebuilt Windows core passed 25 native tests and the WinUI
+project passed 6 tests. Python tests were excluded at the user's request.
+
+The shared session CLI was also checked with a temporary directory junction:
+it listed the real session and excluded the junction. Creating a symbolic-link
+save required administrator privileges on this machine, so that case was not
+verified with a real Windows link. The active-session and replaced-folder
+guards passed their native tests.
+
+On 2026-12-02, full and lite development package folders were prepared with
+the same native executables and tracked workspace files. The full package
+contains the Microsoft-signed App SDK runtime installer; lite omits it. An
+isolated lite preview loaded its WinUI DLL from the installed shared runtime
+and loaded no .NET runtime modules. Catalog and all six headless Workshop
+profiles passed from the package without MSYS2 on PATH. No runtime installation
+or clean-machine test was performed. First-run setup was subsequently implemented;
+safe workspace updates remain separate work.
+
+On 2026-12-02, Inno Setup development installers were built: Full was about
+107 MiB and Lite about 6.3 MiB. A temporary per-user installation was upgraded
+between variants and uninstalled; an external workspace fixture remained intact.
+With a simulated missing runtime, Lite stopped before installing files and
+reported that the full installer was needed.
+The machine already had a compatible runtime, so the real runtime installation
+path and a clean Windows installation have not yet been validated.
+
+First-run workspace tests cover a local application data path, reuse of an
+existing workspace, an unrelated existing folder, concurrent settings, and
+recovery after settings cannot be saved. The Windows UI and native C++ test
+suites passed; first-run still needs a clean-machine installation check.
+
+The Windows PowerShell ROCKNIX build was run through Docker Engine in Ubuntu
+WSL with ARM64 emulation. The renderer, console installer, console launcher,
+and optional Linux CLI compiled and were identified as Linux ARM64 ELF files.
+The resulting binaries have not yet been tested on the console. Windows
+Command Center deployment integration and release distribution remain pending.
