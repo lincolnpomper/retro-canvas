@@ -577,7 +577,7 @@ struct ContentView: View {
         } detail: {
             if let game = model.selected, model.root != nil {
                 GeometryReader { geometry in
-                    gameView(game, showsWorkshopArtwork: geometry.size.width >= 640)
+                    gameView(game, detailWidth: geometry.size.width, showsWorkshopArtwork: geometry.size.width >= 640)
                 }
             }
             else { VStack(spacing: 14) { Image(systemName: "gamecontroller").font(.largeTitle).foregroundStyle(.secondary); Text(L("ui.retro_canvas_command_center")).font(.title2.bold()); Text(model.status).foregroundStyle(.secondary); Button(L("ui.choose_workspace"), action: model.chooseProject) }.frame(maxWidth: .infinity, maxHeight: .infinity) }
@@ -659,7 +659,7 @@ struct ContentView: View {
         .tag(game)
     }
 
-    func gameView(_ game: Game, showsWorkshopArtwork: Bool) -> some View {
+    func gameView(_ game: Game, detailWidth: CGFloat, showsWorkshopArtwork: Bool) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 5) {
@@ -677,7 +677,7 @@ struct ContentView: View {
                 // attentionCard(game)
                 if !game.layout.isEmpty && model.catalogCheckError == nil {
                 if let editor = workshop.editor, editor.profile == game.id {
-                    WorkshopEditorView(model: editor, onOpenWindow: { model.openWorkshop(for: game) }, onClose: { workshop.editor = nil }) {
+                    WorkshopEditorView(model: editor, availableWidth: max(0, detailWidth - 56), onOpenWindow: { model.openWorkshop(for: game) }, onClose: { workshop.editor = nil }) {
                         workshopValidationStatus
                     }
                         .transition(.move(edge: .trailing).combined(with: .opacity))

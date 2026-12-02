@@ -1,7 +1,6 @@
 import SwiftUI
 
 /// Shows a rendered preview at the largest integer scale that fits, without smoothing.
-/// The inline preview deliberately has no size multiplier; the separate Workshop window does.
 struct LayoutPreviewView: View {
     let image: CGImage?
     /// Optional screen-space box outlined over the preview, e.g. the selected element.

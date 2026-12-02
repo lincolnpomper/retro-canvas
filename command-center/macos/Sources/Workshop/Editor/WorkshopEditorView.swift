@@ -4,6 +4,7 @@ import SwiftUI
 /// `status` shows the workspace validation result for the saved layout, owned by the host app.
 struct WorkshopEditorView<Status: View>: View {
     @ObservedObject var model: WorkshopEditorModel
+    let availableWidth: CGFloat
     let onOpenWindow: () -> Void
     let onClose: () -> Void
     @ViewBuilder let status: () -> Status
@@ -18,14 +19,17 @@ struct WorkshopEditorView<Status: View>: View {
                     Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
                 status()
-                HStack(alignment: .top, spacing: 16) {
-                    WorkshopLayoutList(model: model).frame(width: 250).frame(minHeight: 360)
-                    WorkshopCanvasPanel(model: model).frame(minWidth: 320, maxWidth: .infinity)
-                    WorkshopInspector(model: model).frame(width: 220).frame(minHeight: 360)
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 16) {
+                        WorkshopLayoutList(model: model).frame(width: listWidth, alignment: .leading).frame(minHeight: 360)
+                        WorkshopCanvasPanel(model: model).frame(width: canvasWidth)
+                        WorkshopInspector(model: model).frame(width: inspectorWidth).frame(minHeight: 360)
+                    }
                 }
             }
         }
         .padding(20)
+        .frame(width: availableWidth, alignment: .leading)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
         .task { await model.open() }
         .onDisappear { model.close() }
@@ -36,6 +40,13 @@ struct WorkshopEditorView<Status: View>: View {
             Text(L("workshop.discard_message"))
         }
     }
+
+    // Leave enough room for the segmented picker and inspector controls. When the
+    // window is narrower, the horizontal scroll view exposes the remaining columns.
+    private var contentWidth: CGFloat { max(availableWidth - 40, 360 + 320 + 220 + 32) }
+    private var listWidth: CGFloat { min(400, max(360, contentWidth * 0.30)) }
+    private var inspectorWidth: CGFloat { min(260, max(220, contentWidth * 0.24)) }
+    private var canvasWidth: CGFloat { contentWidth - listWidth - inspectorWidth - 32 }
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {

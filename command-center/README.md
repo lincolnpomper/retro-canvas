@@ -77,6 +77,7 @@ For development, `build.sh` can skip stages (see `build.sh --help`):
 ./command-center/macos/build.sh --tests-only     # native tools + Swift tests; no Docker, app or installer
 ./command-center/macos/build.sh --app-only       # app bundle without tests or installer
 ./command-center/macos/build.sh --skip-console   # reuse console binaries already in build/rocknix
+./command-center/macos/build.sh --skip-console --app-only # quick app build; no Docker, tests or installer
 ```
 
 `--skip-tests` and `--skip-package` skip single stages. Signed builds must run every stage.
