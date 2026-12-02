@@ -64,6 +64,7 @@
   ],
   "texts": [
     {
+      "name": "textTitle",
       "text": "Super Mario World",
       "x": 8,
       "y": 8,
@@ -71,6 +72,7 @@
       "visible": "always"
     },
     {
+      "name": "textReadOnly",
       "text": "READ ONLY",
       "x": 8,
       "y": 212,
@@ -78,6 +80,7 @@
       "visible": "data"
     },
     {
+      "name": "textLives",
       "text": "LIVES",
       "x": 8,
       "y": 40,
@@ -85,6 +88,7 @@
       "visible": "data"
     },
     {
+      "name": "textCoins",
       "text": "COINS",
       "x": 8,
       "y": 58,
@@ -92,6 +96,7 @@
       "visible": "data"
     },
     {
+      "name": "textScore",
       "text": "SCORE",
       "x": 8,
       "y": 76,
@@ -99,6 +104,7 @@
       "visible": "data"
     },
     {
+      "name": "textTime",
       "text": "TIME",
       "x": 8,
       "y": 94,
@@ -106,6 +112,7 @@
       "visible": "data"
     },
     {
+      "name": "textLevel",
       "text": "LEVEL",
       "x": 8,
       "y": 166,
@@ -113,6 +120,7 @@
       "visible": "data"
     },
     {
+      "name": "textDragonCoins",
       "text": "DRAGON COINS",
       "x": 8,
       "y": 148,

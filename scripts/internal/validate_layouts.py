@@ -138,24 +138,30 @@ def boxes_for(layout_path, assets_dir=ROOT/'profile', sample_dir=ROOT/'workshop/
         return result
     placements = []
     text_definitions = {}
+    def editor_name(entry):
+        if 'name' in entry and (not isinstance(entry['name'], str) or not re.fullmatch(r'[a-z][A-Za-z0-9]{0,47}', entry['name'])):
+            raise ValueError('editor name must be 1..48 alphanumeric characters starting with a lowercase letter')
     def append_texts(entries, parent_x=0, parent_y=0):
         for entry in entries:
-            if not isinstance(entry, dict) or set(entry)-{'text','x','y','color','visible'} or not isinstance(entry.get('text'),str):
-                raise ValueError('texts require text and allow x, y, color and visible')
+            if not isinstance(entry, dict) or set(entry)-{'name','text','x','y','color','visible'} or not isinstance(entry.get('text'),str):
+                raise ValueError('texts require text and allow name, x, y, color and visible')
+            editor_name(entry)
             if '{' in entry['text'] or '}' in entry['text']:
                 raise ValueError('layout texts must be fixed; use components for dynamic text')
             color = entry.get('color','#FFFFFF')
             if not isinstance(color,str) or not re.fullmatch(r'#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?', color):
                 raise ValueError('text color must be #RRGGBB or #RRGGBBAA')
             name = f'__text_{len(text_definitions)}'
-            text_definitions[name] = {'type':'text', **entry}
+            text_definitions[name] = {'type':'text', **{key: value for key, value in entry.items() if key != 'name'}}
             placements.append((name, parent_x+integer(entry.get('x',0),name+'.x',0,SCREEN_WIDTH-1),
                                parent_y+integer(entry.get('y',0),name+'.y',0,SCREEN_HEIGHT-1), None))
     def append(instances, parent_x=0, parent_y=0, decorative=False):
         for instance in instances:
             key = 'image' if decorative else 'name'
-            if not isinstance(instance, dict) or set(instance)-({key,'x','y','align'} if decorative else {key,'x','y'}) or key not in instance:
+            if not isinstance(instance, dict) or set(instance)-({key,'name','x','y','align'} if decorative else {key,'x','y'}) or key not in instance:
                 raise ValueError(f'{"images" if decorative else "components"} require {key} and optional x and y')
+            if decorative:
+                editor_name(instance)
             value = instance[key]
             if not isinstance(value, str) or not value:
                 raise ValueError(f'{key} must be a nonempty string')

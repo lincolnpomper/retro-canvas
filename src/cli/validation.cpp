@@ -174,6 +174,12 @@ struct LayoutStructure {
         if (value.get_ref<const std::string &>().empty()) throw std::runtime_error("must not be empty");
     }
 
+    static void editor_name(const Json &value) {
+        static const std::regex name("[a-z][A-Za-z0-9]{0,47}");
+        if (!std::regex_match(value.get_ref<const std::string &>(), name))
+            throw std::runtime_error("editor name must be 1..48 alphanumeric characters starting with a lowercase letter");
+    }
+
     static void color(const Json &value) {
         static const std::regex hex("#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?");
         if (!std::regex_match(value.get_ref<const std::string &>(), hex))
@@ -187,7 +193,8 @@ struct LayoutStructure {
 
     void placements(const Json &owner, const std::string &path) {
         entries(owner, path, "images", [&](const Json &item, const std::string &location) {
-            if (!object(item, location, {"image", "x", "y", "align"})) return;
+            if (!object(item, location, {"name", "image", "x", "y", "align"})) return;
+            field(item, location, "name", false, editor_name);
             field(item, location, "image", true, nonempty_string);
             coordinates(item, location);
             field(item, location, "align", false, [&](const Json &value) {
@@ -204,7 +211,8 @@ struct LayoutStructure {
             coordinates(item, location);
         });
         entries(owner, path, "texts", [&](const Json &item, const std::string &location) {
-            if (!object(item, location, {"text", "x", "y", "color", "visible"})) return;
+            if (!object(item, location, {"name", "text", "x", "y", "color", "visible"})) return;
+            field(item, location, "name", false, editor_name);
             field(item, location, "text", true, [](const Json &v) {
                 if (v.get_ref<const std::string &>().find_first_of("{}") != std::string::npos)
                     throw std::runtime_error("layout texts must be fixed");

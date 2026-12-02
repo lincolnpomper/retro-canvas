@@ -1,6 +1,7 @@
 #include "layout.hpp"
 #include <fstream>
 #include <algorithm>
+#include <regex>
 
 namespace companion {
 namespace {
@@ -19,6 +20,12 @@ void only(const Json &j, const std::set<std::string> &allowed) {
     for (auto it = j.begin(); it != j.end(); ++it)
         if (!allowed.count(it.key()))
             throw std::runtime_error("component layout does not allow " + it.key());
+}
+void editor_name(const Json &entry) {
+    static const std::regex pattern("^[a-z][A-Za-z0-9]{0,47}$");
+    if (entry.contains("name") &&
+        (!entry.at("name").is_string() || !std::regex_match(entry.at("name").get<std::string>(), pattern)))
+        throw std::runtime_error("editor name must be 1..48 alphanumeric characters starting with a lowercase letter");
 }
 } // namespace
 
@@ -89,7 +96,8 @@ Json expand_components(const Json &source, const std::filesystem::path &path, La
     unsigned image_index = 0, text_index = 0;
     auto append_texts = [&](const Json &entries, int parent_x, int parent_y) {
         for (const auto &entry : entries) {
-            only(entry, {"text", "x", "y", "color", "visible"});
+            only(entry, {"name", "text", "x", "y", "color", "visible"});
+            editor_name(entry);
             auto text = entry.at("text").get<std::string>();
             if (text.find_first_of("{}") != std::string::npos)
                 throw std::runtime_error("layout texts must be fixed; use components for dynamic text");
@@ -107,7 +115,8 @@ Json expand_components(const Json &source, const std::filesystem::path &path, La
                       std::vector<Component> &placements, bool decorative) {
         for (const auto &instance : instances) {
             if (decorative) {
-                only(instance, {"image", "x", "y", "align"});
+                only(instance, {"name", "image", "x", "y", "align"});
+                editor_name(instance);
                 if (!instance.contains("image"))
                     throw std::runtime_error("image entry requires image");
             } else {

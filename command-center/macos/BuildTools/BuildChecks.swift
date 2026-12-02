@@ -37,7 +37,7 @@ func template(_ root: URL, _ output: URL) throws {
     let layout = root.appendingPathComponent("profile/snes/super-metroid/layout.json")
     var object = try json(layout)
     guard let images = object["images"] as? [[String: Any]] else { throw BuildError(message: "Super Metroid layout has no images array.") }
-    object["images"] = images.filter { $0["image"] as? String != "images/border.png" }
+    object["images"] = images.filter { $0["image"] as? String != "images/decorations/border.png" }
     let layoutData = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     try (layoutData + Data("\n".utf8)).write(to: layout, options: .atomic)
     let fm = FileManager.default

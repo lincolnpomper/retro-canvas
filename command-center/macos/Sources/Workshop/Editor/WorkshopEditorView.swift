@@ -5,13 +5,11 @@ import SwiftUI
 struct WorkshopEditorView<Status: View>: View {
     @ObservedObject var model: WorkshopEditorModel
     let availableWidth: CGFloat
-    let onOpenWindow: () -> Void
     let onClose: () -> Void
     @ViewBuilder let status: () -> Status
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            header
             if let error = model.loadError {
                 Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             } else {
@@ -41,22 +39,26 @@ struct WorkshopEditorView<Status: View>: View {
         }
     }
 
-    // Leave enough room for the segmented picker and inspector controls. When the
+    // Leave enough room for the item list and inspector controls. When the
     // window is narrower, the horizontal scroll view exposes the remaining columns.
-    private var contentWidth: CGFloat { max(availableWidth - 40, 360 + 320 + 220 + 32) }
-    private var listWidth: CGFloat { min(400, max(360, contentWidth * 0.30)) }
+    private var contentWidth: CGFloat { max(availableWidth - 40, listWidth + 320 + 220 + 32) }
+    private let listWidth: CGFloat = 230
     private var inspectorWidth: CGFloat { min(260, max(220, contentWidth * 0.24)) }
     private var canvasWidth: CGFloat { contentWidth - listWidth - inspectorWidth - 32 }
 
-    private var header: some View {
+}
+
+/// Hosted outside the page scroll view so editing actions remain available.
+struct WorkshopEditorToolbar: View {
+    @ObservedObject var model: WorkshopEditorModel
+    let onOpenWindow: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(L("ui.workshop")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                Text(verbatim: model.gameName).font(.title3.bold())
-                Text(verbatim: model.layoutFile.lastPathComponent + (model.isDirty ? " · " + L("workshop.unsaved") : ""))
-                    .font(.caption).foregroundStyle(.secondary)
+            if model.isDirty {
+                Text(L("workshop.unsaved")).font(.caption).foregroundStyle(.secondary)
             }
-            Spacer()
             Button(L("workshop.run_sample_data"), action: onOpenWindow)
                 .help(L("workshop.run_sample_data_help"))
             Button(L("ui.save"), action: model.save)
@@ -64,7 +66,7 @@ struct WorkshopEditorView<Status: View>: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(!model.canSave)
                 .help(L("workshop.save_help"))
-            Button(L("workshop.close")) {
+            Button(L("ui.close")) {
                 if model.isDirty { model.confirmingClose = true } else { onClose() }
             }
             .keyboardShortcut(.cancelAction)

@@ -58,6 +58,7 @@
   ],
   "texts": [
     {
+      "name": "textTitle",
       "text": "Super Metroid",
       "x": 36,
       "y": 8,
@@ -65,6 +66,7 @@
       "visible": "always"
     },
     {
+      "name": "textEnergy",
       "text": "ENERGY",
       "x": 36,
       "y": 36,
@@ -72,6 +74,7 @@
       "visible": "data"
     },
     {
+      "name": "textMissiles",
       "text": "MISSILES",
       "x": 36,
       "y": 72,
@@ -79,6 +82,7 @@
       "visible": "data"
     },
     {
+      "name": "textSuperMissiles",
       "text": "SUPER MISSILES",
       "x": 36,
       "y": 106,
@@ -86,6 +90,7 @@
       "visible": "data"
     },
     {
+      "name": "textPowerBombs",
       "text": "POWER BOMBS",
       "x": 36,
       "y": 140,
@@ -95,7 +100,8 @@
   ],
   "images": [
     {
-      "image": "images/border.png",
+      "name": "imageBorder",
+      "image": "images/decorations/border.png",
       "align": "both"
     }
   ]

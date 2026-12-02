@@ -9,8 +9,9 @@ struct WorkshopLayoutList: View {
             Text(L("workshop.in_this_layout")).font(.headline)
             Picker(L("workshop.in_this_layout"), selection: $model.tab) {
                 ForEach(WorkshopTab.allCases) { tab in
-                    Text(verbatim: "\(tab.title) \(model.entries(in: tab).count)").tag(tab)
+                    Text(verbatim: tab.title).tag(tab)
                 }
+                .onChange(of: model.tab) { if model.tab == .images { model.refreshImages() } }
             }
             .pickerStyle(.segmented)
             .controlSize(.small)
@@ -38,10 +39,7 @@ struct WorkshopLayoutList: View {
     private func row(_ entry: LayoutDraft.Entry) -> some View {
         let showsRemove = model.hoveredSource == entry.source || model.selectedEntry?.source == entry.source
         return HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: model.title(of: entry).isEmpty ? " " : model.title(of: entry)).lineLimit(1)
-                Text(verbatim: position(of: entry)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            }
+            Text(verbatim: model.title(of: entry).isEmpty ? " " : model.title(of: entry)).lineLimit(1)
             Spacer(minLength: 4)
             Button { model.remove(entry.source) } label: { Image(systemName: "xmark") }
                 .buttonStyle(.borderless)
@@ -60,23 +58,20 @@ struct WorkshopLayoutList: View {
         }
     }
 
-    private func position(of entry: LayoutDraft.Entry) -> String {
-        let base = "x \(entry.editsX ? String(entry.x) : "–")  y \(entry.editsY ? String(entry.y) : "–")"
-        guard let container = entry.source.container else { return base }
-        return base + " · " + L("workshop.in_group", ["index": String(container + 1)])
-    }
-
     @ViewBuilder private var addControls: some View {
         switch model.tab {
         case .components:
             HStack {
                 Picker(L("workshop.add_component"), selection: $model.newComponentName) {
                     Text(L("workshop.choose_component")).tag("")
-                    ForEach(model.catalog) { Text(verbatim: $0.label).tag($0.name) }
+                    ForEach(model.catalog) {
+                        Text(verbatim: WorkshopItemName.compact($0.name)).tag($0.name)
+                            .disabled(!model.canAddComponent($0.name))
+                    }
                 }
                 .labelsHidden()
                 Button(L("workshop.add")) { model.addComponent(model.newComponentName); model.newComponentName = "" }
-                    .disabled(model.newComponentName.isEmpty)
+                    .disabled(!model.canAddComponent(model.newComponentName))
             }
         case .texts:
             HStack {
@@ -87,10 +82,23 @@ struct WorkshopLayoutList: View {
             }
         case .images:
             HStack {
-                TextField(L("workshop.new_image_placeholder"), text: $model.newImageName)
-                    .onSubmit(addImage)
+                Picker(L("workshop.image"), selection: $model.newImageName) {
+                    Text(L("workshop.choose_image")).tag("")
+                    ForEach(model.availableImages, id: \.self) {
+                        Text(verbatim: WorkshopImageCatalog.filename($0)).tag($0)
+                    }
+                }
+                .labelsHidden()
                 Button(L("workshop.add"), action: addImage)
-                    .disabled(!WorkshopInputRules.isValidImageName(model.newImageName))
+                    .disabled(!model.availableImages.contains(model.newImageName))
+                Button { model.refreshImages() } label: { Image(systemName: "arrow.clockwise") }
+                    .help(L("workshop.refresh_images"))
+                    .accessibilityLabel(Text(L("workshop.refresh_images")))
+            }
+            if let error = model.imageCatalogError {
+                Text(verbatim: error).font(.caption).foregroundStyle(.red)
+            } else if model.availableImages.isEmpty {
+                Text(L("workshop.no_decorations")).font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -102,7 +110,7 @@ struct WorkshopLayoutList: View {
     }
 
     private func addImage() {
-        guard WorkshopInputRules.isValidImageName(model.newImageName) else { return }
+        guard model.availableImages.contains(model.newImageName) else { return }
         model.addImage(model.newImageName)
         model.newImageName = ""
     }

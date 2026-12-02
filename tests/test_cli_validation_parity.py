@@ -66,4 +66,33 @@ class ValidationParityTests(unittest.TestCase):
             layout = package / 'layout.json'; layout.write_text(json.dumps({'profile':'layout-test','width':64,'height':64,'components':[{'name':'label'}]}))
             self.compare(root, 'layout-test', layout)
 
+    def test_editor_names(self):
+        with tempfile.TemporaryDirectory(prefix='rc-validation-names-') as directory:
+            root = Path(directory); package = root / 'profile/test'; package.mkdir(parents=True)
+            shared = root / 'profile/shared'; shared.mkdir()
+            shutil.copy2(ROOT / 'profile/shared/font.png', shared / 'font.png')
+            shutil.copy2(ROOT / 'tests/fixtures/green.png', package / 'tile.png')
+            samples = root / 'workshop/sample-data'; samples.mkdir(parents=True)
+            (samples / 'layout-test.json').write_text(json.dumps({'version':1,'profile':'layout-test','title':'Test','values':{}}))
+            (root / 'profile/index.json').write_text(json.dumps({'version':1,'default':'test/layout.json','profiles':{'layout-test':'test/layout.json'}}))
+            (package / 'components.json').write_text(json.dumps({'version':1,'profile':'layout-test','components':{}}))
+            layout = package / 'layout.json'
+            document = {'profile':'layout-test','width':64,'height':64,
+                        'texts':[{'text':'TEST'}], 'images':[{'image':'tile.png','y':10}]}
+            layout.write_text(json.dumps(document))
+            baseline = subprocess.run([str(CLI), '--workspace', str(root), 'validate', 'layout-test', '--json'], capture_output=True, text=True)
+            self.assertEqual(baseline.returncode, 0, baseline.stdout + baseline.stderr)
+            for collection in ('texts', 'images'):
+                for name in ('textTitle', 'a', 'a' * 48, '', 'Title', 'bad name', 'a' * 49, 42, None):
+                    with self.subTest(collection=collection, name=name):
+                        document[collection][0]['name'] = name
+                        layout.write_text(json.dumps(document))
+                        self.compare(root, 'layout-test', layout)
+                        result = subprocess.run([str(CLI), '--workspace', str(root), 'validate', 'layout-test', '--json'], capture_output=True, text=True)
+                        valid = isinstance(name, str) and name in ('textTitle', 'a', 'a' * 48)
+                        self.assertEqual(result.returncode, 0 if valid else 2, result.stdout)
+                        if valid:
+                            self.assertEqual(json.loads(result.stdout), json.loads(baseline.stdout), 'editor metadata must not change validation geometry or IDs')
+                del document[collection][0]['name']
+
 if __name__ == '__main__': unittest.main()

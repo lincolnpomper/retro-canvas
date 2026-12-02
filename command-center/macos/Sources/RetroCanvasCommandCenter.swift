@@ -142,7 +142,7 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     }
     func applySystemFilter() {
         if let selected, filteredGames.contains(selected) { return }
-        selected = filteredGames.first
+        selected = nil
     }
     @Published var output = ""
     @Published var status = L("message.choose_your_retro_canvas_project_folder_to_begin")
@@ -330,7 +330,7 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
         catalogWarningsByGame.removeAll()
         root = url
         games = entries.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        selected = games.first(where: { $0.id == selected?.id }) ?? games.first
+        selected = games.first(where: { $0.id == selected?.id })
         applySystemFilter()
         recheckRequirements()
         status = L("status.project_loaded", ["count": String(entries.count)])
@@ -579,8 +579,19 @@ struct ContentView: View {
                 GeometryReader { geometry in
                     gameView(game, detailWidth: geometry.size.width, showsWorkshopArtwork: geometry.size.width >= 640)
                 }
+                .ignoresSafeArea(.container, edges: .top)
             }
-            else { VStack(spacing: 14) { Image(systemName: "gamecontroller").font(.largeTitle).foregroundStyle(.secondary); Text(L("ui.retro_canvas_command_center")).font(.title2.bold()); Text(model.status).foregroundStyle(.secondary); Button(L("ui.choose_workspace"), action: model.chooseProject) }.frame(maxWidth: .infinity, maxHeight: .infinity) }
+            else {
+                VStack(spacing: 14) {
+                    Image(systemName: "gamecontroller").font(.largeTitle).foregroundStyle(.secondary)
+                    Text(L("ui.retro_canvas_command_center")).font(.title2.bold())
+                    Text(model.root == nil ? model.status : L("ui.select_game_help")).foregroundStyle(.secondary)
+                    if model.root == nil {
+                        Button(L("ui.choose_workspace"), action: model.chooseProject)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .frame(minWidth: 760, minHeight: 640)
         .focusedSceneValue(\.openCommandCenterSettings, settingsAction)
@@ -642,7 +653,7 @@ struct ContentView: View {
                 Spacer(minLength: 0)
                 Image(systemName: "pencil")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Color(nsColor: .labelColor))
                     .help(L("workshop.editing"))
                     .accessibilityHidden(true)
             }
@@ -662,22 +673,11 @@ struct ContentView: View {
     func gameView(_ game: Game, detailWidth: CGFloat, showsWorkshopArtwork: Bool) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(alignment: .firstTextBaseline, spacing: 16) {
-                        Text(game.name).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                        Spacer(minLength: 0)
-                        if model.checks.workshopOnly {
-                            Text(L("ui.workshop_only")).font(.caption).padding(8).background(.quaternary, in: Capsule())
-                        }
-                        Text(game.system).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    }
-                    Text(L("ui.design_preview_and_validate_this_games_panel")).foregroundStyle(.secondary)
-                }
                 // Temporarily hidden to reproduce the Workshop layout issue without the attention card.
                 // attentionCard(game)
                 if !game.layout.isEmpty && model.catalogCheckError == nil {
                 if let editor = workshop.editor, editor.profile == game.id {
-                    WorkshopEditorView(model: editor, availableWidth: max(0, detailWidth - 56), onOpenWindow: { model.openWorkshop(for: game) }, onClose: { workshop.editor = nil }) {
+                    WorkshopEditorView(model: editor, availableWidth: max(0, detailWidth - 56), onClose: { workshop.editor = nil }) {
                         workshopValidationStatus
                     }
                         .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -720,6 +720,31 @@ struct ContentView: View {
                 HStack { if model.busy { ProgressView().controlSize(.small) }; Text(model.status).font(.caption).foregroundStyle(.secondary); Spacer(); Button(model.showOutput ? L("ui.hide_output") : L("ui.show_output")) { model.showOutput.toggle() } }
                 if model.showOutput { ScrollView { Text(model.output.isEmpty ? L("ui.no_output_yet") : model.output).font(.system(.caption, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }.frame(minHeight: 100, maxHeight: 230).padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8)) }
             }.padding(28)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(game.name).font(.title2.bold()).lineLimit(1)
+                        .help(game.name).accessibilityAddTraits(.isHeader)
+                    Text(game.system).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .fixedSize()
+                    Spacer(minLength: 0)
+                    if let editor = workshop.editor, editor.profile == game.id {
+                        WorkshopEditorToolbar(model: editor, onOpenWindow: { model.openWorkshop(for: game) }, onClose: { workshop.editor = nil })
+                            .fixedSize()
+                    } else if model.checks.workshopOnly {
+                        Text(L("ui.workshop_only")).font(.caption).padding(8).background(.quaternary, in: Capsule())
+                    }
+                }
+                if workshop.editor?.profile != game.id {
+                    Text(L("ui.design_preview_and_validate_this_games_panel")).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.bar)
+            .overlay(alignment: .bottom) { Divider() }
         }
     }
 
@@ -994,6 +1019,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     var body: some Scene {
         WindowGroup("Retro Canvas Command Center") { ContentView().tint(retroAccent) }
+            .windowStyle(.hiddenTitleBar)
             .defaultSize(width: 1060, height: 760)
             .commands { CommandCenterSettingsCommands() }
     }

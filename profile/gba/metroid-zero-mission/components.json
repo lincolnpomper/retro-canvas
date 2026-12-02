@@ -21,8 +21,8 @@
       "field": "energy",
       "maximum": "max_energy",
       "visible": "data",
-      "file": "images/energy-bar-full.png",
-      "empty_file": "images/energy-bar-empty.png",
+      "file": "images/components/energy-bar-full.png",
+      "empty_file": "images/components/energy-bar-empty.png",
       "description": "energy / bar"
     },
     "ammo.missile.value": {
@@ -37,8 +37,8 @@
       "field": "missiles",
       "maximum": "max_missiles",
       "visible": "data",
-      "file": "images/ammo-missile-bar-full.png",
-      "empty_file": "images/ammo-missile-bar-empty.png",
+      "file": "images/components/ammo-missile-bar-full.png",
+      "empty_file": "images/components/ammo-missile-bar-empty.png",
       "description": "ammo / missile / bar"
     },
     "ammo.super_missile.value": {
@@ -53,8 +53,8 @@
       "field": "supers",
       "maximum": "max_supers",
       "visible": "data",
-      "file": "images/ammo-super-missile-bar-full.png",
-      "empty_file": "images/ammo-super-missile-bar-empty.png",
+      "file": "images/components/ammo-super-missile-bar-full.png",
+      "empty_file": "images/components/ammo-super-missile-bar-empty.png",
       "description": "ammo / super_missile / bar"
     },
     "ammo.power_bomb.value": {
@@ -69,8 +69,8 @@
       "field": "power_bombs",
       "maximum": "max_power_bombs",
       "visible": "data",
-      "file": "images/ammo-power-bomb-bar-full.png",
-      "empty_file": "images/ammo-power-bomb-bar-empty.png",
+      "file": "images/components/ammo-power-bomb-bar-full.png",
+      "empty_file": "images/components/ammo-power-bomb-bar-empty.png",
       "description": "ammo / power_bomb / bar"
     },
     "world.location": {
