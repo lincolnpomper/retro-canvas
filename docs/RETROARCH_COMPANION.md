@@ -36,7 +36,9 @@ The launcher selects a profile by SHA-1, not filename, and verifies the copied
 ROM. It starts separate RetroArch and companion windows and copies the ROM and
 optional save into the configured test sessions directory (by default
 `~/Documents/Retro-Canvas/testing/session-*`).
-Sessions retain progress, logs, and captures by default; `--discard-session`
+Sessions retain progress, logs, and captures by default. The companion writes
+state changes and diagnostic errors to `panel.log`, without repeating unchanged
+messages; `companion.jsonl` contains the recorded samples. `--discard-session`
 removes a successful session. Failed sessions are retained.
 Use `--export-save FILE`
 to copy the resulting save to a new file without overwriting an existing one.

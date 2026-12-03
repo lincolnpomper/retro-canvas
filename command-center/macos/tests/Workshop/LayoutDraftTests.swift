@@ -7,6 +7,7 @@ import Foundation
         try parsesStrictJSON()
         try editsRootEntries()
         try editsContainerEntries()
+        try reordersEntries()
         try respectsImageAlignment()
         try keepsEditorNames()
         try preventsDuplicateComponents()
@@ -76,6 +77,17 @@ import Foundation
         precondition(draft.root["texts"]?.arrayValue?[0]["x"] == nil, "editing a container entry must not touch the root list")
         draft.remove(nested)
         precondition(draft.entries(in: .texts).map(\.value) == ["ROOT"])
+    }
+
+    static func reordersEntries() throws {
+        var draft = try LayoutDraft(data: Data(#"{"components":[{"name":"a","x":1},{"name":"b","x":2},{"name":"c","x":3}],"containers":[{"components":[{"name":"d"},{"name":"e"}]}]}"#.utf8))
+        draft.move(.init(list: .components, index: 0, container: nil), to: 2)
+        precondition(draft.entries(in: .components).map(\.value) == ["b", "c", "a", "d", "e"])
+        precondition(draft.entries(in: .components).map(\.x).prefix(3) == [2, 3, 1])
+        draft.move(.init(list: .components, index: 1, container: 0), to: 0)
+        precondition(draft.entries(in: .components).map(\.value) == ["b", "c", "a", "e", "d"])
+        let reloaded = try LayoutDraft(data: draft.data)
+        precondition(reloaded == draft)
     }
 
     static func respectsImageAlignment() throws {

@@ -9,7 +9,6 @@ For layout rules, positioning, backgrounds, and image sizes, see the
 
 | Component name | Source / binding |
 | --- | --- |
-| `session.status` | {state}. Diagnostic component; intended for development and testing. Omit from finished layouts if not needed. |
 | `energy.value` | {energy} / {max_energy} |
 | `energy.bar` | `images/components/energy-bar-full.png`, `images/components/energy-bar-empty.png` |
 | `ammo.missile.value` | {missiles} / {max_missiles} |
@@ -20,4 +19,3 @@ For layout rules, positioning, backgrounds, and image sizes, see the
 | `ammo.power_bomb.bar` | `images/components/ammo-power-bomb-bar-full.png`, `images/components/ammo-power-bomb-bar-empty.png` |
 | `world.location` | AREA {area} / ROOM {room} |
 | `time.value` | TIME {hours:02}:{minutes:02}:{seconds:02} |
-| `session.message` | {error}. Optional diagnostic message for development and testing. |

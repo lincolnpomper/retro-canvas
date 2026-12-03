@@ -5,18 +5,7 @@
   "height": 240,
   "background-color": "#182D25",
   "images": [],
-  "components": [
-    {
-      "name": "session.status",
-      "x": 16,
-      "y": 32
-    },
-    {
-      "name": "session.message",
-      "x": 16,
-      "y": 48
-    }
-  ],
+  "components": [],
   "containers": [
     {
       "x": 24,

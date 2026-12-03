@@ -20,10 +20,6 @@ Use the same semantic name across games when it means the same thing.
 Names are lower-case and grouped by dots. PNG filenames use lowercase words separated by hyphens.
 Examples:
 
-- `session.status` — diagnostic state: LIVE/MAP/PAUSED/WAITING/DISCONNECTED.
-  Useful while developing and testing; omit it from finished layouts if you do
-  not want to show diagnostic information. It is available in all builds.
-- `session.message` — optional diagnostic error message for development and testing.
 - `energy.value` — current/max numeric energy
 - `energy.bar` — dynamic energy PNG
 - `ammo.missile.icon` — missile artwork
@@ -34,13 +30,13 @@ Examples:
 - `dragon_coins.value` — current-level Dragon Coins
 - `reserve.box` — container frame for a held/reserve item
 - `reserve.item` — automatically selected reserve-item PNG
-- `reserve.item.mushroom` — individual conditional variant
-- `reserve.item.flower`
-- `reserve.item.star`
-- `reserve.item.feather`
 
 Game-specific components are welcome; do not rename distinct concepts to force
-reuse. The per-game catalog is authoritative about which names exist.
+reuse. Session state and diagnostic errors are recorded in session logs, not canvas
+components. Older layouts using `session.status` or `session.message` must remove
+those entries. The per-game catalog is authoritative about which names exist. Catalog definitions
+may set `editor_hidden` to `true` for legacy components that must continue to
+render in existing layouts but should not be offered in the editor.
 
 ## Layout
 

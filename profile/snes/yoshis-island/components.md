@@ -4,7 +4,6 @@ This is a simulated-only designer scaffold. The values are not connected to game
 
 | Component | Description |
 | --- | --- |
-| `session.status` / `session.message` | Diagnostic state and error |
 | `stars.value` | Star counter, simulated 0–30 |
 | `red_coins.value` | Red coins, simulated 0–20 |
 | `flowers.value` | Flowers, simulated 0–5 |

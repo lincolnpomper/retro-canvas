@@ -83,6 +83,15 @@ struct LayoutDraft: Equatable {
         }
     }
 
+    /// Reorders within the same root or container array, without changing coordinates.
+    mutating func move(_ source: Source, to index: Int) {
+        updateList(source) { items in
+            guard items.indices.contains(source.index), items.indices.contains(index), source.index != index else { return }
+            let item = items.remove(at: source.index)
+            items.insert(item, at: index)
+        }
+    }
+
     /// Clamps to the schema range; an axis fixed by image `align` is left untouched.
     mutating func setPosition(_ source: Source, x: Int, y: Int) {
         guard let entry = entry(at: source) else { return }

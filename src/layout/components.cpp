@@ -147,11 +147,12 @@ Json expand_components(const Json &source, const std::filesystem::path &path, La
                     throw std::runtime_error("unknown component: " + name);
                 e = catalog.at("components").at(name);
                 only(e, {"type", "description", "file", "empty_file", "text", "color", "field",
-                         "maximum", "visible", "states", "when"});
+                         "maximum", "visible", "states", "when", "editor_hidden"});
                 id = name;
                 std::replace(id.begin(), id.end(), '.', '_');
             }
             e.erase("description");
+            e.erase("editor_hidden");
             e["id"] = id;
             e["x"] = placement.x + parent_x;
             e["y"] = placement.y + parent_y;

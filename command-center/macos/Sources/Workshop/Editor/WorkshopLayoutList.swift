@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// "In this layout" panel: one tab per entry kind, the entries of that kind, and a way to add more.
@@ -7,20 +8,36 @@ struct WorkshopLayoutList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("workshop.in_this_layout")).font(.headline)
-            Picker(L("workshop.in_this_layout"), selection: $model.tab) {
+            HStack(spacing: 0) {
                 ForEach(WorkshopTab.allCases) { tab in
-                    Text(verbatim: tab.title).tag(tab)
+                    Button {
+                        model.tab = tab
+                    } label: {
+                        Text(verbatim: tab.title)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 8)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                            .background {
+                                if model.tab == tab {
+                                    RoundedRectangle(cornerRadius: 5).fill(Color.accentColor)
+                                }
+                            }
+                            .foregroundStyle(model.tab == tab ? Color.white : Color.primary)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
                 }
-                .onChange(of: model.tab) { if model.tab == .images { model.refreshImages() } }
             }
-            .pickerStyle(.segmented)
-            .controlSize(.small)
-            .labelsHidden()
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+            .onChange(of: model.tab) { if model.tab == .images { model.refreshImages() } }
 
             List(selection: Binding(get: { model.selectedEntry?.source }, set: { model.select($0) })) {
                 ForEach(model.entries(in: model.tab)) { entry in
                     row(entry).tag(entry.source)
                 }
+                .onMove(perform: model.moveEntries)
             }
             .listStyle(.bordered)
             .overlay {
@@ -62,16 +79,19 @@ struct WorkshopLayoutList: View {
         switch model.tab {
         case .components:
             HStack {
-                Picker(L("workshop.add_component"), selection: $model.newComponentName) {
-                    Text(L("workshop.choose_component")).tag("")
-                    ForEach(model.catalog) {
-                        Text(verbatim: WorkshopItemName.compact($0.name)).tag($0.name)
-                            .disabled(!model.canAddComponent($0.name))
-                    }
+                ComponentPicker(model: model)
+                    .frame(minWidth: 0, maxWidth: .infinity)
+                    .accessibilityLabel(Text(L("workshop.add_component")))
+                Button {
+                    model.addComponent(model.newComponentName)
+                    model.newComponentName = ""
+                } label: {
+                    Image(systemName: "plus")
                 }
-                .labelsHidden()
-                Button(L("workshop.add")) { model.addComponent(model.newComponentName); model.newComponentName = "" }
-                    .disabled(!model.canAddComponent(model.newComponentName))
+                .help(L("workshop.add_component"))
+                .accessibilityLabel(Text(L("workshop.add_component")))
+                .fixedSize()
+                .disabled(!model.canAddComponent(model.newComponentName))
             }
         case .texts:
             HStack {
@@ -113,5 +133,50 @@ struct WorkshopLayoutList: View {
         guard model.availableImages.contains(model.newImageName) else { return }
         model.addImage(model.newImageName)
         model.newImageName = ""
+    }
+}
+
+/// AppKit menu items explicitly carry their enabled state; SwiftUI's macOS
+/// Picker does not consistently propagate .disabled on individual choices.
+private struct ComponentPicker: NSViewRepresentable {
+    @ObservedObject var model: WorkshopEditorModel
+
+    func makeCoordinator() -> Coordinator { Coordinator(model: model) }
+
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: false)
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.select(_:))
+        button.menu?.autoenablesItems = false
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return button
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSPopUpButton, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? nsView.intrinsicContentSize.width,
+               height: nsView.intrinsicContentSize.height)
+    }
+
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        context.coordinator.model = model
+        button.removeAllItems()
+        button.addItem(withTitle: L("ui.components"))
+        button.lastItem?.representedObject = ""
+        for component in model.catalog {
+            button.addItem(withTitle: WorkshopItemName.compact(component.name))
+            button.lastItem?.representedObject = component.name
+            button.lastItem?.isEnabled = model.canAddComponent(component.name)
+        }
+        let selected = button.itemArray.firstIndex { ($0.representedObject as? String) == model.newComponentName } ?? 0
+        button.selectItem(at: selected)
+    }
+
+    final class Coordinator: NSObject {
+        var model: WorkshopEditorModel
+        init(model: WorkshopEditorModel) { self.model = model }
+
+        @MainActor @objc func select(_ sender: NSPopUpButton) {
+            model.newComponentName = sender.selectedItem?.representedObject as? String ?? ""
+        }
     }
 }

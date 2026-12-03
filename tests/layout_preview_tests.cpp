@@ -24,6 +24,15 @@ int main() {
         check(companion::preview::component_label("ammo.missile.bar", "ammo / missile / bar") == "Ammo missile bar", "label from description");
         check(companion::preview::component_label("time.value", "") == "Time value", "label from name");
 
+        for (const auto &path : fs::recursive_directory_iterator(workspace / "profile")) {
+            if (path.path().filename() != "components.json") continue;
+            Json definitions;
+            { std::ifstream in(path.path()); in >> definitions; }
+            const auto &components = definitions.at("components");
+            check(!components.contains("session.status") && !components.contains("session.message"),
+                  "session diagnostics must not be canvas components: " + path.path().string());
+        }
+
         auto layout_file = workspace / "profile/gba/metroid-fusion/layout.json";
         Json raw;
         { std::ifstream in(layout_file); in >> raw; }
@@ -53,8 +62,37 @@ int main() {
             if (entry.at("name") == "energy.bar") listed = entry.at("label") == "Energy bar" && entry.at("type") == "image_bar";
         check(listed, "catalog entry");
 
-        // An unsaved layout outside the package resolves assets through the profile index.
+        // Mario's editor offers one automatic reserve item, while legacy names
+        // remain valid in existing layouts. Exercise every mapped sample state.
         fs::create_directories(temp);
+        const auto mario_layout = workspace / "profile/snes/super-mario-world/layout.json";
+        Json mario_sample;
+        { std::ifstream in(workspace / "workshop/sample-data/snes/snes-super-mario-world.json"); in >> mario_sample; }
+        const char *files[] = {"", "reserve-item-mushroom.png", "reserve-item-flower.png", "reserve-item-star.png", "reserve-item-feather.png"};
+        for (int value = 0; value <= 4; ++value) {
+            mario_sample["values"]["item_box"] = value;
+            const auto sample_file = temp / "mario-sample.json";
+            { std::ofstream out(sample_file); out << mario_sample.dump(); }
+            auto mario = companion::preview::build(workspace, mario_layout, sample_file);
+            const auto &item = find(mario.at("elements"), "reserve_item");
+            check(item.at("visible") == (value != 0), "reserve item visibility");
+            if (value) check(fs::path(item.at("file").get<std::string>()).filename() == files[value], "reserve item image");
+            bool automatic = false;
+            for (const auto &entry : mario.at("catalog")) {
+                auto name = entry.at("name").get<std::string>();
+                if (name == "reserve.item") automatic = true;
+                check(name != "session.status" && name != "session.message" && name != "player.powerup.value" && name != "reserve.value" && name.rfind("reserve.item.", 0) != 0, "internal and legacy values absent from picker");
+            }
+            check(automatic, "automatic reserve item offered");
+        }
+        auto legacy = temp / "legacy.json";
+        Json legacy_layout = {{"profile", "snes-super-mario-world"}, {"width", 320}, {"height", 240},
+                              {"components", {{{"name", "reserve.item.feather"}}}}};
+        { std::ofstream out(legacy); out << legacy_layout.dump(); }
+        auto legacy_preview = companion::preview::build(workspace, legacy);
+        check(find(legacy_preview.at("elements"), "reserve_item_feather").at("visible") == true, "legacy component renders");
+
+        // An unsaved layout outside the package resolves assets through the profile index.
         auto draft = temp / "draft.json";
         Json edited = {{"profile", "gba-metroid-fusion"}, {"width", 320}, {"height", 240},
                        {"components", {{{"name", "energy.bar"}, {"x", 20}, {"y", 30}}}},

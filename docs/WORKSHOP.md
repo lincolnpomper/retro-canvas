@@ -53,6 +53,12 @@ window. The **In this layout** panel has three tabs:
   `images/decorations/frame.png`. Older layouts with other image paths still load
   and keep their current value until a replacement is selected.
 
+Drag a row to reorder entries in its tab. The order is saved in the layout's JSON
+arrays when you save the layout, and is restored when you reopen it. Entries can
+be reordered within their original root or group, without moving them between
+groups or changing their coordinates. Array order can affect which overlapping
+items are drawn on top.
+
 Text and decorative image entries can have an optional `name`, such as
 `textDefenseBase` or `imageBorder`. Lists and the inspector heading show this
 stable name rather than the text content or image path; select the item to edit

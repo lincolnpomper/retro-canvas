@@ -13,9 +13,12 @@ used immediately. These are temporary design markers, not original game sprites.
 
 The default layout includes `reserve.box` at (160,128) and `reserve.item` at
 (164,132). The automatic item chooses from the four PNGs; item value 0 draws
-no item, leaving the frame empty. Individual `reserve.item.*` variants use the
-same files and remain available as alternatives. Avoid including both automatic
-and individual selection at the same time.
+no item, leaving the frame empty. Add only `reserve.item` to the layout; the
+artist can replace the PNGs above with artwork at the same paths. Legacy layouts
+using individual `reserve.item.*` variants still work, but these variants are
+hidden from the editor's component picker. Session diagnostics go to the log;
+older Mario layouts containing `session.status` or `session.message` must remove
+those entries.
 
 For image sizing and layout rules, see the [component
 guide](../../../assets/COMPONENTS.md).
