@@ -2,20 +2,6 @@
   "version": 1,
   "profile": "snes-yoshis-island",
   "components": {
-    "session.status": {
-      "type": "text",
-      "text": "{state}",
-      "color": "#EBF0F5",
-      "visible": "always",
-      "description": "session.status"
-    },
-    "session.message": {
-      "type": "text",
-      "text": "{error}",
-      "color": "#EBF0F5",
-      "visible": "empty",
-      "description": "session.message"
-    },
     "stars.value": {
       "type": "text",
       "text": "{stars}",

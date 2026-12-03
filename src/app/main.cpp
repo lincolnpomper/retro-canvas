@@ -273,6 +273,15 @@ int main(int argc, char **argv) {
         });
         std::set<std::string> captured;
         bool failed = false;
+        std::string logged_state, logged_error;
+        auto log_diagnostic = [&](const Sample &sample) {
+            if (sample.state == logged_state && sample.error == logged_error) return;
+            std::cerr << "Session state: " << sample.state;
+            if (!sample.error.empty()) std::cerr << " — " << sample.error;
+            std::cerr << '\n';
+            logged_state = sample.state;
+            logged_error = sample.error;
+        };
         try {
             while (running && !interrupted) {
                 Sample sample;
@@ -295,10 +304,8 @@ int main(int argc, char **argv) {
                     display_title = sample.title;
                 else
                     sample.title = display_title;
-                if (sample.state == "ERROR") {
-                    std::cerr << sample.error << '\n';
-                    failed = true;
-                }
+                if (generation || sample.error == "stale sample") log_diagnostic(sample);
+                if (sample.state == "ERROR") failed = true;
                 if (panel) {
                     auto now = std::chrono::steady_clock::now();
                     if ((game_pid || !game_log.empty()) &&
@@ -334,7 +341,7 @@ int main(int argc, char **argv) {
         {
             std::lock_guard<std::mutex> lock(mutex);
             if (latest.state == "ERROR") {
-                std::cerr << latest.error << '\n';
+                log_diagnostic(latest);
                 failed = true;
             }
         }

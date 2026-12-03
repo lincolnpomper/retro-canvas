@@ -14,9 +14,10 @@ preview.** The architecture has been chosen and the initial proofs of concept
 are complete. This is not yet ready for distribution: broader game validation,
 final artwork, Windows release packaging, and normal console integration remain.
 
-On the RG DS Plus, Retro Canvas has displayed simulated information on the
-lower screen and information from a running Super Metroid game. Console support
-is still in development and testing.
+On the RG DS Plus, Retro Canvas has displayed real data from a running Super
+Metroid game on the lower screen. The missile and health counters updated in real
+time when missiles were used and damage was taken. Console support is still in
+development and testing.
 
 ## Getting started on Mac
 

@@ -2,13 +2,6 @@
   "version": 1,
   "profile": "snes-super-mario-world",
   "components": {
-    "session.status": {
-      "type": "text",
-      "text": "{state}",
-      "color": "#EBF0F5",
-      "visible": "always",
-      "description": "session / status"
-    },
     "lives.value": {
       "type": "text",
       "text": "{lives}",
@@ -37,33 +30,12 @@
       "visible": "data",
       "description": "time / value"
     },
-    "player.powerup.value": {
-      "type": "text",
-      "text": "POWERUP {powerup}",
-      "color": "#EBF0F5",
-      "visible": "data",
-      "description": "player / powerup / value"
-    },
-    "reserve.value": {
-      "type": "text",
-      "text": "ITEM BOX {item_box}",
-      "color": "#EBF0F5",
-      "visible": "data",
-      "description": "reserve / value"
-    },
     "world.level.value": {
       "type": "text",
       "text": "{level:hex4}",
       "color": "#EBF0F5",
       "visible": "data",
       "description": "world / level / value"
-    },
-    "session.message": {
-      "type": "text",
-      "text": "{error}",
-      "color": "#EBF0F5",
-      "visible": "empty",
-      "description": "session / message"
     },
     "reserve.box": {
       "type": "image",
@@ -91,7 +63,8 @@
         "equals": 1
       },
       "visible": "data",
-      "description": "Individual conditional variant; optional alternative to reserve.item."
+      "description": "Individual conditional variant; optional alternative to reserve.item.",
+      "editor_hidden": true
     },
     "reserve.item.flower": {
       "type": "image",
@@ -101,7 +74,8 @@
         "equals": 2
       },
       "visible": "data",
-      "description": "Individual conditional variant; optional alternative to reserve.item."
+      "description": "Individual conditional variant; optional alternative to reserve.item.",
+      "editor_hidden": true
     },
     "reserve.item.star": {
       "type": "image",
@@ -111,7 +85,8 @@
         "equals": 3
       },
       "visible": "data",
-      "description": "Individual conditional variant; optional alternative to reserve.item."
+      "description": "Individual conditional variant; optional alternative to reserve.item.",
+      "editor_hidden": true
     },
     "reserve.item.feather": {
       "type": "image",
@@ -121,7 +96,8 @@
         "equals": 4
       },
       "visible": "data",
-      "description": "Individual conditional variant; optional alternative to reserve.item."
+      "description": "Individual conditional variant; optional alternative to reserve.item.",
+      "editor_hidden": true
     },
     "dragon_coins.value": {
       "type": "text",

@@ -34,6 +34,8 @@ final class WorkshopEditorModel: ObservableObject {
     private let worker: WorkshopPreviewWorker
     private let draftDirectory: URL
     @Published private var savedData: Data?
+    /// Parsed saved content, independent of whitespace and JSON formatting.
+    private var savedRoot: LayoutJSON?
     /// Bytes of the draft whose preview last rendered; the CLI rejected anything else.
     @Published private var previewedData: Data?
     private var generation = 0
@@ -55,7 +57,9 @@ final class WorkshopEditorModel: ObservableObject {
         guard draft == nil, loadError == nil else { return }
         do {
             let data = try Data(contentsOf: layoutFile)
-            draft = try LayoutDraft(data: data)
+            let loaded = try LayoutDraft(data: data)
+            draft = loaded
+            savedRoot = loaded.root
             savedData = data
         } catch {
             loadError = L("workshop.load_failed", ["error": String(describing: error)])
@@ -70,7 +74,7 @@ final class WorkshopEditorModel: ObservableObject {
         try? FileManager.default.removeItem(at: draftDirectory)
     }
 
-    var isDirty: Bool { draft.map { $0.data != savedData } ?? false }
+    var isDirty: Bool { draft.map { $0.root != savedRoot } ?? false }
 
     /// Only drafts the CLI has accepted and rendered can be saved.
     var canSave: Bool { isDirty && draft?.data == previewedData }
@@ -89,6 +93,7 @@ final class WorkshopEditorModel: ObservableObject {
             }
             try data.write(to: layoutFile, options: .atomic)
             savedData = data
+            savedRoot = draft?.root
             saveError = nil
         } catch {
             saveError = L("workshop.save_failed", ["error": error.localizedDescription])
@@ -153,6 +158,31 @@ final class WorkshopEditorModel: ObservableObject {
     func remove(_ source: LayoutDraft.Source) {
         edit { $0.remove(source) }
         if selections[tab] == source { selections[tab] = nil }
+    }
+
+    /// The visible list combines root and container arrays. Keep moves within the
+    /// original array so dragging never changes an item's coordinate system.
+    func moveEntries(from offsets: IndexSet, to destination: Int) {
+        let items = entries(in: tab)
+        guard offsets.count == 1, let from = offsets.first, items.indices.contains(from) else { return }
+        let source = items[from].source
+        let group = items.indices.filter { items[$0].source.container == source.container }
+        guard let first = group.first, let last = group.last,
+              destination >= first, destination <= last + 1 else { return }
+        let target = destination - first - (destination > from ? 1 : 0)
+        guard target != source.index else { return }
+
+        func remap(_ old: LayoutDraft.Source?) -> LayoutDraft.Source? {
+            guard let old, old.list == source.list, old.container == source.container else { return old }
+            var index = old.index
+            if index == source.index { index = target }
+            else if source.index < target && index > source.index && index <= target { index -= 1 }
+            else if source.index > target && index >= target && index < source.index { index += 1 }
+            return LayoutDraft.Source(list: old.list, index: index, container: old.container)
+        }
+        selections[tab] = remap(selections[tab])
+        hoveredSource = remap(hoveredSource)
+        edit { $0.move(source, to: target) }
     }
 
     func setPosition(_ source: LayoutDraft.Source, x: Int, y: Int) {

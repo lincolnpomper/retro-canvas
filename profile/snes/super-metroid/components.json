@@ -2,13 +2,6 @@
   "version": 1,
   "profile": "snes-super-metroid",
   "components": {
-    "session.status": {
-      "type": "text",
-      "text": "{state}",
-      "color": "#96A5B4",
-      "visible": "always",
-      "description": "session / status"
-    },
     "energy.value": {
       "type": "text",
       "text": "{energy} / {max_energy}",
@@ -59,13 +52,6 @@
       "color": "#96A5B4",
       "visible": "data",
       "description": "time / value"
-    },
-    "session.message": {
-      "type": "text",
-      "text": "{error}",
-      "color": "#96A5B4",
-      "visible": "empty",
-      "description": "session / message"
     },
     "energy.reserve.value": {
       "type": "text",

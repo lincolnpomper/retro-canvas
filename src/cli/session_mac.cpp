@@ -159,7 +159,7 @@ int run_mac_session(const fs::path &workspace,const Json &settings,const fs::pat
         write(session/"game-geometry.txt",std::to_string(width)+" "+std::to_string(height)+" "+std::to_string(opt.game_scale)+"\n");
         std::vector<std::string> companion={"--profile-dir",(workspace/"profile").string(),"--assets-dir",(workspace/"profile").string(),"--port",std::to_string(opt.port),"--initial-profile",id,"--seconds",std::to_string(opt.seconds),"--game-pid",std::to_string(retro.pid),"--game-log",(session/"retroarch.log").string(),"--game-width",std::to_string(width),"--game-height",std::to_string(height),"--game-scale",std::to_string(opt.game_scale),"--record",(session/"companion.jsonl").string(),"--capture-dir",(session/"captures").string()};
         if(!layout.empty())companion.insert(companion.end(),{"--layout",layout.string()});
-        Child panel; panel.pid=spawn(tools/"retro-canvas",companion);
+        Child panel; panel.pid=spawn(tools/"retro-canvas",companion,session/"panel.log");
         if(opt.json_events)std::cout<<Json{{"version",1},{"event","session_started"},{"path",session.string()}}.dump()<<std::endl;
         else std::cout<<"Isolated session: "<<session.string()<<std::endl;
         int status=panel.finish(false); if(retro.finish(true)!=0)status=1;

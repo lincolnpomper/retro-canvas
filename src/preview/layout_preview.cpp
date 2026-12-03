@@ -62,9 +62,11 @@ Json build(const fs::path &workspace, const fs::path &path, const fs::path &samp
     if (fs::exists(catalog_file)) {
         Json definitions;
         { std::ifstream in(catalog_file); in >> definitions; }
-        for (const auto &[name, definition] : definitions.at("components").items())
+        for (const auto &[name, definition] : definitions.at("components").items()) {
+            if (definition.value("editor_hidden", false)) continue;
             catalog.push_back({{"name", name}, {"type", definition.at("type")},
                                {"label", component_label(name, definition.value("description", std::string()))}});
+        }
     }
 
     const int origin_x = (companion::ScreenWidth - layout.width) / 2,

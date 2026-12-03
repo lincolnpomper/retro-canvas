@@ -2,13 +2,6 @@
   "version": 1,
   "profile": "gba-fire-emblem-sacred-stones",
   "components": {
-    "session.status": {
-      "type": "text",
-      "text": "{state}",
-      "color": "#B8C7DA",
-      "visible": "always",
-      "description": "Session state"
-    },
     "unit.hp.value": {
       "type": "text",
       "text": "{hp} / {max_hp}",

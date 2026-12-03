@@ -16,6 +16,10 @@ import Foundation
         }
         let layoutFile = directory.appendingPathComponent("layout.json")
         try FileManager.default.copyItem(at: workspace.appendingPathComponent("profile/gba/metroid-fusion/layout.json"), to: layoutFile)
+        // Existing layouts can have valid formatting unlike the editor's writer.
+        let original = try Data(contentsOf: layoutFile)
+        let compact = try JSONSerialization.data(withJSONObject: JSONSerialization.jsonObject(with: original))
+        try compact.write(to: layoutFile)
         let package = workspace.appendingPathComponent("profile/gba/metroid-fusion")
         let decorations = package.appendingPathComponent("images/decorations")
         try FileManager.default.createDirectory(at: decorations, withIntermediateDirectories: true)
@@ -28,14 +32,37 @@ import Foundation
         defer { model.close() }
         await model.open()
         precondition(model.loadError == nil && model.preview != nil, "opening must load and preview the saved layout")
-        precondition(!model.isDirty && !model.canSave)
+        precondition(!model.isDirty && !model.canSave, "opening a differently formatted layout is not an edit")
+        for tab in WorkshopTab.allCases {
+            model.tab = tab
+            for entry in model.entries(in: tab) {
+                model.select(entry.source)
+                precondition(!model.isDirty, "selecting entries must not mark the layout dirty")
+            }
+        }
+        model.tab = .components
         precondition(model.availableImages == ["images/decorations/Frame 2.png"], "only decorative PNGs are offered, not component images")
         precondition(WorkshopImageCatalog.filename(model.availableImages[0]) == "Frame 2.png")
         precondition(model.title(of: model.entries(in: .texts)[0]) == "textTitle")
         let component = model.entries(in: .components)[0]
         precondition(model.title(of: component) == WorkshopItemName.compact(component.value))
+        precondition(!model.canAddComponent(component.value), "a used component must be disabled in the picker")
+        if let available = model.catalog.first(where: { model.canAddComponent($0.name) }) {
+            model.addComponent(available.name)
+            precondition(!model.canAddComponent(available.name), "adding disables the component")
+            model.remove(model.selectedEntry!.source)
+            precondition(model.canAddComponent(available.name), "removing makes the component available again")
+        }
 
         model.tab = .texts
+        let originalTexts = model.entries(in: .texts)
+        precondition(originalTexts.count >= 2)
+        model.select(originalTexts[0].source)
+        model.moveEntries(from: IndexSet(integer: 0), to: 2)
+        precondition(model.entries(in: .texts)[1].value == originalTexts[0].value, "dragging changes the JSON array order")
+        precondition(model.selectedEntry?.value == originalTexts[0].value, "selection follows the moved item")
+        model.moveEntries(from: IndexSet(integer: 1), to: 0)
+        precondition(model.entries(in: .texts).map(\.value) == originalTexts.map(\.value))
         model.addText("HELLO {x}")
         precondition(model.isDirty && model.selectedEntry?.value == "HELLO x", "added text must be sanitized and selected")
         precondition(!model.canSave, "saving must wait for the preview of the latest change")
