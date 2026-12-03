@@ -7,6 +7,10 @@ This guide explains how to use the game component catalogs and build layouts.
 
 Each game has a folder under `profile/<system>/<game>/` with `components.md` (fields catalog),
 `components.json` (runtime bindings), `layout.json` (placement), and its PNGs.
+Store component PNGs in `images/components/` and designer-supplied decorative
+PNGs in `images/decorations/`. The native Workshop image selector lists only
+`.png` files directly inside `images/decorations/`, displaying filenames without
+the directory. Runtime paths remain package-relative and older paths still work.
 See the [Workshop guide](../docs/WORKSHOP.md) to preview an existing package,
 work on a draft layout, or start a simulated-only package for a new game.
 
@@ -46,7 +50,7 @@ reuse. The per-game catalog is authoritative about which names exist.
   "width": 320,
   "height": 240,
   "background-color": "#090E16",
-  "images": [{"image": "decoration.png", "x": 8, "y": 32}],
+  "images": [{"image": "images/decorations/decoration.png", "x": 8, "y": 32}],
   "texts": [{"text": "SUPER MARIO WORLD", "x": 8, "y": 8, "color": "#64DC82"}],
   "components": [{"name": "lives.value", "x": 8, "y": 32}],
   "containers": [{

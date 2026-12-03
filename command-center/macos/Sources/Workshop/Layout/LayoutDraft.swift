@@ -10,6 +10,7 @@ struct LayoutDraft: Equatable {
         let source: Source
         /// Component name, fixed text, or image name without the `.png` extension.
         let value: String
+        let name: String
         let x: Int
         let y: Int
         let editsX: Bool
@@ -20,11 +21,13 @@ struct LayoutDraft: Equatable {
     enum DraftError: Error, Equatable, CustomStringConvertible {
         case notAnObject
         case listFull
+        case duplicateComponent(String)
 
         var description: String {
             switch self {
             case .notAnObject: return "layout.json must contain a JSON object"
             case .listFull: return "This list already has \(LayoutDraft.maximumItems) entries"
+            case .duplicateComponent(let name): return L("workshop.component_already_added", ["name": name])
             }
         }
     }
@@ -58,17 +61,20 @@ struct LayoutDraft: Equatable {
 
     @discardableResult
     mutating func addComponent(_ name: String) throws -> Source {
-        try append(.object([.init(key: "name", value: .string(name)), .init(key: "x", value: .integer(0)), .init(key: "y", value: .integer(0))]), to: .components)
+        guard !entries(in: .components).contains(where: { $0.value == name }) else {
+            throw DraftError.duplicateComponent(name)
+        }
+        return try append(.object([.init(key: "name", value: .string(name)), .init(key: "x", value: .integer(0)), .init(key: "y", value: .integer(0))]), to: .components)
     }
 
     @discardableResult
     mutating func addText(_ text: String) throws -> Source {
-        try append(.object([.init(key: "text", value: .string(text)), .init(key: "x", value: .integer(0)), .init(key: "y", value: .integer(0))]), to: .texts)
+        try append(.object([.init(key: "name", value: .string(nextName(in: .texts))), .init(key: "text", value: .string(text)), .init(key: "x", value: .integer(0)), .init(key: "y", value: .integer(0))]), to: .texts)
     }
 
     @discardableResult
     mutating func addImage(_ name: String) throws -> Source {
-        try append(.object([.init(key: "image", value: .string(Self.fileName(forImage: name))), .init(key: "x", value: .integer(0)), .init(key: "y", value: .integer(0))]), to: .images)
+        try append(.object([.init(key: "name", value: .string(nextName(in: .images))), .init(key: "image", value: .string(Self.fileName(forImage: name))), .init(key: "x", value: .integer(0)), .init(key: "y", value: .integer(0))]), to: .images)
     }
 
     mutating func remove(_ source: Source) {
@@ -115,10 +121,21 @@ struct LayoutDraft: Equatable {
             case .texts: label = item["text"]?.stringValue ?? ""
             case .images: label = Self.imageName(forFile: item["image"]?.stringValue ?? "")
             }
+            let prefix = list == .texts ? "text" : "image"
+            let fallback = prefix + (container.map { "Group\($0 + 1)Item" } ?? "") + "\(index + 1)"
             return Entry(source: Source(list: list, index: index, container: container), value: label,
+                         name: list == .components ? label : (item["name"]?.stringValue ?? fallback),
                          x: item["x"]?.intValue ?? 0, y: item["y"]?.intValue ?? 0,
                          editsX: align != "horizontal" && align != "both", editsY: align != "vertical" && align != "both")
         }
+    }
+
+    private func nextName(in list: List) -> String {
+        let used = Set(entries(in: list).map(\.name))
+        let prefix = list == .texts ? "text" : "image"
+        var index = 1
+        while used.contains("\(prefix)\(index)") { index += 1 }
+        return "\(prefix)\(index)"
     }
 
     private mutating func append(_ item: LayoutJSON, to list: List) throws -> Source {

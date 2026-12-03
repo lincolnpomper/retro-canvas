@@ -8,6 +8,8 @@ import Foundation
         try editsRootEntries()
         try editsContainerEntries()
         try respectsImageAlignment()
+        try keepsEditorNames()
+        try preventsDuplicateComponents()
         print("PASS: Workshop layout draft")
     }
 
@@ -49,8 +51,8 @@ import Foundation
         let image = try draft.addImage("images/frame")
         precondition(draft.root["images"]?.arrayValue?.first?["image"] == .string("images/frame.png"), "images are stored with .png")
         precondition(draft.entry(at: image)?.value == "images/frame", "designers see image names without .png")
-        draft.setImageName(image, name: "images/border.png")
-        precondition(draft.entry(at: image)?.value == "images/border")
+        draft.setImageName(image, name: "images/decorations/border.png")
+        precondition(draft.entry(at: image)?.value == "images/decorations/border")
 
         draft.remove(.init(list: .components, index: 0, container: nil))
         precondition(draft.entries(in: .components).map(\.value) == ["b.value"])
@@ -84,6 +86,42 @@ import Foundation
         draft.setPosition(source, x: 50, y: 60)
         precondition(draft.root["images"]?.arrayValue?[0]["x"] == nil, "an aligned axis must stay unset")
         precondition(draft.entry(at: source)?.y == 60)
+    }
+
+    static func keepsEditorNames() throws {
+        var draft = try LayoutDraft(data: Data(#"{"texts":[{"name":"textDefenseBase","text":"DEFENSE BASE"},{"text":"OLD"}],"images":[{"name":"imageBorder","image":"border.png"}]}"#.utf8))
+        let text = draft.entries(in: .texts)[0]
+        precondition(text.name == "textDefenseBase")
+        draft.setText(text.source, text: "DEF")
+        precondition(draft.entry(at: text.source)?.name == "textDefenseBase", "editing content must not rename the item")
+        precondition(draft.entries(in: .texts)[1].name == "text2", "unnamed legacy texts have a compact fallback")
+        let added = try draft.addText("NEW")
+        precondition(draft.entry(at: added)?.name == "text1")
+        let another = try draft.addText("NEWER")
+        precondition(draft.entry(at: another)?.name == "text3", "generated names must not collide with existing names")
+        let image = draft.entries(in: .images)[0]
+        draft.setImageName(image.source, name: "new-border")
+        precondition(draft.entry(at: image.source)?.name == "imageBorder")
+        let reloaded = try LayoutDraft(data: draft.data)
+        precondition(reloaded == draft, "names survive saving")
+        precondition(WorkshopItemName.compact("unit.hp.value") == "unitHpValue")
+        precondition(WorkshopItemName.compact("reserve.item.box") == "reserveItemBox")
+    }
+
+    static func preventsDuplicateComponents() throws {
+        var draft = try LayoutDraft(data: Data(#"{"components":[{"name":"score"}],"containers":[{"components":[{"name":"lives"}]}]}"#.utf8))
+        for name in ["score", "lives"] {
+            let before = draft
+            do {
+                try draft.addComponent(name)
+                preconditionFailure("accepted duplicate component")
+            } catch LayoutDraft.DraftError.duplicateComponent(let duplicate) {
+                precondition(duplicate == name && draft == before)
+            }
+        }
+        draft.remove(.init(list: .components, index: 0, container: 0))
+        try draft.addComponent("lives")
+        precondition(draft.entries(in: .components).map(\.value) == ["score", "lives"])
     }
 
     static func require<T>(_ value: T?) throws -> T {

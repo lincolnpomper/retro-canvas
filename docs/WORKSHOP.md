@@ -1,5 +1,8 @@
 # Workshop and layout validation
 
+For proposed shared C++ editing behavior and future visual tools, see the
+[Workshop editor roadmap](WORKSHOP-EDITOR-ROADMAP.md).
+
 The Workshop previews layouts with simulated data. It does not require a ROM
 or RetroArch. Open it from the [Command Center](../command-center/README.md)
 for the selected game, or run these examples from the repository root:
@@ -31,13 +34,55 @@ dimensions.
 **Edit Layout** on the selected game opens an inline editor instead of a
 window. The **In this layout** panel has three tabs:
 
-- **Components** shows game data. Choose one from the catalog by its friendly label.
+- **Components** shows game data. Existing component keys are displayed as compact
+  camelCase names (for example `unit.hp.value` becomes `unitHpValue`); the actual
+  component key in the layout is unchanged.
+  Each component can be added only once per layout, including entries inside
+  groups. Already-used components are disabled in the add picker; removing one
+  makes it available again. This restriction does not apply to fixed texts or images.
 - **Texts** shows fixed text that you type. `{` and `}` are not allowed.
-- **Images** shows a fixed PNG. Enter its package-relative name without `.png`, for example `images/energy-bar-full`.
+- **Images** shows a fixed PNG. Choose an existing file by its filename, including
+  `.png`, then click Add. There are no thumbnails or paths in the selector.
+  Place your artwork directly in the game's `images/decorations/` folder;
+  component artwork lives separately in `images/components/`.
+  The list refreshes when entering the Images tab; use Refresh after copying new
+  files while that tab is open. An empty list explains where to put your PNGs.
+  Only regular `.png` files in that folder are offered, not subfolders or links
+  outside it. Images can be reused. The inspector also uses a file selector.
+  JSON still stores the full package-relative path, such as
+  `images/decorations/frame.png`. Older layouts with other image paths still load
+  and keep their current value until a replacement is selected.
+
+Text and decorative image entries can have an optional `name`, such as
+`textDefenseBase` or `imageBorder`. Lists and the inspector heading show this
+stable name rather than the text content or image path; select the item to edit
+its content in the inspector. Names start with a lowercase ASCII letter, contain
+only ASCII letters and digits, and have at most 48 characters. They are editor
+metadata and do not change rendering, runtime IDs or source locators.
+Existing layouts without names still work and display `text1`, `image1`, etc.
+New items receive an available numbered name, saved to JSON. Bundled layouts
+have descriptive names; changing a text's content does not change its name.
+The bundled assets and their references use the new folder organization.
+Existing personal workspaces are not moved automatically: back up custom layouts
+and artwork before accepting a managed workspace update. In a manually maintained
+workspace, move assets and update their JSON references together, or keep the old
+component paths and create `images/decorations/` for new decorative art.
+The game's title remains above the Workshop card rather than being repeated
+inside its editing header. Automatic integer zoom and Game tools remain available.
+The Command Center opens without automatically selecting a game, showing its
+title and a short selection hint in the empty detail area instead of a persistent
+window title. The selected game's name and small system label share a fixed
+header above the scrollable content. While editing, that same row contains
+Run with Sample Data, Save and Close, and the introductory help text is hidden.
+The actions remain visible even when viewing Game tools.
+The inspector keeps X/Y in separate rows, leaving room below for future controls.
+The item list has a fixed 230-point width and tabs without item counts, leaving
+more horizontal space for the canvas preview as the window grows.
 
 Select an item to edit it in the inspector. X and Y are pixels on the 320×240 screen; use the
 arrows or the ↑/↓ keys. An axis centered by an image's `align` is fixed.
-Items inside a group show `group N` and use coordinates relative to that group. New items
+The item list shows names only; coordinates are displayed in the inspector.
+Items inside a group use coordinates relative to that group. New items
 start at 0, 0 at the top level.
 
 The preview is a native rendering that matches the game panel closely, with simulated data;

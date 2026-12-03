@@ -5,11 +5,11 @@ used immediately. These are temporary design markers, not original game sprites.
 
 | File | Appearance |
 |---|---|
-| `images/reserve-box.png` | Cyan frame, transparent interior |
-| `images/reserve-item-mushroom.png` | Red |
-| `images/reserve-item-flower.png` | Orange |
-| `images/reserve-item-star.png` | Yellow |
-| `images/reserve-item-feather.png` | Blue |
+| `images/components/reserve-box.png` | Cyan frame, transparent interior |
+| `images/components/reserve-item-mushroom.png` | Red |
+| `images/components/reserve-item-flower.png` | Orange |
+| `images/components/reserve-item-star.png` | Yellow |
+| `images/components/reserve-item-feather.png` | Blue |
 
 The default layout includes `reserve.box` at (160,128) and `reserve.item` at
 (164,132). The automatic item chooses from the four PNGs; item value 0 draws

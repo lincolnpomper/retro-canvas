@@ -11,12 +11,7 @@ struct WorkshopInspector: View {
                 content(for: entry)
                 Divider()
                 Text(L("workshop.position")).font(.subheadline.weight(.semibold))
-                PixelStepperField(title: L("workshop.x"), value: entry.x, range: LayoutDraft.xRange, isEnabled: entry.editsX) {
-                    model.setPosition(entry.source, x: $0, y: entry.y)
-                }
-                PixelStepperField(title: L("workshop.y"), value: entry.y, range: LayoutDraft.yRange, isEnabled: entry.editsY) {
-                    model.setPosition(entry.source, x: entry.x, y: $0)
-                }
+                positionFields(for: entry)
                 if !entry.editsX || !entry.editsY {
                     Text(L("workshop.aligned_help")).font(.caption).foregroundStyle(.secondary)
                 }
@@ -30,6 +25,15 @@ struct WorkshopInspector: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    @ViewBuilder private func positionFields(for entry: LayoutDraft.Entry) -> some View {
+        PixelStepperField(title: L("workshop.x"), value: entry.x, range: LayoutDraft.xRange, isEnabled: entry.editsX) {
+            model.setPosition(entry.source, x: $0, y: entry.y)
+        }
+        PixelStepperField(title: L("workshop.y"), value: entry.y, range: LayoutDraft.yRange, isEnabled: entry.editsY) {
+            model.setPosition(entry.source, x: entry.x, y: $0)
+        }
+    }
+
     @ViewBuilder private func content(for entry: LayoutDraft.Entry) -> some View {
         switch entry.source.list {
         case .components:
@@ -38,14 +42,16 @@ struct WorkshopInspector: View {
             TextField(L("workshop.text"), text: Binding(get: { entry.value }, set: { model.setText(entry.source, text: $0) }))
             Text(L("workshop.text_help")).font(.caption).foregroundStyle(.secondary)
         case .images:
-            TextField(L("workshop.image"), text: $model.imageNameInput)
-                .onAppear { model.imageNameInput = entry.value }
-                .onChange(of: entry.source) { model.imageNameInput = entry.value }
-                .onChange(of: model.imageNameInput) { model.setImageName(entry.source, name: model.imageNameInput) }
-            if WorkshopInputRules.isValidImageName(model.imageNameInput) {
-                Text(L("workshop.image_help")).font(.caption).foregroundStyle(.secondary)
-            } else {
-                Text(L("workshop.image_name_invalid")).font(.caption).foregroundStyle(.red)
+            let current = LayoutDraft.fileName(forImage: entry.value)
+            Picker(L("workshop.image"), selection: Binding(get: { current }, set: {
+                model.setImageName(entry.source, name: $0)
+            })) {
+                if !model.availableImages.contains(current) {
+                    Text(verbatim: WorkshopImageCatalog.filename(current)).tag(current)
+                }
+                ForEach(model.availableImages, id: \.self) {
+                    Text(verbatim: WorkshopImageCatalog.filename($0)).tag($0)
+                }
             }
         }
     }

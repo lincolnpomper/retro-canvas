@@ -32,6 +32,18 @@ import Foundation
         let center = Center(initializeWorkspace: false)
         center.root = workspace
         center.games = [game, other]
+        center.applySystemFilter()
+        precondition(center.selected == nil, "Loading a game list must not automatically select a game")
+        center.systemFilter = "GBA"
+        center.applySystemFilter()
+        precondition(center.selected == nil, "Filtering without a selection must keep the welcome screen")
+        center.selected = game
+        center.applySystemFilter()
+        precondition(center.selected == game, "Filtering preserves a visible selection")
+        center.systemFilter = "SNES"
+        center.applySystemFilter()
+        precondition(center.selected == nil, "Filtering out a selection must not select a different game")
+        center.systemFilter = "All Systems"
         center.selected = game
         try FileManager.default.removeItem(at: workspace.appendingPathComponent("profile/gba/example/profile.json"))
         center.recheckRequirements(executable: cli)

@@ -67,6 +67,27 @@ int main() {
         check(nested.at("x") == 12 && nested.at("y") == 100, "container offset");
         check(nested.at("source") == Json{{"list", "texts"}, {"index", 0}, {"container", 0}}, "container source");
 
+        edited["containers"][0]["texts"][0]["name"] = "textGreeting";
+        edited["images"] = Json::array({{{"name", "imageBar"}, {"image", "images/components/energy-bar-full.png"}}});
+        { std::ofstream out(draft); out << edited.dump(); }
+        auto named = companion::preview::build(workspace, draft).at("elements");
+        check(find(named, "__text_0") == nested, "editor names do not affect text rendering or source locators");
+        check(find(named, "__image_0").at("type") == "image", "named decorative images render");
+        for (const Json &bad : {Json(""), Json("Name"), Json("bad name"), Json(42), Json(std::string(49, 'a'))}) {
+            edited["containers"][0]["texts"][0]["name"] = bad;
+            { std::ofstream out(draft); out << edited.dump(); }
+            bool invalid = false;
+            try { companion::preview::build(workspace, draft); } catch (const std::exception &) { invalid = true; }
+            check(invalid, "invalid text editor name rejected");
+        }
+        edited["containers"][0]["texts"][0]["name"] = "textGreeting";
+        edited["images"][0]["name"] = "invalid image name";
+        { std::ofstream out(draft); out << edited.dump(); }
+        bool invalid_image = false;
+        try { companion::preview::build(workspace, draft); } catch (const std::exception &) { invalid_image = true; }
+        check(invalid_image, "invalid image editor name rejected");
+        edited.erase("images");
+
         edited["components"] = Json::array({{{"name", "missing.component"}}});
         { std::ofstream out(draft); out << edited.dump(); }
         bool rejected = false;

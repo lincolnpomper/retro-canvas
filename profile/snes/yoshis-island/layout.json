@@ -30,6 +30,7 @@
       ],
       "texts": [
         {
+          "name": "textStars",
           "text": "STARS",
           "color": "#C0D1B7",
           "visible": "data"
@@ -48,6 +49,7 @@
       ],
       "texts": [
         {
+          "name": "textRedCoins",
           "text": "RED COINS",
           "color": "#C0D1B7",
           "visible": "data"
@@ -66,6 +68,7 @@
       ],
       "texts": [
         {
+          "name": "textFlowers",
           "text": "FLOWERS",
           "color": "#C0D1B7",
           "visible": "data"
@@ -75,6 +78,7 @@
   ],
   "texts": [
     {
+      "name": "textTitle",
       "text": "Yoshi's Island",
       "x": 16,
       "y": 16,

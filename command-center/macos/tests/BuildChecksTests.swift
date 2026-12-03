@@ -10,7 +10,7 @@ import Foundation
         defer { try? fm.removeItem(at: temp) }
         let workspace = temp.appendingPathComponent("Workspace"), layout = workspace.appendingPathComponent("profile/snes/super-metroid/layout.json")
         try fm.createDirectory(at: layout.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let value: [String: Any] = ["images": [["image": "images/border.png"], ["image": "images/other.png"]]]
+        let value: [String: Any] = ["images": [["image": "images/decorations/border.png"], ["image": "images/other.png"]]]
         try JSONSerialization.data(withJSONObject: value).write(to: layout)
         let id = temp.appendingPathComponent("id.txt")
         func run(_ args: [String]) throws -> Int32 {

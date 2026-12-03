@@ -19,12 +19,12 @@ For layout rules, positioning, backgrounds, and image sizes, see the
 | `reserve.value` | ITEM BOX {item_box} |
 | `world.level.value` | {level:hex4} |
 | `session.message` | {error}. Optional diagnostic message for development and testing. |
-| `reserve.box` | `images/reserve-box.png` |
-| `reserve.item` | `images/reserve-item-mushroom.png`, `images/reserve-item-flower.png`, `images/reserve-item-star.png`, `images/reserve-item-feather.png` |
-| `reserve.item.mushroom` | `images/reserve-item-mushroom.png`; Only shown when item_box = 1 |
-| `reserve.item.flower` | `images/reserve-item-flower.png`; Only shown when item_box = 2 |
-| `reserve.item.star` | `images/reserve-item-star.png`; Only shown when item_box = 3 |
-| `reserve.item.feather` | `images/reserve-item-feather.png`; Only shown when item_box = 4 |
+| `reserve.box` | `images/components/reserve-box.png` |
+| `reserve.item` | `images/components/reserve-item-mushroom.png`, `images/components/reserve-item-flower.png`, `images/components/reserve-item-star.png`, `images/components/reserve-item-feather.png` |
+| `reserve.item.mushroom` | `images/components/reserve-item-mushroom.png`; Only shown when item_box = 1 |
+| `reserve.item.flower` | `images/components/reserve-item-flower.png`; Only shown when item_box = 2 |
+| `reserve.item.star` | `images/components/reserve-item-star.png`; Only shown when item_box = 3 |
+| `reserve.item.feather` | `images/components/reserve-item-feather.png`; Only shown when item_box = 4 |
 
 
 ## Reserve Item Rules

@@ -25,7 +25,8 @@ final class WorkshopEditorModel: ObservableObject {
     @Published var newComponentName = ""
     @Published var newText = ""
     @Published var newImageName = ""
-    @Published var imageNameInput = ""
+    @Published private(set) var availableImages: [String] = []
+    @Published private(set) var imageCatalogError: String?
     @Published var confirmingClose = false
     /// List row under the mouse pointer; its remove button is shown.
     @Published var hoveredSource: LayoutDraft.Source?
@@ -61,6 +62,7 @@ final class WorkshopEditorModel: ObservableObject {
             return
         }
         await refreshPreview(using: nil)
+        refreshImages()
     }
 
     func close() {
@@ -95,18 +97,33 @@ final class WorkshopEditorModel: ObservableObject {
 
     // MARK: - Lists and selection
 
+    func refreshImages() {
+        do {
+            availableImages = try WorkshopImageCatalog.load(workspace: workspace, profile: profile, layoutFile: layoutFile)
+            imageCatalogError = nil
+            if !availableImages.contains(newImageName) { newImageName = "" }
+        } catch {
+            availableImages = []
+            newImageName = ""
+            imageCatalogError = L("workshop.images_load_failed", ["error": String(describing: error)])
+        }
+    }
+
     var catalog: [LayoutPreviewDocument.CatalogEntry] {
-        (document?.catalog ?? []).sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+        (document?.catalog ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    func canAddComponent(_ name: String) -> Bool {
+        draft != nil && !name.isEmpty && !entries(in: .components).contains { $0.value == name }
     }
 
     func entries(in tab: WorkshopTab) -> [LayoutDraft.Entry] {
         draft?.entries(in: tab.list) ?? []
     }
 
-    /// Designers see catalog labels, never technical component names.
+    /// Compact names identify entries independently of their editable content.
     func title(of entry: LayoutDraft.Entry) -> String {
-        guard entry.source.list == .components else { return entry.value }
-        return document?.catalog.first { $0.name == entry.value }?.label ?? entry.value
+        entry.source.list == .components ? WorkshopItemName.compact(entry.name) : entry.name
     }
 
     var selectedEntry: LayoutDraft.Entry? {
@@ -129,7 +146,7 @@ final class WorkshopEditorModel: ObservableObject {
     func addText(_ text: String) { add { try $0.addText(WorkshopInputRules.sanitizedText(text)) } }
 
     func addImage(_ name: String) {
-        guard WorkshopInputRules.isValidImageName(name) else { editError = L("workshop.image_name_invalid"); return }
+        guard availableImages.contains(name) else { editError = L("workshop.image_not_available"); return }
         add { try $0.addImage(name) }
     }
 
@@ -147,7 +164,7 @@ final class WorkshopEditorModel: ObservableObject {
     }
 
     func setImageName(_ source: LayoutDraft.Source, name: String) {
-        guard WorkshopInputRules.isValidImageName(name) else { return }
+        guard availableImages.contains(name) else { editError = L("workshop.image_not_available"); return }
         edit { $0.setImageName(source, name: name) }
     }
 
