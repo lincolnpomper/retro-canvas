@@ -285,6 +285,27 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
     }
     fs::path cliPath() const { return packaged ? toolRoot / L"bin/retro-canvas-cli.exe" : toolRoot / L"build/native/retro-canvas-cli.exe"; }
     fs::path workspaceTemplate() const { return packaged ? toolRoot / L"Workspace" : toolRoot; }
+    void offerWorkspaceUpdate(const fs::path& workspace) {
+        if (fs::equivalent(workspaceTemplate(), workspace)) return;
+        std::string content;
+        if (packaged) {
+            std::ifstream input(toolRoot / L"WorkspaceContentID.txt", std::ios::binary);
+            std::string extra;
+            if (!(input >> content) || (input >> extra) || content.size() != 64 ||
+                content.find_first_not_of("0123456789abcdef") != std::string::npos)
+                throw std::runtime_error("The packaged workspace content identifier is missing or invalid.");
+        } else {
+            content = workspaceContentId(workspaceTemplate());
+        }
+        if (!workspaceUpdateAvailableForContent(content, workspace)) return;
+        const auto message = L"Updated workspace content is available for:\n\n" + workspace.wstring() +
+            L"\n\nUpdating replaces the profile and workshop folders. Their current contents will be saved in .retro-canvas-backups. Other files, including projects, sessions and screenshots, are kept.\n\nUpdate now?";
+        if (MessageBoxW(GetActiveWindow(), message.c_str(), L"Update workspace?", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) return;
+        if ((workshop && WaitForSingleObject(workshop, 0) != WAIT_OBJECT_0) ||
+            (gameSession && WaitForSingleObject(gameSession, 0) != WAIT_OBJECT_0))
+            throw std::runtime_error("Close Workshop and game tests before updating the workspace.");
+        updateDesignerWorkspace(workspaceTemplate(), workspace);
+    }
     static fs::path findWorkspace() {
         std::vector<wchar_t> path(32768); DWORD size = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
         if (size && size < path.size()) {
@@ -695,6 +716,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                     createDesignerWorkspace(workspaceTemplate(), workspace);
                     if (!validWorkspace(workspace)) throw std::runtime_error("Created workspace could not be validated. Settings were not saved.");
                 }
+                offerWorkspaceUpdate(workspace);
                 writeAppSettings(file, updated);
                 const bool changed = root != workspace; startupWarning.clear();
                 if (changed) { root = std::move(workspace); load(); showGames(); showGame(); }
@@ -822,6 +844,10 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                 catch (const std::exception& e) { startupWarning = L"Could not set up the workspace: " + wide(e.what()) + L" Open Settings to choose or create a workspace."; }
             }
         } catch (...) { startupWarning = packaged ? L"Settings could not be read. Open Settings for details." : L"Settings could not be read; the development workspace is being used. Open Settings for details."; }
+        if (!root.empty()) {
+            try { offerWorkspaceUpdate(root); }
+            catch (const std::exception& e) { startupWarning = L"Could not update workspace: " + wide(e.what()); }
+        }
         // Development-only runtime path for the locally built UCRT CLI; no system PATH is changed.
         const fs::path runtime = L"C:/msys64/ucrt64/bin";
         if (!packaged && !toolRoot.empty() && fs::exists(cliPath()) && fs::is_directory(runtime)) {
