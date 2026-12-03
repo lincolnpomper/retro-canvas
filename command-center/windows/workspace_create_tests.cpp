@@ -12,9 +12,13 @@ int main() {
         const auto source = root / L"source", destination = root / L"new workspace";
         fs::create_directories(source / L"profile/game");
         fs::create_directories(source / L"workshop/sample-data");
-        { std::ofstream(source / L"profile/index.json") << "index"; std::ofstream(source / L"profile/game/layout.json") << "layout";
+        { std::ofstream(source / L"profile/index.json") << R"({"profiles":{}})"; std::ofstream(source / L"profile/game/layout.json") << "layout";
           std::ofstream(source / L"workshop/sample-data/game.json") << "data"; }
         createDesignerWorkspace(source, destination);
+        if (workspaceUpdateAvailable(source, destination)) throw std::runtime_error("New workspace was not marked current.");
+        const auto originalId = workspaceContentId(source);
+        if (workspaceUpdateAvailableForContent(originalId, destination) || !workspaceUpdateAvailableForContent(std::string(64, '0'), destination))
+            throw std::runtime_error("Packaged workspace identifier was not compared correctly.");
         if (!fs::is_regular_file(destination / L"profile/game/layout.json") || !fs::is_regular_file(destination / L"workshop/sample-data/game.json"))
             throw std::runtime_error("Workspace resources were not copied.");
         { std::ofstream(destination / L"profile/game/layout.json") << "custom"; }
@@ -22,6 +26,28 @@ int main() {
         try { createDesignerWorkspace(source, destination); } catch (...) { rejected = true; }
         std::ifstream in(destination / L"profile/game/layout.json"); std::string value; in >> value; in.close();
         if (!rejected || value != "custom") throw std::runtime_error("Existing workspace was not preserved.");
+        std::ofstream(destination / L"layout-projects/keep.txt") << "project";
+        std::ofstream(source / L"profile/game/layout.json") << "new layout";
+        if (!workspaceUpdateAvailable(source, destination)) throw std::runtime_error("Template update was not detected.");
+        updateDesignerWorkspace(source, destination);
+        if (workspaceUpdateAvailable(source, destination) || !fs::exists(destination / L"layout-projects/keep.txt"))
+            throw std::runtime_error("Update did not preserve user files or marker.");
+        bool foundBackup = false;
+        for (const auto& entry : fs::directory_iterator(destination / L".retro-canvas-backups")) {
+            std::ifstream old(entry.path() / L"profile/game/layout.json"); std::string previous; old >> previous;
+            foundBackup |= previous == "custom";
+        }
+        if (!foundBackup) throw std::runtime_error("Update did not back up the previous layout.");
+        fs::remove(destination / L".retro-canvas-workspace.json");
+        if (!workspaceUpdateAvailable(source, destination)) throw std::runtime_error("Unmarked workspace was not offered an update.");
+        HANDLE locked = CreateFileW((destination / L"workshop").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                    nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+        if (locked == INVALID_HANDLE_VALUE) throw std::runtime_error("Could not lock test directory.");
+        rejected = false;
+        try { updateDesignerWorkspace(source, destination); } catch (...) { rejected = true; }
+        CloseHandle(locked);
+        if (!rejected || !fs::exists(destination / L"profile/game/layout.json") || !fs::exists(destination / L"workshop/sample-data/game.json"))
+            throw std::runtime_error("Failed update did not restore managed folders.");
         rejected = false; try { createDesignerWorkspace(source, source / L"nested"); } catch (...) { rejected = true; }
         if (!rejected || fs::exists(source / L"nested")) throw std::runtime_error("Nested destination was not rejected.");
         rejected = false; try { createDesignerWorkspace(root / L"missing", root / L"other"); } catch (...) { rejected = true; }

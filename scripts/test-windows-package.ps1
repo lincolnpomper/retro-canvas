@@ -22,13 +22,15 @@ foreach ($relative in @(
     'Microsoft.Windows.ApplicationModel.Background.UniversalBGTask.dll',
     'Microsoft.WindowsAppRuntime.Bootstrap.dll', 'WebView2Loader.dll',
     'bin\retro-canvas-cli.exe', 'bin\retro-canvas.exe', 'bin\SDL3.dll',
-    'Workspace\profile\index.json', 'command-center\localization\en.json',
+    'Workspace\profile\index.json', 'WorkspaceContentID.txt', 'command-center\localization\en.json',
     'retro-canvas-package.json'
 )) {
     if (-not (Test-Path -LiteralPath (Join-Path $PackageRoot $relative) -PathType Leaf)) {
         throw "Package file is missing: $relative"
     }
 }
+$contentId = (Get-Content -LiteralPath (Join-Path $PackageRoot 'WorkspaceContentID.txt') -Raw -Encoding UTF8).Trim()
+if ($contentId -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid workspace content identifier.' }
 $manifest = Get-Content -LiteralPath (Join-Path $PackageRoot 'retro-canvas-package.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($manifest.version -ne 1 -or $manifest.variant -notin @('Full', 'Lite')) { throw 'Invalid package manifest.' }
 if ($manifest.variant -eq 'Full' -and -not (Test-Path -LiteralPath (Join-Path $PackageRoot 'dependencies\WindowsAppRuntimeInstall-x64.exe') -PathType Leaf)) {

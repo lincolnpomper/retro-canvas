@@ -13,7 +13,7 @@ core workflows remain incomplete.
 | --- | --- | --- |
 | Interface | SwiftUI app with game navigation and artwork | C++/WinUI development preview uses standard WinUI resources and controls for navigation and Settings, with native file and folder pickers. Artwork and game filters work. Visual parity, themes, accessibility, scaling and window sizes need broader checks. |
 | Workshop and validation | Workshop, file access and automatic validation | Workshop, file access, validation and debounced native file monitoring work in the preview. A simulated Fire Emblem Workshop was checked; diagnostic presentation and wider interaction testing remain. |
-| Settings and workspace | Settings, first-run workspace creation and managed updates with backups | The installed app creates a workspace in the Windows local application data folder on first launch when settings are absent. Existing valid workspaces are reused, and unrelated existing folders are left untouched. Settings can also switch or create a workspace. Creation uses a staging folder and refuses existing destinations and source links. Managed updates, backups and recovery remain pending. |
+| Settings and workspace | Settings, first-run workspace creation and managed updates with backups | The installed app creates a workspace in local application data on first launch. Existing valid workspaces are reused. The preview now offers updates when template content changes, backs up managed folders and attempts rollback on errors. Interactive and clean-machine validation remain pending; recovery after interruption is manual. |
 | ROM, save and scale | Per-game selection and saved preferences | Extracted ROMs are checked against the selected game before saving; save selection and scale persist. Matching and mismatched ROMs and preference editing were checked with temporary settings. On this development machine, GBA ROMs are stored as extracted files in `C:\Games\ROMs\gba-canvas`; the SNES ROMs used were already extracted `.smc` files. ZIP support is not required for the current workflow. |
 | Live game test | Isolated local sessions for enabled profiles | Experimental UI launcher supports Fire Emblem: The Sacred Stones, Metroid Fusion, and Metroid: Zero Mission, with a five-minute limit. Broader game and lifecycle coverage and SNES sessions remain pending. |
 | RetroArch | Configurable executable and cores | Configurable paths; the portable development build was tested. When neither path is configured, Windows suggests the first installation found in a limited set of standard and common portable locations. This does not establish compatibility or find custom Steam libraries. The current experimental launcher rejects the installed Steam build; broader Steam compatibility is deferred. |
@@ -67,7 +67,7 @@ The Windows build and native catalog tests passed. The missing-file badge, theme
 
 ## Priorities
 
-1. Implement safe workspace updates, with backup and recovery; validate first-run setup and updates on a clean machine.
+1. Validate Windows workspace updates and first-run setup interactively and on a clean machine. The development implementation detects template changes, backs up managed folders, and attempts rollback on errors; interruption recovery remains manual.
 2. Extend and validate game sessions, especially SNES; remove experimental
    limits only after lifecycle, isolation, errors and save preservation are tested.
 3. Verify Recycle Bin behavior end to end, including when recycling is
@@ -107,6 +107,19 @@ The Windows build and native catalog tests passed. The missing-file badge, theme
   issue memory requests. Runtime read and identity settings follow the existing GBA/SNES rules.
 
 ## Verification history
+
+On 2026-12-03, the Lite development package was exercised with isolated settings
+and a disposable workspace. An outdated marker prompted for an update; declining
+left the workspace unchanged and the prompt returned. With Workshop running,
+accepting the update reported that the tools must be closed. After closing it,
+the update succeeded. The previous profile and workshop were backed up, and
+layout-projects, testing and screenshots fixtures remained in place. A second
+update confirmed that an edited layout was present byte-for-byte in the backup
+and replaced with the template layout. Restarting an up-to-date workspace did
+not prompt again. This did not exercise an active game session or a clean-machine
+installation. The tests used simulated outdated markers, not an installer upgrade.
+On 2026-12-03, the user also built and ran the application on Windows and
+confirmed that accepting the offered workspace migration worked.
 
 The preview uses a programmatic bootstrap adapted from Microsoft's MIT-licensed
 [C++ WinUI sample](https://github.com/microsoft/winappCli/tree/main/samples/cpp-app-winui).

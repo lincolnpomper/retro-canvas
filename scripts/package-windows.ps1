@@ -17,7 +17,7 @@ $ui = Join-Path $native 'windows-package-ui'
 $objdump = Join-Path $UcrtBin 'objdump.exe'
 if (Test-Path -LiteralPath $Output) { throw "Package destination already exists: $Output. Choose a new destination." }
 if (-not (Test-Path -LiteralPath (Split-Path -Parent $Output) -PathType Container)) { throw 'Package destination parent must exist.' }
-foreach ($path in @((Join-Path $ui 'RetroCanvasCommandCenter.exe'), (Join-Path $native 'retro-canvas-cli.exe'), (Join-Path $native 'retro-canvas.exe'), $objdump)) {
+foreach ($path in @((Join-Path $ui 'RetroCanvasCommandCenter.exe'), (Join-Path $ui 'workspace-content-id.exe'), (Join-Path $native 'retro-canvas-cli.exe'), (Join-Path $native 'retro-canvas.exe'), $objdump)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required build file not found: $path. Run scripts/build-windows.ps1 -Package first." }
 }
 $uiImports = & $objdump -p (Join-Path $ui 'RetroCanvasCommandCenter.exe')
@@ -42,6 +42,9 @@ try {
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
         Copy-Item -LiteralPath (Join-Path $TemplateRoot $relative) -Destination $target
     }
+    $contentId = & (Join-Path $ui 'workspace-content-id.exe') (Join-Path $Output 'Workspace')
+    if ($LASTEXITCODE -ne 0 -or $contentId -notmatch '^[0-9a-f]{64}$') { throw 'Cannot calculate the workspace content identifier.' }
+    [IO.File]::WriteAllText((Join-Path $Output 'WorkspaceContentID.txt'), $contentId + "`n", [Text.UTF8Encoding]::new($false))
     Copy-Item -LiteralPath (Join-Path $ui 'RetroCanvasCommandCenter.exe') -Destination $Output
     foreach ($name in @('Microsoft.Windows.ApplicationModel.Background.UniversalBGTask.dll','Microsoft.WindowsAppRuntime.Bootstrap.dll','WebView2Loader.dll')) {
         Copy-Item -LiteralPath (Join-Path $ui $name) -Destination $Output

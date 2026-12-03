@@ -5,6 +5,12 @@
 #include <string>
 #include <fstream>
 #include <nlohmann/json.hpp>
+#include <bcrypt.h>
+#include <algorithm>
+#include <array>
+#include <iomanip>
+#include <sstream>
+#include <vector>
 
 namespace fs = std::filesystem;
 namespace {
@@ -62,9 +68,107 @@ void createDesignerWorkspace(const fs::path& source, const fs::path& destination
         copyTree(source / L"profile", stage / L"profile");
         copyTree(source / L"workshop", stage / L"workshop");
         for (const auto* name : {L"layout-projects", L"testing", L"screenshots"}) fs::create_directory(stage / name);
+        std::ofstream marker(stage / L".retro-canvas-workspace.json", std::ios::binary);
+        marker << nlohmann::json({{"type", "retro-canvas-workspace"}, {"version", 1}, {"content", workspaceContentId(stage)}}).dump(2);
+        marker.close();
+        if (!marker) throw std::runtime_error("Could not write workspace marker.");
         if (!MoveFileExW(stage.c_str(), destination.c_str(), MOVEFILE_WRITE_THROUGH))
             throw std::runtime_error("Could not finish creating the workspace; the destination may already exist.");
     } catch (...) {
         std::error_code ignored; fs::remove_all(stage, ignored); throw;
     }
+}
+
+namespace {
+class WorkspaceHash {
+    BCRYPT_ALG_HANDLE algorithm = nullptr;
+    BCRYPT_HASH_HANDLE hash = nullptr;
+public:
+    WorkspaceHash() {
+        if (BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) < 0) throw std::runtime_error("Cannot initialize workspace hash.");
+        if (BCryptCreateHash(algorithm, &hash, nullptr, 0, nullptr, 0, 0) < 0) {
+            BCryptCloseAlgorithmProvider(algorithm, 0); throw std::runtime_error("Cannot create workspace hash.");
+        }
+    }
+    ~WorkspaceHash() { BCryptDestroyHash(hash); BCryptCloseAlgorithmProvider(algorithm, 0); }
+    void add(const void* data, size_t size) {
+        if (size && BCryptHashData(hash, (PUCHAR)data, static_cast<ULONG>(size), 0) < 0) throw std::runtime_error("Cannot hash workspace template.");
+    }
+    std::array<unsigned char, 32> finish() {
+        std::array<unsigned char, 32> result{};
+        if (BCryptFinishHash(hash, result.data(), static_cast<ULONG>(result.size()), 0) < 0) throw std::runtime_error("Cannot finish workspace hash.");
+        return result;
+    }
+};
+}
+
+std::string workspaceContentId(const fs::path& source) {
+    std::vector<fs::path> files;
+    for (auto name : {L"profile", L"workshop"}) {
+        const auto dir = source / name;
+        if (reparse(dir) || !fs::is_directory(dir)) throw std::runtime_error("Workspace template is invalid.");
+        for (const auto& entry : fs::recursive_directory_iterator(dir)) {
+            if (reparse(entry.path())) throw std::runtime_error("Workspace template contains a link.");
+            if (entry.is_regular_file()) files.push_back(entry.path().lexically_relative(source));
+            else if (!entry.is_directory()) throw std::runtime_error("Unsupported workspace template item.");
+        }
+    }
+    std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.generic_u8string() < b.generic_u8string(); });
+    WorkspaceHash total;
+    for (const auto& relative : files) {
+        const auto name = relative.generic_u8string(); total.add(name.data(), name.size()); const char zero = 0; total.add(&zero, 1);
+        std::ifstream input(source / relative, std::ios::binary);
+        if (!input) throw std::runtime_error("Cannot read workspace template file.");
+        WorkspaceHash part; std::array<char, 65536> buffer{};
+        while (input.read(buffer.data(), buffer.size()) || input.gcount()) part.add(buffer.data(), static_cast<size_t>(input.gcount()));
+        if (input.bad()) throw std::runtime_error("Cannot read workspace template file.");
+        const auto digest = part.finish(); total.add(digest.data(), digest.size());
+    }
+    const auto digest = total.finish(); std::ostringstream out;
+    for (auto byte : digest) out << std::hex << std::setw(2) << std::setfill('0') << static_cast<unsigned>(byte);
+    return out.str();
+}
+
+bool workspaceUpdateAvailable(const fs::path& source, const fs::path& workspace) {
+    return workspaceUpdateAvailableForContent(workspaceContentId(source), workspace);
+}
+
+bool workspaceUpdateAvailableForContent(const std::string& id, const fs::path& workspace) {
+    if (!validDesignerWorkspace(workspace)) throw std::runtime_error("The selected workspace is invalid.");
+    std::ifstream input(workspace / L".retro-canvas-workspace.json", std::ios::binary);
+    if (!input) return true;
+    try {
+        const auto marker = nlohmann::json::parse(input);
+        return marker.value("type", "") != "retro-canvas-workspace" || marker.value("version", 0) != 1 || marker.value("content", "") != id;
+    } catch (...) { return true; }
+}
+
+void updateDesignerWorkspace(const fs::path& source, const fs::path& workspace) {
+    if (!workspace.is_absolute() || reparse(workspace) || !validDesignerWorkspace(workspace)) throw std::runtime_error("Workspace must be a regular valid folder.");
+    const auto backups = workspace / L".retro-canvas-backups";
+    if (fs::exists(backups) && (reparse(backups) || !fs::is_directory(backups))) throw std::runtime_error("Workspace backup location is not a regular folder.");
+    const auto stage = workspace.parent_path() / (L".retro-canvas-update-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()));
+    createDesignerWorkspace(source, stage);
+    fs::create_directories(backups);
+    const auto backup = backups / stage.filename();
+    if (!fs::create_directory(backup)) { fs::remove_all(stage); throw std::runtime_error("Cannot create workspace backup."); }
+    std::vector<fs::path> oldItems, newItems;
+    try {
+        for (auto name : {L"profile", L"workshop", L".retro-canvas-workspace.json"}) {
+            const auto target = workspace / name;
+            if (fs::exists(target)) {
+                if (reparse(target)) throw std::runtime_error("Managed workspace item is a link.");
+                fs::rename(target, backup / name); oldItems.emplace_back(name);
+            }
+            fs::rename(stage / name, target); newItems.emplace_back(name);
+        }
+    } catch (...) {
+        bool restored = true;
+        for (auto it = newItems.rbegin(); it != newItems.rend(); ++it) { std::error_code ec; fs::remove_all(workspace / *it, ec); if (ec) restored = false; }
+        for (auto it = oldItems.rbegin(); it != oldItems.rend(); ++it) { std::error_code ec; fs::rename(backup / *it, workspace / *it, ec); if (ec) restored = false; }
+        std::error_code ec; fs::remove_all(stage, ec);
+        if (!restored) throw std::runtime_error("Workspace update failed and recovery was incomplete. Restore files from .retro-canvas-backups.");
+        throw;
+    }
+    std::error_code ec; fs::remove_all(stage, ec);
 }

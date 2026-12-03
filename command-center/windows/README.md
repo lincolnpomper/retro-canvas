@@ -147,7 +147,19 @@ from its template, including directories for
 layout projects, test sessions and screenshots. An existing valid workspace is
 reused without changing its files; an unrelated existing folder is left alone
 and the app asks the user to choose a workspace in Settings. Existing settings
-are respected. Workspace upgrades and backups are not implemented yet.
+are respected. Each new workspace has a content marker. When the bundled
+template changes, the app offers to update the workspace; choose No to defer.
+Packaging computes `WorkspaceContentID.txt` from the copied template. The
+installed app reads this identifier; a development checkout calculates it from
+its current template files instead.
+An existing workspace without a marker is also offered an update. Updating
+replaces `profile` and `workshop`, including edits within those folders, and
+moves their previous contents into a uniquely named folder under
+`.retro-canvas-backups`. Layout projects, sessions, screenshots and unrelated
+files remain in place. Close Workshop and game tests before updating. If an
+error occurs during the update, the app attempts to restore the old folders;
+if recovery is incomplete, use the backup folder to restore them manually.
+An interruption such as a power loss may also require manual recovery.
 
 ## Use the preview
 
