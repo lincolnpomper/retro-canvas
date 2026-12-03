@@ -13,11 +13,11 @@ core workflows remain incomplete.
 | --- | --- | --- |
 | Interface | SwiftUI app with game navigation and artwork | C++/WinUI development preview uses standard WinUI resources and controls for navigation and Settings, with native file and folder pickers. Artwork and game filters work. Visual parity, themes, accessibility, scaling and window sizes need broader checks. |
 | Workshop and validation | Workshop, file access and automatic validation | Workshop, file access, validation and debounced native file monitoring work in the preview. A simulated Fire Emblem Workshop was checked; diagnostic presentation and wider interaction testing remain. |
-| Settings and workspace | Settings, first-run workspace creation and managed updates with backups | The installed app creates a workspace in local application data on first launch. Existing valid workspaces are reused. The preview now offers updates when template content changes, backs up managed folders and attempts rollback on errors. Interactive and clean-machine validation remain pending; recovery after interruption is manual. |
+| Settings and workspace | Settings, first-run workspace creation and managed updates with backups | The installed app creates a workspace in local application data on first launch. Existing valid workspaces are reused. The preview offers updates, backs up managed folders and attempts recovery after errors or interrupted updates. Clean-machine and interruption recovery UI validation remain pending. |
 | ROM, save and scale | Per-game selection and saved preferences | Extracted ROMs are checked against the selected game before saving; save selection and scale persist. Matching and mismatched ROMs and preference editing were checked with temporary settings. On this development machine, GBA ROMs are stored as extracted files in `C:\Games\ROMs\gba-canvas`; the SNES ROMs used were already extracted `.smc` files. ZIP support is not required for the current workflow. |
 | Live game test | Isolated local sessions for enabled profiles | Experimental UI launcher supports Fire Emblem: The Sacred Stones, Metroid Fusion, and Metroid: Zero Mission, with a five-minute limit. Broader game and lifecycle coverage and SNES sessions remain pending. |
 | RetroArch | Configurable executable and cores | Configurable paths; the portable development build was tested. When neither path is configured, Windows suggests the first installation found in a limited set of standard and common portable locations. This does not establish compatibility or find custom Steam libraries. The current experimental launcher rejects the installed Steam build; broader Steam compatibility is deferred. |
-| Sessions and captures | Session listing and Trash; Mac and console capture where available | The Windows UI lists sessions for the selected game, blocks active or uncertain sessions, and requests the Recycle Bin after confirmation. If Windows cannot recycle an item, the Shell is configured to warn before permanent deletion. A local-volume backend test reached the Recycle Bin and the dialog was checked with fixtures. The unavailable-bin warning and final UI operation remain unverified. Capture remains pending. |
+| Sessions and captures | Session listing and Trash; Mac and console capture where available | The Windows UI lists sessions and offers the Recycle Bin or explicitly confirmed permanent deletion. Console capture uses the shared capture code and Windows OpenSSH; real-console validation remains pending. Local game capture and unavailable-bin behavior remain pending. |
 | Requirements and diagnostics | Prerequisite checks and action-specific feedback | The WinUI game warning reports game-test program, core and session-path issues, offers Settings and Recheck, and disables live testing when required files are missing. A temporary-settings UI check covered a missing core, navigation to Settings and recovery after Recheck. File existence does not prove compatibility, permissions or network availability; those are checked during launch. Capture and console diagnostics remain pending with those features. |
 | Console tools | Mac app can deploy to and capture from the console | Windows Command Center integration is pending; do not infer console support from the Mac implementation. |
 | Distribution | Mac app bundles its runtime and workspace; release signing remains a separate concern | Windows has unsigned development installers in full and lite variants. Full includes the official Windows App SDK runtime installer; Lite requires a compatible installed runtime. Both install per user and share an identity for upgrades. Local installation, variant upgrades and uninstallation passed with the runtime already installed. Runtime installation on a clean machine, release publishing, licensing, signing and clean-machine testing remain pending. |
@@ -67,11 +67,12 @@ The Windows build and native catalog tests passed. The missing-file badge, theme
 
 ## Priorities
 
-1. Validate Windows workspace updates and first-run setup interactively and on a clean machine. The development implementation detects template changes, backs up managed folders, and attempts rollback on errors; interruption recovery remains manual.
+1. Validate Windows workspace updates, interruption recovery and first-run setup on a clean machine.
 2. Extend and validate game sessions, especially SNES; remove experimental
    limits only after lifecycle, isolation, errors and save preservation are tested.
 3. Verify Recycle Bin behavior end to end, including when recycling is
-   unavailable; implement captures and add diagnostics for capture and console tools.
+   unavailable; validate console captures and implement local game captures and
+   diagnostics for capture and console tools.
 4. Finish Windows appearance, responsiveness, accessibility and localization;
    package and validate an installer on a clean machine.
    The initial distribution target is a Windows 11 `.exe` installer from GitHub
@@ -82,6 +83,38 @@ The Windows build and native catalog tests passed. The missing-file badge, theme
 
 ## Shared and macOS follow-up
 
+- On Windows, an isolated Super Metroid probe with the portable RetroArch
+  1.22.2 build (commit `a741ae4`) and Snes9x reported `super_nes` and the
+  session content name without CRC in `GET_STATUS`. `READ_CORE_RAM` returned
+  WRAM, while `READ_CORE_MEMORY 808000` reported no descriptor. The current
+  GBA verified-session fallback therefore cannot be assumed to verify SNES
+  ROM identity. SNES must remain disabled until an appropriate identity
+  strategy is implemented and verified; this probe did not validate gameplay.
+- The macOS and Windows panels already use the same `companion-core` UDP
+  transport and profile collector. macOS requires the CRC in `GET_STATUS`;
+  Windows adds a GBA-only fallback that verifies ROM memory when CRC is absent.
+  RetroArch source at `a741ae42c91b54a254a75c799a0abfe935d5bc2e` builds the
+  response without a CRC on every platform, despite the network documentation's
+  CRC example: https://github.com/libretro/RetroArch/blob/a741ae42c91b54a254a75c799a0abfe935d5bc2e/command.c#L5976-L6041
+  In the isolated Windows probe `GET_MEMORY_MAP` exposed only system RAM and
+  save RAM for the tested Snes9x core, so no exposed ROM region was identified.
+  This is a protocol-version compatibility issue shared with macOS, not evidence
+  of a missing networking library. Do not synthesize a CRC from a filename or
+  weaken the collector's running-content identity check. Prefer a common solution
+  for both platforms and retain platform-specific process and socket setup only
+  where required by the operating system.
+- The official Windows stable 1.22.2 (build `69a4f0e`, 2025-11-20) was
+  installed separately from the newer development build. In an isolated Super
+  Metroid/Snes9x probe, its `GET_STATUS` returned the expected `d63ed5f8` CRC.
+  This build does not contain `network_cmd_bind_address`, so the existing Windows
+  launcher rejects it before starting a session. Reading status in the probe does
+  not establish end-to-end game-session support or validate gameplay. The stable
+  release is an important target for ordinary users; compatibility must be
+  addressed without silently exposing network commands or weakening identity.
+  The user accepted a Windows network permission prompt for RetroArch; this
+  did not change the bind behavior. A repeat isolated probe observed the
+  stable build listening on `0.0.0.0:55357`, and its status returned the
+  expected CRC. The Windows launcher still rejects the build before launch.
 - The shared collector uses the original GBA/SNES profile checks again. No new
   `runtime` profile configuration is required. The Windows-only adapter uses
   `windows_retroarch_session` for core IDs, ROM address, extension and core
@@ -107,6 +140,20 @@ The Windows build and native catalog tests passed. The missing-file badge, theme
   issue memory requests. Runtime read and identity settings follow the existing GBA/SNES rules.
 
 ## Verification history
+
+The Windows console capture path was exercised with a simulated SSH program:
+the shared archive parser saved a PNG pair and rejected an unsafe archive, and
+the test checked the two display names and Unix line endings in the SSH script.
+In an isolated WinUI run, the capture button reported an SSH failure when the
+configured console was unreachable. The real RG DS Plus and the success dialog
+have not yet been checked from Windows.
+
+The Windows workspace recovery tests cover an interrupted update with the old
+profile in backup, a partially installed profile, preservation of layout
+projects, invalid journal rejection and a failed update caused by a locked
+folder. An isolated application startup also restored a workspace whose profile
+was missing from its normal location. These tests simulate interruption; they do
+not establish behavior after an actual power failure or on a clean machine.
 
 On 2026-12-03, the Lite development package was exercised with isolated settings
 and a disposable workspace. An outdated marker prompted for an update; declining

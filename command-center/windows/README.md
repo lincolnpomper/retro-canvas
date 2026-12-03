@@ -157,9 +157,11 @@ replaces `profile` and `workshop`, including edits within those folders, and
 moves their previous contents into a uniquely named folder under
 `.retro-canvas-backups`. Layout projects, sessions, screenshots and unrelated
 files remain in place. Close Workshop and game tests before updating. If an
-error occurs during the update, the app attempts to restore the old folders;
-if recovery is incomplete, use the backup folder to restore them manually.
-An interruption such as a power loss may also require manual recovery.
+error occurs during the update, the app attempts to restore the old folders.
+If the app is interrupted while replacing them, it attempts recovery before
+opening the workspace again; partially installed folders are retained under
+`interrupted-new` in the backup. If the recovery record or backup is damaged,
+the app reports an error and the files require manual inspection.
 
 ## Use the preview
 
@@ -181,7 +183,17 @@ Run `build/native/windows-ui/RetroCanvasCommandCenter.exe` from the development 
 - **Sessions:** The session manager rechecks identity, profile, and process
   status before requesting the Recycle Bin. Missing or inaccessible PIDs and
   reused PIDs can block an inactive session. If recycling is unavailable,
-  Windows is asked to warn before permanent deletion.
+  Windows is asked to warn before permanent deletion. The dialog also offers
+  an explicit **Delete permanently** action, which requires confirmation and
+  uses the same checks. This removes the selected sessions and their copied
+  saves without using the Recycle Bin.
+- **Console screenshots:** Select **Capture console screens** to save the upper
+  and lower RG DS Plus screens in the configured screenshots folder. Configure
+  the console host in Settings and set up Windows OpenSSH with a trusted host key
+  and noninteractive authentication first. Capture uses `ssh.exe` in Windows'
+  OpenSSH system directory with batch mode enabled; it never starts a game.
+  The app reports connection or capture errors and offers to open the folder
+  after both PNGs are saved. Local Windows game screenshots remain unavailable.
 
 If neither RetroArch path is configured, the preview suggests the first
 `retroarch.exe` with an adjacent `cores` directory it finds in the user's AppData
@@ -192,6 +204,10 @@ library or portable install, choose paths manually. Discovery does not establish
 compatibility: the experimental launcher requires a RetroArch build supporting
 `network_cmd_bind_address` and checks that the session UDP endpoint binds to
 `127.0.0.1`. The tested Steam build is not compatible.
+The official stable RetroArch 1.22.2 (Git `69a4f0e`, November 20, 2025)
+returned the expected Super Metroid CRC in an isolated Snes9x network probe,
+but this Windows launcher currently rejects it because that build lacks the
+loopback binding option. Stable support and end-to-end gameplay remain pending.
 
 The selected game warning identifies missing program and core files, links to
 Settings when appropriate, and offers Recheck. These checks verify paths and file presence, not binary compatibility,

@@ -67,7 +67,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
     uint64_t validationGeneration = 0;
     uint64_t watcherGeneration = 0;
     uint64_t gameSessionGeneration = 0;
-    bool updatingNavigation = false; bool packaged = false;
+    bool updatingNavigation = false; bool packaged = false; bool capturingConsole = false;
     std::unique_ptr<WorkspaceWatch> watcher;
     nlohmann::json strings = nlohmann::json::object();
     ~App() { if (workshop) CloseHandle(workshop); if (gameSession) CloseHandle(gameSession); }
@@ -630,7 +630,8 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         });
         auto gameTile = makeTile(L"Test with game", L"Experimental · uses a copy · up to 5 minutes", 1, 0);
         gameTile.IsEnabled(gameTesting); gameTile.Click([this](auto&&, auto&&){ launchGame(); });
-        auto captureTile = makeTile(L"Capture screens", L"Not yet available on Windows", 0, 1); captureTile.IsEnabled(false);
+        auto captureTile = makeTile(L"Capture console screens", L"Save both screens from the connected console", 0, 1);
+        captureTile.Click([this](auto&&, auto&&) { captureConsole(); });
         auto sessionsTile = makeTile(L"Manage test sessions", L"Review and move saved sessions", 1, 1); sessionsTile.Click([this, game](auto&&, auto&&) { showSessions(game); });
         auto a = make_weak(open.Parent().as<Border>()), b = make_weak(gameTile.Parent().as<Border>()), c = make_weak(captureTile.Parent().as<Border>()), d = make_weak(sessionsTile.Parent().as<Border>()); auto second = make_weak(secondColumn);
         tiles.SizeChanged([a,b,c,d,second](auto&&, SizeChangedEventArgs const& e) {
@@ -653,7 +654,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         gameScale = ComboBox(); for (int i = 1; i <= 6; ++i) gameScale.Items().Append(box_value(std::to_wstring(i) + L"×"));
         gameScale.SelectionChanged([this](auto&& sender, auto&&) { changeGameScale(sender.template as<ComboBox>().SelectedIndex() + 1); });
         content.Children().Append(gameScale);
-        content.Children().Append(label(L"Game tests are experimental and end after 5 minutes. Captures are not yet available."));
+        content.Children().Append(label(L"Game tests are experimental and end after 5 minutes. Local game captures are not yet available."));
         refreshGamePreferences();
         auto weak = get_weak(); auto dispatcher = window.DispatcherQueue(); auto currentWatcher = watcherGeneration;
         watcher = std::make_unique<WorkspaceWatch>(root, g.layout.parent_path(), [weak, dispatcher, currentWatcher, run, gameTile](bool ok) {
@@ -682,6 +683,49 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         if (!watcher->available()) { monitorStatus.Text(L"Automatic monitoring is unavailable. Retry validation after editing files."); monitorStatus.Visibility(Visibility::Visible); retryValidation.Visibility(Visibility::Visible); }
         validate();
     }
+    void captureConsole() {
+        if (capturingConsole) { if (status) status.Text(L"Console capture is already running."); return; }
+        const auto cli=cliPath(), workspace=root;
+        if (!fs::is_regular_file(cli)) { if(status) status.Text(L"Console capture requires the Retro Canvas CLI."); return; }
+        capturingConsole=true;
+        if(status) status.Text(L"Capturing both console screens…");
+        auto weak=get_weak(); auto dispatcher=window.DispatcherQueue();
+        std::thread([weak,dispatcher,cli,workspace] {
+            std::string output; DWORD exitCode=1;
+            SECURITY_ATTRIBUTES security{sizeof(security),nullptr,TRUE}; HANDLE reader=nullptr,writer=nullptr;
+            if(CreatePipe(&reader,&writer,&security,0)) {
+                SetHandleInformation(reader,HANDLE_FLAG_INHERIT,0);
+                auto command=quoteArg(cli.wstring())+L" --workspace "+quoteArg(workspace.wstring())+L" capture console --json";
+                STARTUPINFOW si{}; si.cb=sizeof(si); si.dwFlags=STARTF_USESTDHANDLES; si.hStdOutput=writer; si.hStdError=writer; si.hStdInput=GetStdHandle(STD_INPUT_HANDLE);
+                PROCESS_INFORMATION pi{};
+                const bool started=CreateProcessW(cli.c_str(),command.data(),nullptr,nullptr,TRUE,CREATE_NO_WINDOW,nullptr,workspace.c_str(),&si,&pi)!=FALSE;
+                CloseHandle(writer);
+                if(started) {
+                    CloseHandle(pi.hThread); char buffer[4096]; DWORD count=0;
+                    while(ReadFile(reader,buffer,sizeof(buffer),&count,nullptr)&&count) { if(output.size()<65536)output.append(buffer,count); }
+                    WaitForSingleObject(pi.hProcess,INFINITE); GetExitCodeProcess(pi.hProcess,&exitCode); CloseHandle(pi.hProcess);
+                }
+                CloseHandle(reader);
+            }
+            std::wstring message=L"Console capture failed. Check the SSH host, connection and OpenSSH client."; fs::path folder;
+            try {
+                const auto event=nlohmann::json::parse(output);
+                if(exitCode==0 && event.value("version",0)==1 && event.value("event",std::string())=="capture_complete") {
+                    const auto top=fs::u8path(event.at("top").get<std::string>()), bottom=fs::u8path(event.at("bottom").get<std::string>());
+                    if(!fs::is_regular_file(top)||!fs::is_regular_file(bottom)||top.parent_path()!=bottom.parent_path()) throw std::runtime_error("Invalid capture result.");
+                    folder=top.parent_path(); message=L"Console screenshots saved:\n\n"+top.wstring()+L"\n"+bottom.wstring()+L"\n\nOpen the screenshots folder?";
+                } else if(event.value("event",std::string())=="error" && event.contains("detail") && event["detail"].is_string()) message=L"Console capture failed: "+wide(event["detail"].get<std::string>());
+            } catch (...) { }
+            dispatcher.TryEnqueue([weak,folder,message] {
+                if(auto self=weak.get()) {
+                    self->capturingConsole=false;
+                    if(self->status) self->status.Text(folder.empty()?L"Console capture failed.":L"Console screenshots saved.");
+                    const auto answer=MessageBoxW(GetActiveWindow(),message.c_str(),L"Console capture",folder.empty()?MB_OK|MB_ICONERROR:MB_YESNO|MB_ICONINFORMATION);
+                    if(!folder.empty() && answer==IDYES) ShellExecuteW(GetActiveWindow(),L"open",folder.c_str(),nullptr,nullptr,SW_SHOWNORMAL);
+                }
+            });
+        }).detach();
+    }
     void showSessions(const Game& game) {
         try {
             auto settings = readAppSettings(settingsFile(), envPath(L"USERPROFILE"));
@@ -707,6 +751,13 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                 if (root != workspace && ((workshop && WaitForSingleObject(workshop, 0) == WAIT_TIMEOUT) ||
                     (gameSession && WaitForSingleObject(gameSession, 0) == WAIT_TIMEOUT)))
                     throw std::runtime_error("Close the Workshop and game test before changing workspace.");
+                if (fs::is_directory(workspace)) {
+                    if ((workshop && WaitForSingleObject(workshop, 0) == WAIT_TIMEOUT) ||
+                        (gameSession && WaitForSingleObject(gameSession, 0) == WAIT_TIMEOUT)) {
+                        if (fs::exists(workspace / L".retro-canvas-update.json"))
+                            throw std::runtime_error("Close Workshop and game tests before recovering the workspace.");
+                    } else recoverDesignerWorkspace(workspace);
+                }
                 if (!validWorkspace(workspace)) {
                     if (fs::exists(workspace)) throw std::runtime_error("The selected folder is not a workspace. Choose an existing workspace or a new folder path.");
                     const auto message = L"Create a new workspace at:\n\n" + workspace.wstring() +
@@ -837,8 +888,10 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             if (fs::exists(file)) {
                 auto settings = readAppSettings(file, envPath(L"USERPROFILE"));
                 auto configured = fs::u8path(settings.at("workspace").get<std::string>());
-                if (validWorkspace(configured)) root = std::move(configured);
-                else startupWarning = packaged ? L"The configured workspace is unavailable. Open Settings to choose another folder." : L"The configured workspace is unavailable; the development workspace is being used. Open Settings to correct it.";
+                try { if (fs::is_directory(configured)) recoverDesignerWorkspace(configured); }
+                catch (const std::exception& e) { startupWarning = L"Could not recover the configured workspace: " + wide(e.what()); configured.clear(); }
+                if (!configured.empty() && validWorkspace(configured)) root = std::move(configured);
+                else if (startupWarning.empty()) startupWarning = packaged ? L"The configured workspace is unavailable. Open Settings to choose another folder." : L"The configured workspace is unavailable; the development workspace is being used. Open Settings to correct it.";
             } else if (packaged) {
                 try { root = initializeFirstWorkspace(workspaceTemplate(), windowsLocalAppDataFolder(), file, envPath(L"USERPROFILE")); }
                 catch (const std::exception& e) { startupWarning = L"Could not set up the workspace: " + wide(e.what()) + L" Open Settings to choose or create a workspace."; }

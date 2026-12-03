@@ -16,9 +16,9 @@ void showSessionDialog(const Window& window, const std::filesystem::path& root, 
     auto sessions = listSavedSessions(root, gameId, gameRunning());
     ContentDialog dialog; dialog.XamlRoot(window.Content().XamlRoot());
     dialog.Title(box_value(L"Test sessions — " + title)); dialog.CloseButtonText(L"Close");
-    if (!sessions.empty()) dialog.PrimaryButtonText(L"Move selected to Recycle Bin");
+    if (!sessions.empty()) { dialog.PrimaryButtonText(L"Delete"); dialog.SecondaryButtonText(L"Delete permanently"); }
     StackPanel panel; panel.Spacing(10); panel.Width(480);
-    panel.Children().Append(textBlock(L"Sessions contain copies of game files. Only sessions whose RetroArch process has stopped can be moved to the Recycle Bin. If the Recycle Bin is unavailable, Windows will ask before permanently deleting them."));
+    panel.Children().Append(textBlock(L"Sessions contain copies of game files. Only inactive sessions can be removed. Move them to the Recycle Bin, or choose permanent deletion when recycling is unavailable."));
     if (sessions.empty()) panel.Children().Append(textBlock(L"No saved sessions for this game."));
     std::vector<CheckBox> boxes;
     for (const auto& session : sessions) {
@@ -32,16 +32,21 @@ void showSessionDialog(const Window& window, const std::filesystem::path& root, 
         row.Children().Append(open); panel.Children().Append(row);
     }
     ScrollViewer scroll; scroll.MaxHeight(480); scroll.Content(panel); dialog.Content(scroll);
-    dialog.PrimaryButtonClick([root, gameId, sessions, boxes, gameRunning](auto const&, ContentDialogButtonClickEventArgs const& args) {
+    auto remove = [root, gameId, sessions, boxes, gameRunning](bool permanent, ContentDialogButtonClickEventArgs const& args) {
         std::vector<SavedSessionInfo> selected;
         for (size_t i = 0; i < boxes.size(); ++i) if (boxes[i].IsChecked().Value()) selected.push_back(sessions[i]);
         if (selected.empty()) { args.Cancel(true); MessageBoxW(GetActiveWindow(), L"Select at least one inactive session.", L"Test sessions", MB_OK | MB_ICONINFORMATION); return; }
-        auto message = L"Move " + std::to_wstring(selected.size()) + L" selected session(s), including any copied saves, to the Recycle Bin?\n\nIf recycling is unavailable, Windows will ask before permanently deleting them.";
-        if (MessageBoxW(GetActiveWindow(), message.c_str(), L"Move test sessions?", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) { args.Cancel(true); return; }
-        try { recycleSessions(root, gameId, selected, gameRunning, moveSessionToRecycleBin); }
+        const auto message = permanent
+            ? L"Permanently delete " + std::to_wstring(selected.size()) + L" selected session(s), including copied saves?\n\nThey will not be moved to the Recycle Bin and cannot be restored from it."
+            : L"Move " + std::to_wstring(selected.size()) + L" selected session(s), including any copied saves, to the Recycle Bin?";
+        if (MessageBoxW(GetActiveWindow(), message.c_str(), permanent ? L"Delete test sessions permanently?" : L"Move test sessions?", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) { args.Cancel(true); return; }
+        try { recycleSessions(root, gameId, selected, gameRunning, permanent ? deleteSessionPermanently : moveSessionToRecycleBin, permanent ? "deleted" : "moved"); }
         catch (const std::exception& e) {
-            auto error = to_hstring(e.what()); MessageBoxW(GetActiveWindow(), error.c_str(), L"Could not move sessions", MB_OK | MB_ICONERROR);
+            args.Cancel(true);
+            auto error = to_hstring(e.what()); MessageBoxW(GetActiveWindow(), error.c_str(), L"Could not remove sessions", MB_OK | MB_ICONERROR);
         }
-    });
+    };
+    dialog.PrimaryButtonClick([remove](auto const&, ContentDialogButtonClickEventArgs const& args) { remove(false, args); });
+    dialog.SecondaryButtonClick([remove](auto const&, ContentDialogButtonClickEventArgs const& args) { remove(true, args); });
     dialog.ShowAsync();
 }

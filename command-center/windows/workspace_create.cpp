@@ -143,8 +143,82 @@ bool workspaceUpdateAvailableForContent(const std::string& id, const fs::path& w
     } catch (...) { return true; }
 }
 
+namespace {
+constexpr const wchar_t* journalName = L".retro-canvas-update.json";
+constexpr const wchar_t* managedItems[] = {L"profile", L"workshop", L".retro-canvas-workspace.json"};
+
+struct UpdateLock {
+    HANDLE handle;
+    explicit UpdateLock(const fs::path& workspace) : handle(CreateFileW((workspace / L".retro-canvas-update.lock").c_str(),
+        GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_HIDDEN | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)) {
+        if (handle == INVALID_HANDLE_VALUE) throw std::runtime_error("Another workspace update is running or the update lock is unavailable.");
+        BY_HANDLE_FILE_INFORMATION info{};
+        if (!GetFileInformationByHandle(handle, &info) || (info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY))) {
+            CloseHandle(handle); handle = INVALID_HANDLE_VALUE; throw std::runtime_error("Invalid workspace update lock.");
+        }
+    }
+    ~UpdateLock() { if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle); }
+};
+
+bool recoverUpdate(const fs::path& workspace) {
+    const auto journalPath = workspace / journalName;
+    if (!fs::exists(journalPath)) return false;
+    if (reparse(journalPath) || !fs::is_regular_file(journalPath)) throw std::runtime_error("Invalid workspace recovery journal.");
+    nlohmann::json journal;
+    try { std::ifstream input(journalPath, std::ios::binary); journal = nlohmann::json::parse(input); }
+    catch (...) { throw std::runtime_error("Cannot read workspace recovery journal; previous files remain in .retro-canvas-backups."); }
+    if (journal.value("version", 0) != 1 || !journal.contains("old") || !journal["old"].is_array() || journal["old"].size() != 3)
+        throw std::runtime_error("Invalid workspace recovery journal.");
+    for (const auto& item : journal["old"])
+        if (!item.is_boolean()) throw std::runtime_error("Invalid workspace recovery journal.");
+    const auto backupName = fs::u8path(journal.at("backup").get<std::string>());
+    const auto backupText = backupName.wstring();
+    if (backupName != backupName.filename() || backupText.rfind(L".retro-canvas-update-", 0) != 0)
+        throw std::runtime_error("Invalid workspace recovery backup name.");
+    const auto backupRoot = workspace / L".retro-canvas-backups";
+    if (reparse(backupRoot) || !fs::is_directory(backupRoot)) throw std::runtime_error("Invalid workspace backup folder.");
+    const auto backup = backupRoot / backupName;
+    if (reparse(backup) || !fs::is_directory(backup)) throw std::runtime_error("Workspace recovery backup is unavailable.");
+    const auto displaced = backup / L"interrupted-new";
+    if (fs::exists(displaced) && (reparse(displaced) || !fs::is_directory(displaced))) throw std::runtime_error("Invalid workspace recovery folder.");
+    for (size_t i = 0; i < std::size(managedItems); ++i) {
+        const bool hadOld = journal["old"][i].get<bool>();
+        const auto name = managedItems[i];
+        const auto target = workspace / name, saved = backup / name;
+        if (fs::exists(saved)) {
+            if (reparse(saved)) throw std::runtime_error("Workspace backup contains a linked managed item.");
+            if (fs::exists(target)) {
+                if (reparse(target)) throw std::runtime_error("Workspace recovery target is a link.");
+                fs::create_directory(displaced);
+                if (fs::exists(displaced / name)) throw std::runtime_error("Workspace recovery requires manual inspection of the backup.");
+                fs::rename(target, displaced / name);
+            }
+            fs::rename(saved, target);
+        } else if (hadOld && !fs::exists(target)) {
+            throw std::runtime_error("Workspace recovery could not locate an original item in the backup.");
+        } else if (!hadOld && fs::exists(target)) {
+            if (reparse(target)) throw std::runtime_error("Workspace recovery target is a link.");
+            fs::create_directory(displaced);
+            if (fs::exists(displaced / name)) throw std::runtime_error("Workspace recovery requires manual inspection of the backup.");
+            fs::rename(target, displaced / name);
+        }
+    }
+    if (!DeleteFileW(journalPath.c_str())) throw std::runtime_error("Could not finish workspace recovery.");
+    return true;
+}
+}
+
+bool recoverDesignerWorkspace(const fs::path& workspace) {
+    if (!workspace.is_absolute() || !fs::is_directory(workspace) || reparse(workspace)) throw std::runtime_error("Workspace must be a regular folder.");
+    if (!fs::exists(workspace / journalName)) return false;
+    UpdateLock lock(workspace);
+    return recoverUpdate(workspace);
+}
+
 void updateDesignerWorkspace(const fs::path& source, const fs::path& workspace) {
     if (!workspace.is_absolute() || reparse(workspace) || !validDesignerWorkspace(workspace)) throw std::runtime_error("Workspace must be a regular valid folder.");
+    UpdateLock lock(workspace);
+    if (recoverUpdate(workspace)) throw std::runtime_error("An interrupted workspace update was restored. Please try updating again.");
     const auto backups = workspace / L".retro-canvas-backups";
     if (fs::exists(backups) && (reparse(backups) || !fs::is_directory(backups))) throw std::runtime_error("Workspace backup location is not a regular folder.");
     const auto stage = workspace.parent_path() / (L".retro-canvas-update-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()));
@@ -152,23 +226,33 @@ void updateDesignerWorkspace(const fs::path& source, const fs::path& workspace) 
     fs::create_directories(backups);
     const auto backup = backups / stage.filename();
     if (!fs::create_directory(backup)) { fs::remove_all(stage); throw std::runtime_error("Cannot create workspace backup."); }
-    std::vector<fs::path> oldItems, newItems;
+    nlohmann::json old = nlohmann::json::array();
+    for (const auto* name : managedItems) old.push_back(fs::exists(workspace / name));
+    const auto backupUtf8 = backup.filename().u8string();
+    const auto journal = nlohmann::json{{"version", 1}, {"backup", std::string(backupUtf8.begin(), backupUtf8.end())}, {"old", old}}.dump();
+    const auto journalPath = workspace / journalName;
+    HANDLE file = CreateFileW(journalPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_HIDDEN | FILE_FLAG_WRITE_THROUGH, nullptr);
+    if (file == INVALID_HANDLE_VALUE) { fs::remove_all(stage); throw std::runtime_error("Could not create workspace recovery journal."); }
+    DWORD written = 0;
+    const bool journalWritten = WriteFile(file, journal.data(), static_cast<DWORD>(journal.size()), &written, nullptr) && written == journal.size() && FlushFileBuffers(file);
+    CloseHandle(file);
+    if (!journalWritten) { DeleteFileW(journalPath.c_str()); fs::remove_all(stage); throw std::runtime_error("Could not write workspace recovery journal."); }
     try {
-        for (auto name : {L"profile", L"workshop", L".retro-canvas-workspace.json"}) {
+        for (auto name : managedItems) {
             const auto target = workspace / name;
             if (fs::exists(target)) {
                 if (reparse(target)) throw std::runtime_error("Managed workspace item is a link.");
-                fs::rename(target, backup / name); oldItems.emplace_back(name);
+                fs::rename(target, backup / name);
             }
-            fs::rename(stage / name, target); newItems.emplace_back(name);
+            fs::rename(stage / name, target);
         }
     } catch (...) {
         bool restored = true;
-        for (auto it = newItems.rbegin(); it != newItems.rend(); ++it) { std::error_code ec; fs::remove_all(workspace / *it, ec); if (ec) restored = false; }
-        for (auto it = oldItems.rbegin(); it != oldItems.rend(); ++it) { std::error_code ec; fs::rename(backup / *it, workspace / *it, ec); if (ec) restored = false; }
+        try { recoverUpdate(workspace); } catch (...) { restored = false; }
         std::error_code ec; fs::remove_all(stage, ec);
         if (!restored) throw std::runtime_error("Workspace update failed and recovery was incomplete. Restore files from .retro-canvas-backups.");
         throw;
     }
+    if (!DeleteFileW(journalPath.c_str())) throw std::runtime_error("Could not finish workspace update; recovery will run on the next launch.");
     std::error_code ec; fs::remove_all(stage, ec);
 }

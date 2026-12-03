@@ -16,15 +16,31 @@ static void verify(const fs::path& root, const std::wstring& game, const SavedSe
         throw std::runtime_error("A selected session is running or its activity cannot be determined.");
 }
 void recycleSessions(const fs::path& root, const std::wstring& game, const std::vector<SavedSessionInfo>& selected,
-                     const std::function<bool()>& gameRunning, const std::function<void(const fs::path&)>& moveToBin) {
+                     const std::function<bool()>& gameRunning, const std::function<void(const fs::path&)>& moveToBin,
+                     const std::string& completedAction) {
     if (selected.empty()) throw std::runtime_error("Select at least one session.");
     for (const auto& item : selected) verify(root, game, item, gameRunning());
     size_t moved = 0;
     try {
         for (const auto& item : selected) { verify(root, game, item, gameRunning()); moveToBin(item.path); ++moved; }
     } catch (const std::exception& e) {
-        throw std::runtime_error(std::to_string(moved) + " session(s) moved before the operation stopped: " + e.what());
+        throw std::runtime_error(std::to_string(moved) + " session(s) " + completedAction + " before the operation stopped: " + e.what());
     }
+}
+void deleteSessionPermanently(const fs::path& path) {
+    ComPtr<IFileOperation> operation;
+    if (FAILED(CoCreateInstance(CLSID_FileOperation, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&operation))))
+        throw std::runtime_error("Cannot initialize permanent deletion.");
+    // The application has already asked for explicit permanent-deletion confirmation.
+    if (FAILED(operation->SetOperationFlags(FOF_NOCONFIRMATION | FOF_NOERRORUI | FOFX_EARLYFAILURE)))
+        throw std::runtime_error("Cannot configure permanent deletion.");
+    ComPtr<IShellItem> item;
+    if (FAILED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(&item))) ||
+        FAILED(operation->DeleteItem(item.Get(), nullptr)) || FAILED(operation->PerformOperations()))
+        throw std::runtime_error("Windows could not permanently delete the session.");
+    BOOL aborted = FALSE;
+    if (FAILED(operation->GetAnyOperationsAborted(&aborted)) || aborted || fs::exists(path))
+        throw std::runtime_error("Permanent deletion was cancelled or failed.");
 }
 void moveSessionToRecycleBin(const fs::path& path) {
     ComPtr<IFileOperation> operation;

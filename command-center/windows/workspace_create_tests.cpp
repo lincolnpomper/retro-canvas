@@ -4,6 +4,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <nlohmann/json.hpp>
 namespace fs = std::filesystem;
 int main() {
     wchar_t temp[MAX_PATH]{}; GetTempPathW(MAX_PATH, temp);
@@ -48,6 +49,25 @@ int main() {
         CloseHandle(locked);
         if (!rejected || !fs::exists(destination / L"profile/game/layout.json") || !fs::exists(destination / L"workshop/sample-data/game.json"))
             throw std::runtime_error("Failed update did not restore managed folders.");
+        // Simulate termination after the old profile was moved and a new one installed.
+        const auto interrupted = destination / L".retro-canvas-backups/.retro-canvas-update-test";
+        fs::create_directories(interrupted);
+        fs::rename(destination / L"profile", interrupted / L"profile");
+        fs::create_directories(destination / L"profile/game");
+        std::ofstream(destination / L"profile/game/layout.json") << "incomplete update";
+        std::ofstream(destination / L".retro-canvas-update.json") << nlohmann::json{{"version",1},{"backup",".retro-canvas-update-test"},{"old",{true,true,false}}};
+        if (!recoverDesignerWorkspace(destination) || !validDesignerWorkspace(destination) ||
+            fs::exists(destination / L".retro-canvas-update.json") ||
+            !fs::exists(interrupted / L"interrupted-new/profile/game/layout.json") ||
+            !fs::exists(destination / L"layout-projects/keep.txt"))
+            throw std::runtime_error("Interrupted workspace update was not recovered safely.");
+        if (recoverDesignerWorkspace(destination)) throw std::runtime_error("Recovery was not idempotent.");
+        std::ofstream(destination / L".retro-canvas-update.json") << nlohmann::json{{"version",1},{"backup","../outside"},{"old",{true,true,false}}};
+        rejected = false;
+        try { recoverDesignerWorkspace(destination); } catch (...) { rejected = true; }
+        if (!rejected || !validDesignerWorkspace(destination) || !fs::exists(interrupted / L"interrupted-new/profile/game/layout.json"))
+            throw std::runtime_error("Invalid recovery journal was not rejected safely.");
+        fs::remove(destination / L".retro-canvas-update.json");
         rejected = false; try { createDesignerWorkspace(source, source / L"nested"); } catch (...) { rejected = true; }
         if (!rejected || fs::exists(source / L"nested")) throw std::runtime_error("Nested destination was not rejected.");
         rejected = false; try { createDesignerWorkspace(root / L"missing", root / L"other"); } catch (...) { rejected = true; }
