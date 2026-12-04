@@ -6,6 +6,15 @@ RetroArch owns emulation, audio, controls and saves. A worker polls at about 5 H
 samples older than one second are not displayed. There is no guaranteed atomic
 snapshot: guards reject samples when relevant state changes during collection.
 
+The Windows stable reference tested for network compatibility is RetroArch
+**1.22.2**, Git `69a4f0e`, built November 20, 2025. With Snes9x and Super
+Metroid it returned the expected CRC in `GET_STATUS`. This was a protocol probe,
+not an end-to-end validation of the Windows launcher. The current Windows
+launcher rejects this build because it does not support its loopback binding
+option. The RetroArch version and network response on Mac still need checking.
+Some newer development builds also report version 1.22.2 but omit the CRC, so
+the version number alone does not establish compatibility.
+
 Runtime identification uses CRC32 plus the status and/or memory checks declared by the profile.
 The local launcher also checks SHA-1. When a launcher already knows the profile,
 it passes `--initial-profile ID` to show the game title and background before data arrives;

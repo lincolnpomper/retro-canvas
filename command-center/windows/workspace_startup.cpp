@@ -29,6 +29,7 @@ fs::path initializeFirstWorkspace(const fs::path& source, const fs::path& localA
     if (ec && ec != std::errc::no_such_file_or_directory)
         throw std::runtime_error("The default workspace folder could not be checked.");
     if (!fs::exists(status)) createDesignerWorkspace(source, workspace);
+    else if (fs::is_directory(status)) recoverDesignerWorkspace(workspace);
     if (!validDesignerWorkspace(workspace))
         throw std::runtime_error("The default Retro-Canvas folder already exists but is not a valid workspace. It was not changed; choose another folder in Settings.");
     auto settings = readAppSettings(settingsFile, home);

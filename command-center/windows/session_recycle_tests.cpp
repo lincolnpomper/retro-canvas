@@ -1,5 +1,6 @@
 #include "session_recycle.hpp"
 #include <windows.h>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -40,6 +41,19 @@ int main() {
         std::ofstream(path / L"retroarch.pid") << pi.dwProcessId;
         rejected = false; try { recycleSessions(root, L"game", selected, stopped, move); } catch (const std::runtime_error&) { rejected = true; } check(rejected);
         check(moved == 1);
+        auto permanent = root / L"session-20261130-120001-123456-abcdefgh";
+        fs::create_directory(permanent);
+        std::ofstream(permanent / L"profile-id.txt") << "game\n";
+        std::ofstream(permanent / L"retroarch.pid") << pi.dwProcessId;
+        std::ofstream(permanent / L"copy.srm") << "test save";
+        auto listed = listSavedSessions(root, L"game");
+        auto match = std::find_if(listed.begin(), listed.end(), [&](const auto& item) { return item.path == permanent; });
+        check(match != listed.end() && match->activity == SessionActivity::inactive);
+        check(SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)));
+        try { recycleSessions(root, L"game", {*match}, stopped, deleteSessionPermanently, "deleted"); }
+        catch (...) { CoUninitialize(); throw; }
+        CoUninitialize();
+        check(!fs::exists(permanent));
         CloseHandle(pi.hProcess); fs::remove_all(root); return 0;
     } catch (const std::exception& e) {
         if (pi.hThread) CloseHandle(pi.hThread); if (pi.hProcess) CloseHandle(pi.hProcess);

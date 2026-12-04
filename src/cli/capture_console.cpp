@@ -18,11 +18,16 @@
 #include <sys/wait.h>
 #include <unistd.h>
 extern char **environ;
+#elif defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #endif
 namespace fs=std::filesystem;
 using companion::Json;
 namespace cli {
-#if defined(__APPLE__) || defined(__linux__)
+#if defined(__APPLE__) || defined(__linux__) || defined(_WIN32)
 namespace {
 constexpr const char *remote=R"REMOTE(set -eu
 export XDG_RUNTIME_DIR=/run/0-runtime-dir WAYLAND_DISPLAY=wayland-1
@@ -35,7 +40,14 @@ tar -C "$work" -cf - top.png bottom.png
 )REMOTE";
 struct Scratch { fs::path path; ~Scratch() { std::error_code ignored; fs::remove_all(path,ignored); } };
 std::string unique() { static constexpr char chars[]="abcdefghijklmnopqrstuvwxyz0123456789"; std::random_device r; std::string s; for (int i=0;i<8;++i) s+=chars[r()%36]; return s; }
-std::string timestamp() { auto now=std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()); std::tm t{}; localtime_r(&now,&t); std::ostringstream out; out<<std::put_time(&t,"%Y%m%d-%H%M%S"); return out.str(); }
+std::string timestamp() { auto now=std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()); std::tm t{};
+#ifdef _WIN32
+    localtime_s(&t,&now);
+#else
+    localtime_r(&now,&t);
+#endif
+    std::ostringstream out; out<<std::put_time(&t,"%Y%m%d-%H%M%S"); return out.str(); }
+#ifndef _WIN32
 void ssh_capture(const fs::path &ssh, const std::string &host, const fs::path &input, const fs::path &output) {
     std::vector<std::string> args={ssh.string(),"-o","BatchMode=yes","-o","ConnectTimeout=5",host,"sh","-s"};
     std::vector<char*> argv; for (auto &arg:args) argv.push_back(arg.data()); argv.push_back(nullptr);
@@ -52,6 +64,30 @@ void ssh_capture(const fs::path &ssh, const std::string &host, const fs::path &i
     int status=0; while (waitpid(pid,&status,0)<0) if (errno!=EINTR) throw std::runtime_error("Cannot wait for SSH.");
     if (!WIFEXITED(status) || WEXITSTATUS(status)!=0) throw std::runtime_error("Console capture over SSH failed.");
 }
+#else
+struct Handle { HANDLE h=INVALID_HANDLE_VALUE; explicit Handle(HANDLE value):h(value) {} ~Handle(){if(h && h!=INVALID_HANDLE_VALUE)CloseHandle(h);} Handle(const Handle&)=delete; Handle& operator=(const Handle&)=delete; };
+std::wstring quote(const std::wstring& value) {
+    std::wstring result=L"\""; size_t slashes=0;
+    for (auto c:value) { if(c==L'\\'){++slashes;continue;} if(c==L'\"'){result.append(slashes*2+1,L'\\');result+=c;} else {result.append(slashes,L'\\');result+=c;} slashes=0; }
+    result.append(slashes*2,L'\\'); return result+L'\"';
+}
+void ssh_capture(const fs::path &ssh, const std::string &host, const fs::path &input, const fs::path &output) {
+    SECURITY_ATTRIBUTES security{sizeof(security),nullptr,TRUE};
+    Handle in(CreateFileW(input.c_str(),GENERIC_READ,FILE_SHARE_READ,&security,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr));
+    Handle out(CreateFileW(output.c_str(),GENERIC_WRITE,0,&security,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr));
+    Handle err(CreateFileW(L"NUL",GENERIC_WRITE,FILE_SHARE_WRITE,&security,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr));
+    if(in.h==INVALID_HANDLE_VALUE || out.h==INVALID_HANDLE_VALUE || err.h==INVALID_HANDLE_VALUE) throw std::runtime_error("Cannot prepare SSH capture files.");
+    fs::path executable=ssh;
+    if(ssh==fs::path("ssh")) { wchar_t system[MAX_PATH]{}; if(!GetSystemDirectoryW(system,MAX_PATH))throw std::runtime_error("Cannot locate Windows OpenSSH."); executable=fs::path(system)/L"OpenSSH/ssh.exe"; }
+    std::wstring command=quote(executable.wstring())+L" -o BatchMode=yes -o ConnectTimeout=5 "+quote(fs::u8path(host).wstring())+L" sh -s";
+    STARTUPINFOW si{}; si.cb=sizeof(si); si.dwFlags=STARTF_USESTDHANDLES; si.hStdInput=in.h; si.hStdOutput=out.h; si.hStdError=err.h;
+    PROCESS_INFORMATION pi{};
+    if(!CreateProcessW(executable.c_str(),command.data(),nullptr,nullptr,TRUE,CREATE_NO_WINDOW,nullptr,nullptr,&si,&pi))throw std::runtime_error("Cannot start Windows OpenSSH. Install the OpenSSH client and check Settings.");
+    Handle process(pi.hProcess), thread(pi.hThread);
+    if(WaitForSingleObject(process.h,60000)!=WAIT_OBJECT_0) { TerminateProcess(process.h,1); WaitForSingleObject(process.h,INFINITE); throw std::runtime_error("Console capture over SSH timed out."); }
+    DWORD code=1; if(!GetExitCodeProcess(process.h,&code) || code!=0)throw std::runtime_error("Console capture over SSH failed. Check the host, trusted host key and noninteractive authentication.");
+}
+#endif
 uint64_t octal(const unsigned char *p,size_t n) {
     uint64_t value=0; bool digit=false;
     for (size_t i=0;i<n && p[i];++i) {
@@ -95,18 +131,20 @@ void extract_pair(const fs::path &archive,const fs::path &directory) {
 }
 void capture_console(const Json &settings,const fs::path &ssh,bool json) {
     auto host=settings.at("console_host").get<std::string>();
-    fs::path screenshots=settings.at("screenshots").get<std::string>(); fs::create_directories(screenshots);
+    if (host.empty() || host.front()=='-' || host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_@.:-")!=std::string::npos)
+        throw std::runtime_error("Invalid console SSH host.");
+    fs::path screenshots=fs::u8path(settings.at("screenshots").get<std::string>()); fs::create_directories(screenshots);
     Scratch scratch; std::string id;
     for (int i=0;i<100;++i) { id=unique(); scratch.path=screenshots/(".screenshot."+id); if (fs::create_directory(scratch.path)) break; scratch.path.clear(); }
     if (scratch.path.empty()) throw std::runtime_error("Cannot create screenshot workspace.");
-    { std::ofstream script(scratch.path/"remote.sh"); script<<remote; if (!script) throw std::runtime_error("Cannot prepare console capture."); }
+    { std::ofstream script(scratch.path/"remote.sh",std::ios::binary); script<<remote; if (!script) throw std::runtime_error("Cannot prepare console capture."); }
     ssh_capture(ssh,host,scratch.path/"remote.sh",scratch.path/"panels.tar");
     extract_pair(scratch.path/"panels.tar",scratch.path);
     auto prefix="screenshot-"+timestamp()+"-"+id;
     auto top=screenshots/(prefix+"-top.png"), bottom=screenshots/(prefix+"-bottom.png");
     fs::copy_file(scratch.path/"top.png",top);
     try { fs::copy_file(scratch.path/"bottom.png",bottom); } catch (...) { std::error_code ignored; fs::remove(top,ignored); throw; }
-    if(json)std::cout<<Json{{"version",1},{"event","capture_complete"},{"top",top.string()},{"bottom",bottom.string()}}.dump()<<'\n';
+    if(json)std::cout<<Json{{"version",1},{"event","capture_complete"},{"top",top.u8string()},{"bottom",bottom.u8string()}}.dump()<<'\n';
     else std::cout<<top.string()<<'\n'<<bottom.string()<<'\n';
 }
 #else
