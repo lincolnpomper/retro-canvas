@@ -56,7 +56,19 @@ struct SessionEvidence {
     std::function<bool()> channel_alive;
 };
 
-// Invalidates the whole session after a transport failure or observed transition.
+// Translates profile addresses into the memory interface exposed by a core.
+class MemoryMapping {
+  public:
+    static MemoryMapping for_profile(const Json &);
+    std::string command() const;
+    uint32_t translate(uint32_t address, size_t size) const;
+    uint32_t restore(uint32_t address) const;
+  private:
+    explicit MemoryMapping(uint32_t base) : base_(base) {}
+    uint32_t base_;
+};
+
+// Invalidates the session after repeated transport failures or an observed transition.
 class SessionReader final : public Reader {
   public:
     SessionReader(Reader &, SessionEvidence);
@@ -69,6 +81,7 @@ class SessionReader final : public Reader {
     Reader &source_;
     SessionEvidence evidence_;
     bool established_ = false, committed_ = false, invalid_ = false;
+    unsigned consecutive_failures_ = 0;
     std::string identity_;
     void check_channel();
 };
@@ -85,8 +98,7 @@ class UdpReader final : public Reader {
 
   private:
     int port_;
-    std::string memory_command_ = "READ_CORE_MEMORY";
-    uint32_t bus_base_ = 0;
+    MemoryMapping mapping_ = MemoryMapping::for_profile(Json::object());
 #ifdef _WIN32
     std::chrono::steady_clock::time_point last_exchange_{};
     std::chrono::milliseconds exchange_interval_{100};

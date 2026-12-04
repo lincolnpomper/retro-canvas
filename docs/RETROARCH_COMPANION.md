@@ -20,14 +20,17 @@ select a game from RetroArch's optional CRC. On Windows the experimental launche
 verifies the selected ROM and its session copy, selects the core, and binds the
 profile to the child process and its verified loopback endpoint. The panel also
 checks the session copy and monitors that process and endpoint. An observed
-content/core transition or a transport failure after the first complete sample
+content/core transition or three consecutive transport failures after the first complete sample
 invalidates the session; restart it to collect again. This is a homebrew trust
 model, not proof against hostile local processes. Changing game or core in the
 RetroArch menu requires restarting the session, including changes that cannot be
 observed through status. `--initial-profile` alone only selects the initial art.
-The Mac and console launchers have not yet been migrated to provide this evidence;
-their live collection is unavailable on this branch until that work is completed
-and validated. Workshop and layout previews remain available.
+The Mac launcher passes the verified session ROM and process to the shared
+session reader over the existing UDP transport; real in-game validation is
+pending. The Mac command socket's listening address has not been verified or
+restricted by this change. The console launcher has not yet been migrated;
+its live collection is unavailable on this branch. Workshop and layout previews
+remain available.
 The shared UDP reader currently selects the read command and address translation
 from the profile's system: GBA uses `READ_CORE_MEMORY`, while SNES uses
 `READ_CORE_RAM`. See [communication investigation](RETROARCH_COMMUNICATION_INVESTIGATION.md)

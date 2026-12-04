@@ -4,7 +4,13 @@
 #include "workshop.hpp"
 #ifdef _WIN32
 #include "session_channel_windows.hpp"
+#endif
+#if defined(_WIN32) || defined(__APPLE__)
 #include "../cli/sha1.hpp"
+#endif
+#ifdef __APPLE__
+#include <libproc.h>
+#include <sys/proc.h>
 #endif
 #include <atomic>
 #include <chrono>
@@ -146,9 +152,11 @@ int main(int argc, char **argv) {
             return run_workshop(options, [] { return interrupted != 0; });
         }
         auto loaded = load_profiles(profiles);
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
         SessionEvidence evidence;
+#ifdef _WIN32
         std::shared_ptr<WindowsSessionChannel> session_channel;
+#endif
         if (!session_rom.empty() || session_pid) {
             if (session_rom.empty() || session_pid <= 0 || initial_profile.empty())
                 throw std::invalid_argument("session ROM, process and profile are required");
@@ -159,8 +167,14 @@ int main(int argc, char **argv) {
             if (!in.read(reinterpret_cast<char *>(verified_rom.data()), static_cast<std::streamsize>(size)))
                 throw std::runtime_error("cannot read verified session ROM");
             for (const auto &profile : loaded) if (profile.at("id") == initial_profile) {
+#ifdef _WIN32
                 const auto &spec = profile.at("windows_retroarch_session");
                 auto extension = spec.at("rom_extension").get<std::string>();
+#else
+                const auto system = profile.value("system", "gba");
+                if (system != "gba" && system != "snes") throw std::invalid_argument("unsupported session system");
+                const std::string extension = system == "snes" ? ".sfc" : ".gba";
+#endif
                 if (extension.empty() || extension.front() != '.' || extension.find_first_not_of(".abcdefghijklmnopqrstuvwxyz0123456789") != std::string::npos ||
                     session_rom.filename() != initial_profile + extension)
                     throw std::invalid_argument("invalid session ROM filename");
@@ -168,11 +182,28 @@ int main(int argc, char **argv) {
                     throw std::runtime_error("session ROM hash does not match profile");
                 evidence.profile = initial_profile;
                 evidence.basename = initial_profile;
+#ifdef _WIN32
                 evidence.core_ids = spec.at("core_ids").get<std::vector<std::string>>();
+#else
+                evidence.core_ids = system == "snes" ? std::vector<std::string>{"super_nes", "Snes9x"}
+                                                      : std::vector<std::string>{"game_boy_advance", "mGBA"};
+#endif
             }
             if (evidence.profile.empty()) throw std::runtime_error("session profile unavailable");
+#ifdef _WIN32
             session_channel = std::make_shared<WindowsSessionChannel>(static_cast<unsigned long>(session_pid), port);
             evidence.channel_alive = [session_channel] { return session_channel->alive(); };
+#else
+            struct proc_bsdinfo info{};
+            if (proc_pidinfo(session_pid, PROC_PIDTBSDINFO, 0, &info, sizeof(info)) != sizeof(info))
+                throw std::runtime_error("cannot inspect session process");
+            const auto start_sec = info.pbi_start_tvsec, start_usec = info.pbi_start_tvusec;
+            evidence.channel_alive = [session_pid, start_sec, start_usec] {
+                struct proc_bsdinfo current{};
+                return proc_pidinfo(session_pid, PROC_PIDTBSDINFO, 0, &current, sizeof(current)) == sizeof(current) &&
+                       current.pbi_start_tvsec == start_sec && current.pbi_start_tvusec == start_usec && current.pbi_status != SZOMB;
+            };
+#endif
         }
 #else
         if (!session_rom.empty() || session_pid)
@@ -222,9 +253,9 @@ int main(int argc, char **argv) {
         std::thread worker([&] {
             try {
                 UdpReader reader(port, !session_rom.empty());
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
                 std::unique_ptr<SessionReader> session_reader;
-                if (session_channel)
+                if (!evidence.profile.empty())
                     session_reader = std::make_unique<SessionReader>(reader, std::move(evidence));
                 Reader &active_reader = session_reader ? static_cast<Reader &>(*session_reader) : static_cast<Reader &>(reader);
 #else

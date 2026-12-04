@@ -1,11 +1,11 @@
 # RetroArch communication investigation
 
 Status: work in progress on `feature/rework-windows-communication-retroarch`.
-The Windows launcher and shared collector have been tested interactively, but
-the macOS and Linux/ROCKNIX launchers have not yet been migrated to the new
-session contract. Live collection through those launchers is unavailable on
-this branch until migration and validation are complete. Do not treat this work
-as ready for deployment.
+The Windows launcher and shared collector have been tested interactively. The
+macOS launcher now passes the verified session ROM and process to the shared
+session reader using the existing UDP transport; in-game and capture validation
+remain pending. Linux/ROCKNIX has not yet been migrated to the session
+contract. Do not treat this work as ready for deployment.
 
 ## Shared communication and session identity
 
@@ -18,8 +18,9 @@ against hostile local software.
 
 The collector does not use RetroArch's optional CRC to choose or authorize a
 profile. It checks the expected core and content basename, and invalidates the
-session when it observes a change or a communication failure after a complete
-sample. A game or core change in the RetroArch menu requires a new session,
+session when it observes a change or three consecutive communication failures
+after a complete sample. A failed sample never publishes values; a successful
+complete sample resets the failure count. A game or core change in the RetroArch menu requires a new session,
 including changes that status cannot distinguish, such as content with the same
 basename. Before the first complete sample, startup timeouts may be retried.
 Reads are serialized to reduce dropped UDP replies.
@@ -37,9 +38,10 @@ every SNES or GBA core use a particular command:
 See the [RetroArch maintainers' explanation](https://github.com/libretro/RetroArch/issues/16392)
 and the [network control interface documentation](https://docs.libretro.com/development/retroarch/network-control-interface/).
 
-The current shared reader selects `READ_CORE_MEMORY` for GBA and
-`READ_CORE_RAM` for SNES. For SNES, it translates addresses in the `0x7e0000`
-WRAM range to offsets in the latter mapping. Both paths feed the same collector
+The shared `MemoryMapping` selects `READ_CORE_MEMORY` for GBA and
+`READ_CORE_RAM` for SNES independently of the UDP transport. For SNES, it
+translates addresses in the `0x7e0000` WRAM range to offsets in the latter
+mapping and rejects reads outside that range. Both paths feed the same collector
 and panel; the difference affects compatibility and address interpretation.
 Tests with one core and build do not establish compatibility with all builds or
 cores. Investigate whether `READ_CORE_MEMORY` can reliably read the required
@@ -77,8 +79,8 @@ failure remains unresolved.
 
 ## Remaining work
 
-1. Migrate and validate session evidence and transport lifetime on macOS and
-   Linux/ROCKNIX, including real-device performance and screen regression.
+1. Validate session evidence, captures and transport lifetime on macOS; migrate
+   and validate Linux/ROCKNIX, including real-device performance and screens.
 2. Validate real game/core changes and disconnections, including documented
    limits when a change cannot be observed through status.
 3. Investigate `READ_CORE_MEMORY` for SNES and verify supported RetroArch builds

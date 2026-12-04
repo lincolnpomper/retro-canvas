@@ -211,8 +211,8 @@ loopback binding option. Stable support and end-to-end gameplay remain pending.
 
 The experimental Windows launcher identifies the selected session from the
 verified ROM copy, selected core, child process, and loopback endpoint. It does
-not use or fabricate a RetroArch CRC. If a content/core change or communication
-failure is observed after collection starts, restart the session. Changing the
+not use or fabricate a RetroArch CRC. If a content/core change or repeated communication
+failures invalidate collection, restart the session. Changing the
 content or core in the RetroArch menu also requires a restart even when the
 change cannot be observed. This does not protect against hostile local software.
 SNES game tests remain experimental; results depend on the exact RetroArch and

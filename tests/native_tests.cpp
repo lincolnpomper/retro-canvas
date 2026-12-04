@@ -101,6 +101,23 @@ struct SessionRomFixture : Reader {
 }
 int main() {
  try {
+    {
+        auto gba = MemoryMapping::for_profile(Json{{"system", "gba"}});
+        auto snes = MemoryMapping::for_profile(Json{{"system", "snes"}});
+        check(gba.command() == "READ_CORE_MEMORY" && gba.translate(0x080000a0, 32) == 0x080000a0,
+              "GBA mapping preserves system addresses");
+        check(snes.command() == "READ_CORE_RAM" && snes.translate(0x7e09c2, 2) == 0x9c2 &&
+                  snes.restore(0x9c2) == 0x7e09c2, "SNES WRAM mapping");
+        check(snes.translate(0x7fffff, 1) == 0x1ffff, "SNES WRAM upper boundary");
+        auto invalid = [](const std::function<void()> &action) {
+            try { action(); } catch (const std::exception &) { return true; }
+            return false;
+        };
+        check(invalid([&] { (void)snes.translate(0x7dffff, 1); }), "SNES lower bound");
+        check(invalid([&] { (void)snes.translate(0x7fffff, 2); }), "SNES upper bound");
+        check(invalid([&] { (void)gba.translate(0xffffffff, 2); }), "GBA address overflow");
+        check(invalid([] { (void)MemoryMapping::for_profile(Json{{"system", "unknown"}}); }), "unknown mapping rejected");
+    }
     auto status=UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion,crc32=6C75479C");
     check(status.crc.empty() && status.state=="PLAYING","status ignores CRC");
     check(UdpReader::parse_status("GET_STATUS CONTENTLESS").state=="CONTENTLESS","contentless");
@@ -137,6 +154,13 @@ int main() {
         source.fail = true;
         rejects([&] { (void)retries.status(); });
         source.fail = false;
+        (void)retries.status();
+        retries.confirm_sample();
+        source.fail = true;
+        rejects([&] { (void)retries.status(); });
+        rejects([&] { (void)retries.status(); });
+        rejects([&] { (void)retries.status(); });
+        source.fail = false;
         rejected = false; try { (void)retries.status(); } catch (const Unavailable &) { rejected = true; }
         check(rejected && retries.session_profile().empty(), "transport failure after first sample requires restart");
         source.name = "wrong-core,fixture";
@@ -169,7 +193,11 @@ int main() {
         source.fail = true;
         check(collect(disconnect, profiles).values.empty(), "disconnect clears live values");
         source.fail = false;
-        check(collect(disconnect, profiles).values.empty(), "disconnect requires restart");
+        check(collect(disconnect, profiles).state == "LIVE", "temporary disconnect recovers");
+        source.fail = true;
+        for (int i=0; i<3; ++i) check(collect(disconnect, profiles).values.empty(), "repeated failures clear values");
+        source.fail = false;
+        check(collect(disconnect, profiles).values.empty(), "repeated failures require restart");
     }
     for (const auto& profile : profiles) if (profile.at("id")=="gba-fire-emblem-sacred-stones") {
         Fixture f(profile);

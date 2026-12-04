@@ -39,8 +39,9 @@ Status SessionReader::status() {
         return result;
     } catch (const ProtocolError &) {
         // The socket can bind before the game is ready. Retry only before the
-        // first complete sample; afterwards the session must be restarted.
-        if (committed_) invalid_ = true;
+        // first complete sample; after that tolerate isolated timeouts but
+        // require a restart after repeated failures.
+        if (committed_ && ++consecutive_failures_ >= 3) invalid_ = true;
         throw;
     }
 }
@@ -53,6 +54,7 @@ void SessionReader::confirm_sample() {
     check_channel();
     if (!established_) throw Unavailable("session content is not verified");
     committed_ = true;
+    consecutive_failures_ = 0;
 }
 
 Blocks SessionReader::regions(const Regions &ranges) {
@@ -62,6 +64,9 @@ Blocks SessionReader::regions(const Regions &ranges) {
         auto result = source_.regions(ranges);
         check_channel();
         return result;
+    } catch (const ProtocolError &) {
+        if (committed_ && ++consecutive_failures_ >= 3) invalid_ = true;
+        throw;
     } catch (...) {
         if (committed_) invalid_ = true;
         throw;

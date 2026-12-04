@@ -191,12 +191,7 @@ Status UdpReader::status() {
 }
 
 void UdpReader::configure(const Json &profile) {
-    const auto system = profile.value("system", "gba");
-    if (system != "gba" && system != "snes")
-        throw Unavailable("unsupported memory mapping");
-    const bool snes = system == "snes";
-    memory_command_ = snes ? "READ_CORE_RAM" : "READ_CORE_MEMORY";
-    bus_base_ = snes ? 0x7e0000 : 0;
+    mapping_ = MemoryMapping::for_profile(profile);
 }
 
 Blocks UdpReader::regions(const Regions &regions) {
@@ -205,15 +200,11 @@ Blocks UdpReader::regions(const Regions &regions) {
     std::map<uint32_t, size_t> pending;
     std::vector<std::string> commands;
     for (auto [address, size] : regions) {
-        if (address < bus_base_ ||
-            (bus_base_ && uint64_t(address) + size > uint64_t(bus_base_) + 0x20000))
-            throw std::invalid_argument("SNES read outside WRAM");
-        address -= bus_base_;
-        if (!size || size > 512 || uint64_t(address) + size > (uint64_t{1} << 32) ||
-            !pending.emplace(address, size).second)
+        address = mapping_.translate(address, size);
+        if (!pending.emplace(address, size).second)
             throw std::invalid_argument("invalid memory range");
         std::ostringstream out;
-        out << memory_command_ << ' ' << std::hex << address << ' ' << std::dec << size;
+        out << mapping_.command() << ' ' << std::hex << address << ' ' << std::dec << size;
         commands.push_back(out.str());
     }
     Blocks blocks;
@@ -233,7 +224,7 @@ Blocks UdpReader::regions(const Regions &regions) {
         auto it = pending.find(address);
         if (it == pending.end())
             throw ProtocolError("unexpected or duplicate memory reply");
-        blocks[address + bus_base_] = parse_memory(reply, address, it->second, memory_command_);
+        blocks[mapping_.restore(address)] = parse_memory(reply, address, it->second, mapping_.command());
         pending.erase(it);
     }
     return blocks;
