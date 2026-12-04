@@ -1,10 +1,11 @@
 # RetroArch communication investigation
 
 Status: work in progress on `feature/rework-windows-communication-retroarch`.
-The Windows launcher and shared collector have been tested interactively. The
-macOS launcher now passes the verified session ROM and process to the shared
-session reader using the existing UDP transport; in-game and capture validation
-remain pending. Linux/ROCKNIX has not yet been migrated to the session
+The Windows launcher and shared collector have been tested interactively with
+SNES and GBA games. The macOS launcher passes the verified session ROM and
+process to the shared session reader using the existing UDP transport; the user
+reports successful local SNES and GBA tests on macOS, but their details and
+capture validation remain to be recorded. Linux/ROCKNIX has not yet been migrated to the session
 contract. Do not treat this work as ready for deployment.
 
 ## Shared communication and session identity
@@ -65,7 +66,9 @@ The version number alone is insufficient to identify a compatible build.
   in the first and last samples. The session ended normally and its save was
   retained in the session directory.
 - A simulated local endpoint showed that an observed content-name change or a
-  timeout clears values and requires a new session. This does not establish
+  timeout cleared values and required a new session under the earlier Windows
+  policy. The current policy tolerates up to two consecutive communication
+  failures before invalidating a session. This does not establish
   detection of every real menu change, particularly with the same basename.
   A mismatched ROM was rejected by hash verification.
 
@@ -77,9 +80,16 @@ suite, `shared-settings-python` failed in this Windows environment because a
 Bash `/c/...` path was interpreted by Windows Python as `C:/c/...`; that
 failure remains unresolved.
 
+## Additional Windows gameplay evidence
+
+The user reports successful local Windows RetroArch and Canvas gameplay tests with
+Fire Emblem (GBA) and a Mario game (SNES). The precise game editions, observed
+panel values and capture behavior were not supplied with this
+report and are not established by it.
+
 ## Remaining work
 
-1. Validate session evidence, captures and transport lifetime on macOS; migrate
+1. Further validate session evidence, captures and transport lifetime on macOS; migrate
    and validate Linux/ROCKNIX, including real-device performance and screens.
 2. Validate real game/core changes and disconnections, including documented
    limits when a change cannot be observed through status.

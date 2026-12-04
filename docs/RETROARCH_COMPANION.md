@@ -26,8 +26,8 @@ model, not proof against hostile local processes. Changing game or core in the
 RetroArch menu requires restarting the session, including changes that cannot be
 observed through status. `--initial-profile` alone only selects the initial art.
 The Mac launcher passes the verified session ROM and process to the shared
-session reader over the existing UDP transport; real in-game validation is
-pending. The Mac command socket's listening address has not been verified or
+session reader over the existing UDP transport. The user reports successful
+local SNES and GBA tests on macOS; details remain to be recorded. The Mac command socket's listening address has not been verified or
 restricted by this change. The console launcher has not yet been migrated;
 its live collection is unavailable on this branch. Workshop and layout previews
 remain available.
