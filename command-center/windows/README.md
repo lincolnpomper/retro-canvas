@@ -209,6 +209,15 @@ returned the expected Super Metroid CRC in an isolated Snes9x network probe,
 but this Windows launcher currently rejects it because that build lacks the
 loopback binding option. Stable support and end-to-end gameplay remain pending.
 
+The experimental Windows launcher identifies the selected session from the
+verified ROM copy, selected core, child process, and loopback endpoint. It does
+not use or fabricate a RetroArch CRC. If a content/core change or communication
+failure is observed after collection starts, restart the session. Changing the
+content or core in the RetroArch menu also requires a restart even when the
+change cannot be observed. This does not protect against hostile local software.
+SNES game tests remain experimental; results depend on the exact RetroArch and
+core build. A loopback-capable Windows build is still required.
+
 The selected game warning identifies missing program and core files, links to
 Settings when appropriate, and offers Recheck. These checks verify paths and file presence, not binary compatibility,
 permissions or network availability; the game launcher checks those at start.

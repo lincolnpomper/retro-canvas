@@ -3,7 +3,7 @@
 #include "game_scale.hpp"
 #include "workshop.hpp"
 #ifdef _WIN32
-#include "verified_session.hpp"
+#include "session_channel_windows.hpp"
 #include "../cli/sha1.hpp"
 #endif
 #include <atomic>
@@ -38,10 +38,10 @@ int main(int argc, char **argv) {
     try {
         int port = 55357, seconds = 0, samples = 0;
         bool workshop_mode = false, headless = false, explicit_workshop_scale = false;
-        int game_scale = 1, game_pid = 0, game_width = 256, game_height = 224;
+        int game_scale = 1, game_pid = 0, game_width = 256, game_height = 224, session_pid = 0;
         std::filesystem::path profiles = "profile", record, captures, assets = "profile",
                               fixed_layout, validate_path, game_log, sample_file,
-                              sample_data = "workshop/sample-data", verified_session_rom;
+                              sample_data = "workshop/sample-data", session_rom;
         std::string workshop_profile, initial_profile;
         for (int i = 1; i < argc; ++i) {
             std::string arg = argv[i];
@@ -71,8 +71,10 @@ int main(int argc, char **argv) {
                 samples = integer(next());
             else if (arg == "--initial-profile")
                 initial_profile = next();
-            else if (arg == "--verified-session-rom")
-                verified_session_rom = next();
+            else if (arg == "--session-rom")
+                session_rom = next();
+            else if (arg == "--session-pid")
+                session_pid = integer(next());
             else if (arg == "--profile-dir")
                 profiles = next();
             else if (arg == "--record")
@@ -145,34 +147,36 @@ int main(int argc, char **argv) {
         }
         auto loaded = load_profiles(profiles);
 #ifdef _WIN32
-        Bytes verified_rom;
-        std::string verified_crc;
-        uint32_t verified_rom_address = 0;
-        std::vector<std::string> verified_core_ids;
-        if (!verified_session_rom.empty()) {
-            const auto size = std::filesystem::file_size(verified_session_rom);
+        SessionEvidence evidence;
+        std::shared_ptr<WindowsSessionChannel> session_channel;
+        if (!session_rom.empty() || session_pid) {
+            if (session_rom.empty() || session_pid <= 0 || initial_profile.empty())
+                throw std::invalid_argument("session ROM, process and profile are required");
+            const auto size = std::filesystem::file_size(session_rom);
             if (!size || size > 32 * 1024 * 1024) throw std::invalid_argument("invalid verified ROM size");
-            std::ifstream in(verified_session_rom, std::ios::binary);
-            verified_rom.resize(static_cast<size_t>(size));
+            std::ifstream in(session_rom, std::ios::binary);
+            Bytes verified_rom(static_cast<size_t>(size));
             if (!in.read(reinterpret_cast<char *>(verified_rom.data()), static_cast<std::streamsize>(size)))
                 throw std::runtime_error("cannot read verified session ROM");
             for (const auto &profile : loaded) if (profile.at("id") == initial_profile) {
                 const auto &spec = profile.at("windows_retroarch_session");
                 auto extension = spec.at("rom_extension").get<std::string>();
                 if (extension.empty() || extension.front() != '.' || extension.find_first_not_of(".abcdefghijklmnopqrstuvwxyz0123456789") != std::string::npos ||
-                    verified_session_rom.filename() != initial_profile + extension)
+                    session_rom.filename() != initial_profile + extension)
                     throw std::invalid_argument("invalid session ROM filename");
                 if (cli::sha1_bytes(verified_rom.data(), verified_rom.size()) != profile.at("sha1"))
                     throw std::runtime_error("session ROM hash does not match profile");
-                verified_crc = profile.at("crc32").get<std::string>();
-                verified_rom_address = spec.at("rom_address").get<uint32_t>();
-                verified_core_ids = spec.at("core_ids").get<std::vector<std::string>>();
+                evidence.profile = initial_profile;
+                evidence.basename = initial_profile;
+                evidence.core_ids = spec.at("core_ids").get<std::vector<std::string>>();
             }
-            if (verified_crc.empty()) throw std::runtime_error("session profile unavailable");
+            if (evidence.profile.empty()) throw std::runtime_error("session profile unavailable");
+            session_channel = std::make_shared<WindowsSessionChannel>(static_cast<unsigned long>(session_pid), port);
+            evidence.channel_alive = [session_channel] { return session_channel->alive(); };
         }
 #else
-        if (!verified_session_rom.empty())
-            throw std::invalid_argument("verified sessions are only available on Windows");
+        if (!session_rom.empty() || session_pid)
+            throw std::invalid_argument("launcher-bound sessions are not yet available on this platform");
 #endif
         std::string display_title = "RETRO CANVAS";
         if (!initial_profile.empty()) {
@@ -217,12 +221,12 @@ int main(int argc, char **argv) {
         // Network waits never block SDL's event loop. No emulator/controller/audio code here.
         std::thread worker([&] {
             try {
-                UdpReader reader(port, !verified_session_rom.empty());
+                UdpReader reader(port, !session_rom.empty());
 #ifdef _WIN32
-                std::unique_ptr<VerifiedSessionReader> verified_reader;
-                if (!verified_rom.empty())
-                    verified_reader = std::make_unique<VerifiedSessionReader>(reader, std::move(verified_rom), verified_crc, initial_profile, verified_rom_address, verified_core_ids);
-                Reader &active_reader = verified_reader ? static_cast<Reader &>(*verified_reader) : static_cast<Reader &>(reader);
+                std::unique_ptr<SessionReader> session_reader;
+                if (session_channel)
+                    session_reader = std::make_unique<SessionReader>(reader, std::move(evidence));
+                Reader &active_reader = session_reader ? static_cast<Reader &>(*session_reader) : static_cast<Reader &>(reader);
 #else
                 Reader &active_reader = reader;
 #endif
@@ -290,9 +294,9 @@ int main(int argc, char **argv) {
                     std::lock_guard<std::mutex> lock(mutex);
                     sample = latest;
                     generation = sequence;
-                    // Full verified-session samples take longer because each status
-                    // includes ROM guards. Allow a complete sample without flicker.
-                    const auto stale_after = verified_session_rom.empty() ? std::chrono::milliseconds(1000)
+                    // Launcher sessions serialize and pace network requests;
+                    // allow enough time for a complete guarded sample.
+                    const auto stale_after = session_rom.empty() ? std::chrono::milliseconds(1000)
                                                                          : std::chrono::milliseconds(2000);
                     if (std::chrono::steady_clock::now() - updated > stale_after) {
                         sample = {};

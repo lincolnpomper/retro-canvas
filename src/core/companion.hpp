@@ -4,6 +4,7 @@
 #include <chrono>
 #include <optional>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -28,13 +29,17 @@ struct Status {
     std::string state, identity, crc;
 
     bool operator==(const Status &b) const {
-        return state == b.state && identity == b.identity && crc == b.crc;
+        return state == b.state && identity == b.identity;
     }
 };
 
 struct Reader {
     virtual ~Reader() = default;
     virtual Status status() = 0;
+
+    // A profile is trusted only when the launcher has bound it to this session.
+    virtual std::string session_profile() const { return {}; }
+    virtual void confirm_sample() {}
 
     virtual void configure(const Json &) {}
 
@@ -45,28 +50,48 @@ struct Reader {
     }
 };
 
+struct SessionEvidence {
+    std::string profile, basename;
+    std::vector<std::string> core_ids;
+    std::function<bool()> channel_alive;
+};
+
+// Invalidates the whole session after a transport failure or observed transition.
+class SessionReader final : public Reader {
+  public:
+    SessionReader(Reader &, SessionEvidence);
+    Status status() override;
+    std::string session_profile() const override;
+    void confirm_sample() override;
+    void configure(const Json &profile) override { source_.configure(profile); }
+    Blocks regions(const Regions &) override;
+  private:
+    Reader &source_;
+    SessionEvidence evidence_;
+    bool established_ = false, committed_ = false, invalid_ = false;
+    std::string identity_;
+    void check_channel();
+};
+
 class UdpReader final : public Reader {
   public:
-    explicit UdpReader(int port, bool fast_verified_session = false);
+    explicit UdpReader(int port, bool launcher_session = false);
     Status status() override;
     Blocks regions(const Regions &) override;
     void configure(const Json &) override;
-    static Status parse_status(const std::string &, bool allow_missing_crc = false);
+    static Status parse_status(const std::string &);
     static Bytes parse_memory(const std::string &, uint32_t, size_t,
                               const std::string &command = "READ_CORE_MEMORY");
-    Blocks verification_regions(const Regions &);
 
   private:
     int port_;
     std::string memory_command_ = "READ_CORE_MEMORY";
     uint32_t bus_base_ = 0;
-    bool allow_missing_crc_ = false;
 #ifdef _WIN32
     std::chrono::steady_clock::time_point last_exchange_{};
     std::chrono::milliseconds exchange_interval_{100};
 #endif
-    std::vector<std::string> exchange(const std::vector<std::string> &commands, bool verification = false);
-    Blocks read_regions(const Regions &, bool verification);
+    std::vector<std::string> exchange(const std::vector<std::string> &commands);
 };
 
 struct Sample {

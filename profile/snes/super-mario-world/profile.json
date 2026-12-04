@@ -3,6 +3,7 @@
   "title": "Super Mario World",
   "initials": "SMW",
   "capabilities": {"macos": {"game_test": true}},
+  "windows_retroarch_session": {"core": "snes9x_libretro.dll", "rom_extension": ".sfc", "core_ids": ["super_nes", "Snes9x"]},
   "system": "snes",
   "sha1": "6b47bb75d16514b6a476aa0c73a683a2a4c18765",
   "crc32": "b19ed489",

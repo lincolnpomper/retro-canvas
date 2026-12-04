@@ -132,6 +132,9 @@ int run_windows_session(const fs::path& workspace, const fs::path& tools, const 
         fs::create_directory(session / "captures"); write(session / "profile-id.txt", o.expected + "\n"); write(session / "source.txt", "ROM SHA1: " + expectedHash + "\n");
         auto dir = configPath(session), captures = configPath(session / "captures");
         std::ostringstream config; config << "network_cmd_enable = \"true\"\nnetwork_cmd_bind_address = \"127.0.0.1\"\nnetwork_cmd_port = \"" << o.port << "\"\nconfig_save_on_exit = \"false\"\n";
+        config << "libretro_directory = \"" << configPath(o.cores) << "\"\n";
+        const auto info = o.cores.parent_path() / "info";
+        if (fs::is_directory(info)) config << "libretro_info_path = \"" << configPath(info) << "\"\n";
         for (auto key : {"savefile_directory", "savestate_directory", "system_directory"}) config << key << " = \"" << dir << "\"\n";
         config << "screenshot_directory = \"" << captures << "\"\ncore_options_path = \"" << configPath(session / "core-options.cfg") << "\"\n"
                << "playlist_directory = \"" << dir << "\"\nhistory_list_enable = \"false\"\n"
@@ -148,7 +151,7 @@ int run_windows_session(const fs::path& workspace, const fs::path& tools, const 
         auto retro = spawn(job.h, o.retroarch, {L"-v", L"-c", (session / "retroarch.cfg").wstring(), L"-L", core.wstring(), romCopy.wstring()}, session / "retroarch.log"); Handle retroHandle(retro.hProcess);
         write(session / "retroarch.pid", std::to_string(retro.dwProcessId) + "\n");
         if (!waitForLoopback(retroHandle.h, retro.dwProcessId, o.port)) throw std::runtime_error("RetroArch did not start a localhost-only command interface.");
-        auto panelProcess = spawn(job.h, panel, {L"--profile-dir", (workspace / "profile").wstring(), L"--assets-dir", (workspace / "profile").wstring(), L"--port", std::to_wstring(o.port), L"--initial-profile", std::wstring(o.expected.begin(), o.expected.end()), L"--verified-session-rom", romCopy.wstring(), L"--seconds", std::to_wstring(o.seconds), L"--game-scale", std::to_wstring(o.scale), L"--record", (session / "companion.jsonl").wstring(), L"--capture-dir", (session / "captures").wstring()}, session / "panel.log"); Handle panelHandle(panelProcess.hProcess);
+        auto panelProcess = spawn(job.h, panel, {L"--profile-dir", (workspace / "profile").wstring(), L"--assets-dir", (workspace / "profile").wstring(), L"--port", std::to_wstring(o.port), L"--initial-profile", std::wstring(o.expected.begin(), o.expected.end()), L"--session-rom", romCopy.wstring(), L"--session-pid", std::to_wstring(retro.dwProcessId), L"--seconds", std::to_wstring(o.seconds), L"--game-scale", std::to_wstring(o.scale), L"--record", (session / "companion.jsonl").wstring(), L"--capture-dir", (session / "captures").wstring()}, session / "panel.log"); Handle panelHandle(panelProcess.hProcess);
         if (o.json_events) std::cout << nlohmann::json{{"version",1},{"event","session_started"},{"path",session.string()}}.dump() << std::endl;
         else std::cout << "Isolated session: " << session.string() << std::endl;
         HANDLE children[] = {retroHandle.h, panelHandle.h}; DWORD finished = WaitForMultipleObjects(2, children, FALSE, INFINITE);
