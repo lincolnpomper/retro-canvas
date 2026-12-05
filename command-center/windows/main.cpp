@@ -5,6 +5,8 @@
 #include <shellapi.h>
 #include <commctrl.h>
 #include <commdlg.h>
+#undef FindText
+#undef GetCurrentTime
 #include <microsoft.ui.xaml.window.h>
 #include <filesystem>
 #include <fstream>

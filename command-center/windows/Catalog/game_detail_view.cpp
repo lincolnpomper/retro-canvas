@@ -1,6 +1,8 @@
 #define NOMINMAX
-#include "game_detail_view.hpp"
 #include <windows.h>
+#undef FindText
+#undef GetCurrentTime
+#include "game_detail_view.hpp"
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.UI.Text.h>

@@ -36,7 +36,10 @@ std::vector<SavedSessionInfo> listSavedSessions(const fs::path& root, const std:
     std::vector<SavedSessionInfo> result;
     if (std::any_of(game.begin(), game.end(), [](wchar_t c) { return c > 127; }))
         throw LocalizedError("windows.errors.invalid_game_id");
-    for (const auto& entry : cli::sessions_for_game(root, std::string(game.begin(), game.end()))) {
+    std::string gameId;
+    gameId.reserve(game.size());
+    for (const wchar_t c : game) gameId.push_back(static_cast<char>(c));
+    for (const auto& entry : cli::sessions_for_game(root, gameId)) {
         const auto& path = entry.path;
         HANDLE handle = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                     nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);

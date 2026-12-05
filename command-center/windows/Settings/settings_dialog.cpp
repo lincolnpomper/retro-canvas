@@ -1,6 +1,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <shobjidl.h>
+#undef GetCurrentTime
 #include <filesystem>
 #include <string>
 #include <vector>
