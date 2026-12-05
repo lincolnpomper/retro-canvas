@@ -18,11 +18,35 @@ int main() {
         createDesignerWorkspace(source, destination);
         if (workspaceUpdateAvailable(source, destination)) throw std::runtime_error("New workspace was not marked current.");
         const auto originalId = workspaceContentId(source);
+        const auto archive = root / L"workspace-template.zip";
+        wchar_t system[MAX_PATH]{}; GetSystemDirectoryW(system, MAX_PATH);
+        const auto tar = fs::path(system) / L"tar.exe";
+        auto command = L"\"" + tar.wstring() + L"\" -a -cf \"" + archive.wstring() + L"\" profile workshop";
+        STARTUPINFOW startup{}; startup.cb = sizeof(startup); PROCESS_INFORMATION process{};
+        if (!CreateProcessW(tar.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, source.c_str(), &startup, &process))
+            throw std::runtime_error("Could not create template archive fixture.");
+        CloseHandle(process.hThread); WaitForSingleObject(process.hProcess, INFINITE);
+        DWORD archiveCode = 1; GetExitCodeProcess(process.hProcess, &archiveCode); CloseHandle(process.hProcess);
+        if (archiveCode != 0) throw std::runtime_error("Could not create template archive fixture.");
+        fs::path extracted;
+        {
+            WorkspaceTemplate zipped(archive, originalId);
+            extracted = zipped.path();
+            if (!validDesignerWorkspace(extracted) || workspaceContentId(extracted) != originalId)
+                throw std::runtime_error("Zipped template was not extracted correctly.");
+            createDesignerWorkspace(extracted, root / L"zipped workspace");
+        }
+        if (fs::exists(extracted) || workspaceUpdateAvailable(source, root / L"zipped workspace"))
+            throw std::runtime_error("Extracted template was not cleaned up or workspace differs.");
+        bool badArchiveRejected = false;
+        try { WorkspaceTemplate zipped(archive, std::string(64, '0')); } catch (...) { badArchiveRejected = true; }
+        if (!badArchiveRejected) throw std::runtime_error("Template with incorrect content id was accepted.");
         if (workspaceUpdateAvailableForContent(originalId, destination) || !workspaceUpdateAvailableForContent(std::string(64, '0'), destination))
             throw std::runtime_error("Packaged workspace identifier was not compared correctly.");
         if (!fs::is_regular_file(destination / L"profile/game/layout.json") || !fs::is_regular_file(destination / L"workshop/sample-data/game.json"))
             throw std::runtime_error("Workspace resources were not copied.");
         { std::ofstream(destination / L"profile/game/layout.json") << "custom"; }
+        if (workspaceUpdateAvailable(source, destination)) throw std::runtime_error("A user layout edit was treated as a template update.");
         bool rejected = false;
         try { createDesignerWorkspace(source, destination); } catch (...) { rejected = true; }
         std::ifstream in(destination / L"profile/game/layout.json"); std::string value; in >> value; in.close();
@@ -30,6 +54,11 @@ int main() {
         std::ofstream(destination / L"layout-projects/keep.txt") << "project";
         std::ofstream(source / L"profile/game/layout.json") << "new layout";
         if (!workspaceUpdateAvailable(source, destination)) throw std::runtime_error("Template update was not detected.");
+        const auto declinedId = workspaceContentId(source);
+        dismissWorkspaceUpdate(declinedId, destination);
+        if (workspaceUpdateAvailable(source, destination)) throw std::runtime_error("Declined update was offered again.");
+        std::ofstream(source / L"profile/game/layout.json") << "newer layout";
+        if (!workspaceUpdateAvailable(source, destination)) throw std::runtime_error("A new template was hidden by an older decision.");
         updateDesignerWorkspace(source, destination);
         if (workspaceUpdateAvailable(source, destination) || !fs::exists(destination / L"layout-projects/keep.txt"))
             throw std::runtime_error("Update did not preserve user files or marker.");

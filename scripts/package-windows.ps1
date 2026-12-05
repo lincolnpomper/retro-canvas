@@ -45,6 +45,10 @@ try {
     $contentId = & (Join-Path $ui 'workspace-content-id.exe') (Join-Path $Output 'Workspace')
     if ($LASTEXITCODE -ne 0 -or $contentId -notmatch '^[0-9a-f]{64}$') { throw 'Cannot calculate the workspace content identifier.' }
     [IO.File]::WriteAllText((Join-Path $Output 'WorkspaceContentID.txt'), $contentId + "`n", [Text.UTF8Encoding]::new($false))
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $templateStage = Join-Path $Output 'Workspace'
+    [IO.Compression.ZipFile]::CreateFromDirectory($templateStage, (Join-Path $Output 'workspace-template.zip'))
+    Remove-Item -LiteralPath $templateStage -Recurse -Force
     Copy-Item -LiteralPath (Join-Path $ui 'RetroCanvasCommandCenter.exe') -Destination $Output
     foreach ($name in @('Microsoft.Windows.ApplicationModel.Background.UniversalBGTask.dll','Microsoft.WindowsAppRuntime.Bootstrap.dll','WebView2Loader.dll')) {
         Copy-Item -LiteralPath (Join-Path $ui $name) -Destination $Output

@@ -101,7 +101,7 @@ void help() {
                  "  capture mac [--session DIR] | console   Capture screens\n"
                  "  rom identify FILE [--expected GAME] [--json]  Check ROM SHA-1\n"
                  "  game mac ROM [--expected GAME] [--save FILE] [--game-scale N]\n"
-                 "  game windows ROM --expected GAME --retroarch FILE --cores DIR --sessions DIR --seconds N --experimental\n"
+                 "  game windows ROM --expected GAME --retroarch FILE --cores DIR --sessions DIR --experimental\n"
                  "  new-game ID --system ID --title TITLE --initials ABC\n"
                  "  workshop GAME [--scale N] [--layout FILE] [--sample-data FILE]\n"
                  "                [--headless --seconds N]  Open the Workshop\n";
@@ -273,7 +273,6 @@ int main(int argc, char **argv) {
                     else if (option == "--retroarch") options.retroarch = fs::absolute(next());
                     else if (option == "--cores") options.cores = fs::absolute(next());
                     else if (option == "--sessions") options.sessions = fs::absolute(next());
-                    else if (option == "--seconds") options.seconds = number(next(),1,300);
                     else if (option == "--game-scale") options.scale = number(next(),1,6);
                     else if (option == "--port") options.port = number(next(),1,65535);
                     else if (option == "--experimental") options.experimental = true;

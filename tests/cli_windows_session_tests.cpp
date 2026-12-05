@@ -15,7 +15,7 @@ int main() {
         std::ofstream(folder / "profile.json") << json{{"id","gba-fire-emblem-sacred-stones"},{"title","Test"},{"sha1","a9993e364706816aba3e25717850c26c9cd0d89d"},{"interpreter","script.lua"},{"windows_retroarch_session",{{"core","mgba_libretro.dll"},{"rom_extension",".gba"},{"rom_address",134217728},{"core_ids",json::array({"mGBA"})}}}};
         std::ofstream(root / "profile/index.json") << json{{"version",1},{"default","gba/fire-emblem-sacred-stones/layout.json"},{"profiles",{{"gba-fire-emblem-sacred-stones","gba/fire-emblem-sacred-stones/layout.json"}}}};
         auto rom = root / "test.gba"; { std::ofstream out(rom, std::ios::binary); out << "wrong"; }
-        cli::WindowsSessionOptions options; options.rom = rom; options.expected = "gba-fire-emblem-sacred-stones"; options.experimental = true; options.seconds = 1;
+        cli::WindowsSessionOptions options; options.rom = rom; options.expected = "gba-fire-emblem-sacred-stones"; options.experimental = true;
         options.retroarch = root / "missing.exe"; options.cores = root / "cores"; options.sessions = root / "sessions";
         bool rejected = false; try { cli::run_windows_session(root, root, options); } catch (...) { rejected = true; }
         if (!rejected || fs::exists(options.sessions)) throw std::runtime_error("A wrong ROM created a session.");

@@ -91,7 +91,7 @@ PROCESS_INFORMATION spawn(HANDLE job, const fs::path& program, const std::vector
 }
 int run_windows_session(const fs::path& workspace, const fs::path& tools, const WindowsSessionOptions& o) {
     if (!o.experimental) throw std::runtime_error("Windows game testing requires experimental mode.");
-    if (o.seconds < 1 || o.seconds > 300 || o.scale < 1 || o.scale > 6 || o.port < 1 || o.port > 65535) throw std::runtime_error("Invalid session duration, scale or port.");
+    if (o.scale < 1 || o.scale > 6 || o.port < 1 || o.port > 65535) throw std::runtime_error("Invalid session scale or port.");
     if (!o.rom.is_absolute() || !o.retroarch.is_absolute() || !o.cores.is_absolute() || !o.sessions.is_absolute() || (!o.save.empty() && !o.save.is_absolute())) throw std::runtime_error("Session paths must be absolute.");
     if (!fs::is_regular_file(o.rom) || (!o.save.empty() && !fs::is_regular_file(o.save))) throw std::runtime_error("ROM or save file is unavailable.");
     auto id = identify_rom(workspace, o.rom, o.expected);
@@ -151,7 +151,7 @@ int run_windows_session(const fs::path& workspace, const fs::path& tools, const 
         auto retro = spawn(job.h, o.retroarch, {L"-v", L"-c", (session / "retroarch.cfg").wstring(), L"-L", core.wstring(), romCopy.wstring()}, session / "retroarch.log"); Handle retroHandle(retro.hProcess);
         write(session / "retroarch.pid", std::to_string(retro.dwProcessId) + "\n");
         if (!waitForLoopback(retroHandle.h, retro.dwProcessId, o.port)) throw std::runtime_error("RetroArch did not start a localhost-only command interface.");
-        auto panelProcess = spawn(job.h, panel, {L"--profile-dir", (workspace / "profile").wstring(), L"--assets-dir", (workspace / "profile").wstring(), L"--port", std::to_wstring(o.port), L"--initial-profile", std::wstring(o.expected.begin(), o.expected.end()), L"--session-rom", romCopy.wstring(), L"--session-pid", std::to_wstring(retro.dwProcessId), L"--seconds", std::to_wstring(o.seconds), L"--game-scale", std::to_wstring(o.scale), L"--record", (session / "companion.jsonl").wstring(), L"--capture-dir", (session / "captures").wstring()}, session / "panel.log"); Handle panelHandle(panelProcess.hProcess);
+        auto panelProcess = spawn(job.h, panel, {L"--profile-dir", (workspace / "profile").wstring(), L"--assets-dir", (workspace / "profile").wstring(), L"--port", std::to_wstring(o.port), L"--initial-profile", std::wstring(o.expected.begin(), o.expected.end()), L"--session-rom", romCopy.wstring(), L"--session-pid", std::to_wstring(retro.dwProcessId), L"--game-scale", std::to_wstring(o.scale), L"--record", (session / "companion.jsonl").wstring(), L"--capture-dir", (session / "captures").wstring()}, session / "panel.log"); Handle panelHandle(panelProcess.hProcess);
         if (o.json_events) std::cout << nlohmann::json{{"version",1},{"event","session_started"},{"path",session.string()}}.dump() << std::endl;
         else std::cout << "Isolated session: " << session.string() << std::endl;
         HANDLE children[] = {retroHandle.h, panelHandle.h}; DWORD finished = WaitForMultipleObjects(2, children, FALSE, INFINITE);

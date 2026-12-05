@@ -52,7 +52,7 @@ remove it and exit without requiring the toolchains. Close the app and any
 running tests first. This removes native and WinUI builds, development packages,
 installers and the downloaded runtime cache, but never `build/rocknix` or user
 workspaces. `-CleanOnly` cannot be combined with `-Package`, `-Test` or
-`-SkipTests`. For a fresh package build:
+`-SkipTests`, or `-Installer`. For a fresh package build:
 
 ```powershell
 .\scripts\build-windows.ps1 -Clean -Package
@@ -97,7 +97,7 @@ Run `.\scripts\build-windows.ps1 -Package` after building the tools. It creates
 installer or a release. The script refuses to overwrite an existing package.
 Use `-Clean -Package` to rebuild from scratch rather than deleting output manually.
 
-Both contain the same native application, CLI, panel, workspace template, and
+Both contain the same native application, CLI, panel, `workspace-template.zip`, and
 UCRT libraries. The full package additionally includes the Microsoft-signed
 Windows App SDK 1.8.6 x64 runtime installer, downloaded from Microsoft and
 verified by SHA-256 and Authenticode. The lite package requires a compatible
@@ -127,7 +127,21 @@ machine and checking runtime installation, upgrades and uninstall.
 
 ## Build Windows installers
 
-After preparing both package folders, install Inno Setup 6 or 7 and run
+Install Inno Setup 6 or 7, then build the app, both packages and both installers
+in one command:
+
+```powershell
+.\scripts\build-windows.ps1 -Installer -Version 0.0.0-dev
+```
+
+`-Installer` implies `-Package`; `-Version` defaults to `0.0.0-dev` and
+`-InnoCompiler <path>` selects a nonstandard ISCC.exe. Existing package folders
+and installers are not overwritten. To rebuild everything from scratch, use
+`-Clean -Installer`; like any `-Clean` build, this removes all of `build/native`,
+including previous installers and the downloaded runtime cache. Close the app
+before rebuilding it.
+
+Alternatively, after preparing both package folders, run
 `.\scripts\build-installer-windows.ps1 -Version 0.0.0-dev`. The resulting
 full and lite x64 installers are in `build/native/installers`. Use
 `-InnoCompiler <path>` if ISCC.exe is not in a standard location or on PATH.
@@ -149,9 +163,12 @@ reused without changing its files; an unrelated existing folder is left alone
 and the app asks the user to choose a workspace in Settings. Existing settings
 are respected. Each new workspace has a content marker. When the bundled
 template changes, the app offers to update the workspace; choose No to defer.
-Packaging computes `WorkspaceContentID.txt` from the copied template. The
-installed app reads this identifier; a development checkout calculates it from
-its current template files instead.
+Packaging computes `WorkspaceContentID.txt` from the template before archiving.
+The installed app extracts `workspace-template.zip` into a temporary folder when
+creating or updating a workspace, verifies the extracted content identifier, and
+removes the temporary files afterwards. Development builds use the checkout
+directly and do not offer workspace updates at startup. Choosing No in the
+installed app suppresses the same offer until the bundled content changes.
 An existing workspace without a marker is also offered an update. Updating
 replaces `profile` and `workshop`, including edits within those folders, and
 moves their previous contents into a uniquely named folder under

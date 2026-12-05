@@ -129,18 +129,88 @@ std::string workspaceContentId(const fs::path& source) {
     return out.str();
 }
 
+WorkspaceTemplate::WorkspaceTemplate(const fs::path& source, const std::string& expectedContent) {
+    if (expectedContent.empty()) { directory_ = source; return; }
+    if (!source.is_absolute() || !fs::is_regular_file(source) || reparse(source) ||
+        expectedContent.size() != 64 || expectedContent.find_first_not_of("0123456789abcdef") != std::string::npos)
+        throw std::runtime_error("The packaged workspace template is invalid.");
+    wchar_t temp[MAX_PATH + 1]{};
+    DWORD length = GetTempPathW(MAX_PATH, temp);
+    if (!length || length >= MAX_PATH) throw std::runtime_error("Cannot locate a temporary folder for the workspace template.");
+    for (unsigned i = 0; i < 100; ++i) {
+        directory_ = fs::path(temp) / (L"retro-canvas-template-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()) + L"-" + std::to_wstring(i));
+        if (CreateDirectoryW(directory_.c_str(), nullptr)) { temporary_ = true; break; }
+        if (GetLastError() != ERROR_ALREADY_EXISTS) throw std::runtime_error("Cannot create a temporary workspace template.");
+    }
+    if (!temporary_) throw std::runtime_error("Cannot create a temporary workspace template.");
+    try {
+        wchar_t system[MAX_PATH + 1]{};
+        length = GetSystemDirectoryW(system, MAX_PATH);
+        if (!length || length >= MAX_PATH) throw std::runtime_error("Cannot locate the Windows archive tool.");
+        const auto tar = fs::path(system) / L"tar.exe";
+        std::wstring command = L"\"" + tar.wstring() + L"\" -xf \"" + source.wstring() + L"\" -C \"" + directory_.wstring() + L"\"";
+        STARTUPINFOW startup{}; startup.cb = sizeof(startup);
+        PROCESS_INFORMATION process{};
+        if (!CreateProcessW(tar.c_str(), command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process))
+            throw std::runtime_error("Cannot start the Windows archive tool.");
+        CloseHandle(process.hThread);
+        const auto waited = WaitForSingleObject(process.hProcess, INFINITE);
+        DWORD code = 1;
+        const bool ok = waited == WAIT_OBJECT_0 && GetExitCodeProcess(process.hProcess, &code) && code == 0;
+        CloseHandle(process.hProcess);
+        if (!ok || !validDesignerWorkspace(directory_) || workspaceContentId(directory_) != expectedContent)
+            throw std::runtime_error("The packaged workspace template could not be verified.");
+    } catch (...) {
+        std::error_code ignored; fs::remove_all(directory_, ignored); temporary_ = false; throw;
+    }
+}
+
+WorkspaceTemplate::~WorkspaceTemplate() {
+    if (temporary_) { std::error_code ignored; fs::remove_all(directory_, ignored); }
+}
+
 bool workspaceUpdateAvailable(const fs::path& source, const fs::path& workspace) {
     return workspaceUpdateAvailableForContent(workspaceContentId(source), workspace);
 }
 
 bool workspaceUpdateAvailableForContent(const std::string& id, const fs::path& workspace) {
     if (!validDesignerWorkspace(workspace)) throw std::runtime_error("The selected workspace is invalid.");
+    {
+        std::ifstream dismissed(workspace / L".retro-canvas-dismissed-update.json", std::ios::binary);
+        try {
+            auto decision = nlohmann::json::parse(dismissed);
+            if (decision.value("version", 0) == 1 && decision.value("content", "") == id) return false;
+        } catch (...) { /* Missing or invalid decision must not hide an update. */ }
+    }
     std::ifstream input(workspace / L".retro-canvas-workspace.json", std::ios::binary);
     if (!input) return true;
     try {
         const auto marker = nlohmann::json::parse(input);
         return marker.value("type", "") != "retro-canvas-workspace" || marker.value("version", 0) != 1 || marker.value("content", "") != id;
     } catch (...) { return true; }
+}
+
+void dismissWorkspaceUpdate(const std::string& id, const fs::path& workspace) {
+    if (!validDesignerWorkspace(workspace) || id.size() != 64 || id.find_first_not_of("0123456789abcdef") != std::string::npos)
+        throw std::runtime_error("Cannot remember the workspace update decision.");
+    const auto destination = workspace / L".retro-canvas-dismissed-update.json";
+    fs::path temporary;
+    HANDLE file = INVALID_HANDLE_VALUE;
+    for (unsigned i = 0; i < 100; ++i) {
+        temporary = workspace / (L".retro-canvas-dismissed-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()) + L"-" + std::to_wstring(i) + L".tmp");
+        file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_HIDDEN, nullptr);
+        if (file != INVALID_HANDLE_VALUE) break;
+        if (GetLastError() != ERROR_FILE_EXISTS) throw std::runtime_error("Cannot save the workspace update decision.");
+    }
+    if (file == INVALID_HANDLE_VALUE) throw std::runtime_error("Cannot save the workspace update decision.");
+    const auto data = nlohmann::json{{"version", 1}, {"content", id}}.dump();
+    DWORD written = 0;
+    const bool ok = WriteFile(file, data.data(), static_cast<DWORD>(data.size()), &written, nullptr) && written == data.size() && FlushFileBuffers(file);
+    CloseHandle(file);
+    if (!ok || !MoveFileExW(temporary.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DeleteFileW(temporary.c_str());
+        throw std::runtime_error("Cannot save the workspace update decision.");
+    }
 }
 
 namespace {

@@ -214,7 +214,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             if (!issues.empty()) throw std::runtime_error(to_string(hstring(runtimeMessage(issues.front()))));
             std::vector<std::wstring> args = {L"--workspace", root.wstring(), L"game", L"windows", pref->rom.wstring(), L"--expected", games[selected].id,
                 L"--retroarch", retroarch.wstring(), L"--cores", cores.wstring(), L"--sessions", sessions.wstring(),
-                L"--seconds", L"300", L"--game-scale", std::to_wstring(pref->scale), L"--experimental", L"--events-json"};
+                L"--game-scale", std::to_wstring(pref->scale), L"--experimental", L"--events-json"};
             if (pref->save) { args.push_back(L"--save"); args.push_back(pref->save->wstring()); }
             std::wstring command = quoteArg(cli.wstring()); for (const auto& arg : args) command += L" " + quoteArg(arg);
             SECURITY_ATTRIBUTES security{sizeof(security), nullptr, TRUE}; HANDLE reader = nullptr, writer = nullptr;
@@ -284,27 +284,34 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         return fs::path(std::wstring(path.data(), size)).parent_path();
     }
     fs::path cliPath() const { return packaged ? toolRoot / L"bin/retro-canvas-cli.exe" : toolRoot / L"build/native/retro-canvas-cli.exe"; }
-    fs::path workspaceTemplate() const { return packaged ? toolRoot / L"Workspace" : toolRoot; }
+    std::string packagedContentId() const {
+        std::string content, extra;
+        std::ifstream input(toolRoot / L"WorkspaceContentID.txt", std::ios::binary);
+        if (!(input >> content) || (input >> extra) || content.size() != 64 ||
+            content.find_first_not_of("0123456789abcdef") != std::string::npos)
+            throw std::runtime_error("The packaged workspace content identifier is missing or invalid.");
+        return content;
+    }
+    WorkspaceTemplate workspaceTemplate() const {
+        if (packaged) return WorkspaceTemplate(toolRoot / L"workspace-template.zip", packagedContentId());
+        return WorkspaceTemplate(toolRoot);
+    }
     void offerWorkspaceUpdate(const fs::path& workspace) {
-        if (fs::equivalent(workspaceTemplate(), workspace)) return;
-        std::string content;
-        if (packaged) {
-            std::ifstream input(toolRoot / L"WorkspaceContentID.txt", std::ios::binary);
-            std::string extra;
-            if (!(input >> content) || (input >> extra) || content.size() != 64 ||
-                content.find_first_not_of("0123456789abcdef") != std::string::npos)
-                throw std::runtime_error("The packaged workspace content identifier is missing or invalid.");
-        } else {
-            content = workspaceContentId(workspaceTemplate());
-        }
+        if (!packaged) return;
+        const auto content = packagedContentId();
         if (!workspaceUpdateAvailableForContent(content, workspace)) return;
         const auto message = L"Updated workspace content is available for:\n\n" + workspace.wstring() +
             L"\n\nUpdating replaces the profile and workshop folders. Their current contents will be saved in .retro-canvas-backups. Other files, including projects, sessions and screenshots, are kept.\n\nUpdate now?";
-        if (MessageBoxW(GetActiveWindow(), message.c_str(), L"Update workspace?", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) return;
+        if (MessageBoxW(GetActiveWindow(), message.c_str(), L"Update workspace?", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) {
+            dismissWorkspaceUpdate(content, workspace);
+            return;
+        }
         if ((workshop && WaitForSingleObject(workshop, 0) != WAIT_OBJECT_0) ||
             (gameSession && WaitForSingleObject(gameSession, 0) != WAIT_OBJECT_0))
             throw std::runtime_error("Close Workshop and game tests before updating the workspace.");
-        updateDesignerWorkspace(workspaceTemplate(), workspace);
+        auto source = workspaceTemplate();
+        updateDesignerWorkspace(source.path(), workspace);
+        DeleteFileW((workspace / L".retro-canvas-dismissed-update.json").c_str());
     }
     static fs::path findWorkspace() {
         std::vector<wchar_t> path(32768); DWORD size = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
@@ -628,7 +635,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                 openFiles(current);
             } catch (const std::exception& e) { status.Text(wide(e.what())); }
         });
-        auto gameTile = makeTile(L"Test with game", L"Experimental · uses a copy · up to 5 minutes", 1, 0);
+        auto gameTile = makeTile(L"Test with game", L"Uses a copy of your game files", 1, 0);
         gameTile.IsEnabled(gameTesting); gameTile.Click([this](auto&&, auto&&){ launchGame(); });
         auto captureTile = makeTile(L"Capture console screens", L"Save both screens from the connected console", 0, 1);
         captureTile.Click([this](auto&&, auto&&) { captureConsole(); });
@@ -654,7 +661,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         gameScale = ComboBox(); for (int i = 1; i <= 6; ++i) gameScale.Items().Append(box_value(std::to_wstring(i) + L"×"));
         gameScale.SelectionChanged([this](auto&& sender, auto&&) { changeGameScale(sender.template as<ComboBox>().SelectedIndex() + 1); });
         content.Children().Append(gameScale);
-        content.Children().Append(label(L"Game tests are experimental and end after 5 minutes. Local game captures are not yet available."));
+        content.Children().Append(label(L"Local game captures are not yet available."));
         refreshGamePreferences();
         auto weak = get_weak(); auto dispatcher = window.DispatcherQueue(); auto currentWatcher = watcherGeneration;
         watcher = std::make_unique<WorkspaceWatch>(root, g.layout.parent_path(), [weak, dispatcher, currentWatcher, run, gameTile](bool ok) {
@@ -764,7 +771,8 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                         L"\n\nGame profiles and Workshop sample data will be copied from the application template. Existing folders are never replaced.";
                     if (MessageBoxW(GetActiveWindow(), message.c_str(), L"Create workspace?", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
                         throw std::runtime_error("Workspace creation cancelled; settings were not saved.");
-                    createDesignerWorkspace(workspaceTemplate(), workspace);
+                    auto source = workspaceTemplate();
+                    createDesignerWorkspace(source.path(), workspace);
                     if (!validWorkspace(workspace)) throw std::runtime_error("Created workspace could not be validated. Settings were not saved.");
                 }
                 offerWorkspaceUpdate(workspace);
@@ -880,7 +888,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         Resources().MergedDictionaries().Append(Microsoft::UI::Xaml::Controls::XamlControlsResources{});
         const auto appDirectory = executableDirectory();
         packaged = fs::is_regular_file(appDirectory / L"retro-canvas-package.json") &&
-                   fs::is_regular_file(appDirectory / L"bin/retro-canvas-cli.exe") && validWorkspace(appDirectory / L"Workspace");
+                   fs::is_regular_file(appDirectory / L"bin/retro-canvas-cli.exe");
         toolRoot = packaged ? appDirectory : findWorkspace();
         root = packaged ? fs::path{} : toolRoot;
         try {
@@ -893,7 +901,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                 if (!configured.empty() && validWorkspace(configured)) root = std::move(configured);
                 else if (startupWarning.empty()) startupWarning = packaged ? L"The configured workspace is unavailable. Open Settings to choose another folder." : L"The configured workspace is unavailable; the development workspace is being used. Open Settings to correct it.";
             } else if (packaged) {
-                try { root = initializeFirstWorkspace(workspaceTemplate(), windowsLocalAppDataFolder(), file, envPath(L"USERPROFILE")); }
+                try { auto source = workspaceTemplate(); root = initializeFirstWorkspace(source.path(), windowsLocalAppDataFolder(), file, envPath(L"USERPROFILE")); }
                 catch (const std::exception& e) { startupWarning = L"Could not set up the workspace: " + wide(e.what()) + L" Open Settings to choose or create a workspace."; }
             }
         } catch (...) { startupWarning = packaged ? L"Settings could not be read. Open Settings for details." : L"Settings could not be read; the development workspace is being used. Open Settings for details."; }

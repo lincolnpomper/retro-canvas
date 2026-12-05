@@ -3,6 +3,9 @@ param(
     [switch]$Test,
     [switch]$SkipTests,
     [switch]$Package,
+    [switch]$Installer,
+    [string]$Version = '0.0.0-dev',
+    [string]$InnoCompiler = '',
     [switch]$Clean,
     [switch]$CleanOnly,
     [ValidateRange(1, 64)][int]$Jobs = 4,
@@ -14,7 +17,27 @@ $repo = Split-Path -Parent $PSScriptRoot
 $originalPath = $env:PATH
 if ($env:OS -ne 'Windows_NT') { throw 'Build on Windows with the x64 MSVC and MSYS2 UCRT64 toolchains.' }
 if ($Test -and $SkipTests) { throw 'Use either -Test or -SkipTests, not both. Tests run by default.' }
-if ($CleanOnly -and ($Test -or $SkipTests -or $Package)) { throw '-CleanOnly cannot be combined with build stages.' }
+if ($CleanOnly -and ($Test -or $SkipTests -or $Package -or $Installer)) { throw '-CleanOnly cannot be combined with build stages.' }
+if (-not $Installer -and ($PSBoundParameters.ContainsKey('Version') -or $PSBoundParameters.ContainsKey('InnoCompiler'))) { throw '-Version and -InnoCompiler require -Installer.' }
+if ($Installer) {
+    if ($Version -notmatch '^\d+\.\d+\.\d+(?:[-.][0-9A-Za-z.-]+)?$') { throw 'Version must be a version such as 1.2.3 or 0.0.0-dev.' }
+    if (-not $InnoCompiler) {
+        $candidates = @(
+            (Join-Path ${env:ProgramFiles} 'Inno Setup 7\ISCC.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe')
+        )
+        $InnoCompiler = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+        if (-not $InnoCompiler) { $InnoCompiler = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source }
+    }
+    if (-not $InnoCompiler -or -not (Test-Path -LiteralPath $InnoCompiler -PathType Leaf)) { throw 'Inno Setup compiler not found. Install Inno Setup 6 or 7, or pass -InnoCompiler.' }
+    if (-not $Clean) {
+        foreach ($variant in @('Full', 'Lite')) {
+            $target = Join-Path $repo "build\native\installers\RetroCanvas-$Version-$variant-x64.exe"
+            if (Test-Path -LiteralPath $target) { throw "Installer already exists: $target" }
+        }
+    }
+    $Package = $true
+}
 $runTests = -not $SkipTests
 $UcrtBin = [IO.Path]::GetFullPath($UcrtBin).TrimEnd('\', '/')
 
@@ -84,6 +107,9 @@ try {
         if ($Package) {
             & (Join-Path $PSScriptRoot 'package-windows.ps1') -Variant Full -UcrtBin $UcrtBin
             & (Join-Path $PSScriptRoot 'package-windows.ps1') -Variant Lite -UcrtBin $UcrtBin
+        }
+        if ($Installer) {
+            & (Join-Path $PSScriptRoot 'build-installer-windows.ps1') -Version $Version -InnoCompiler $InnoCompiler
         }
         Write-Host 'Build complete: build/native/windows-ui/RetroCanvasCommandCenter.exe'
     } finally {
