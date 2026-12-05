@@ -27,7 +27,7 @@ int main() {
         write(workspace/"profile/index.json",Json{{"version",1},{"default","gba/first/layout.json"},{"profiles",{{"gba-first","gba/first/layout.json"}}}}.dump());
         auto rom=root/"rom file.gba", save=root/"original save.srm", retroarch=root/"RetroArchFake";
         write(rom,"abc"); write(save,"original"); write(cores/"mgba_libretro.dylib","");
-        executable(retroarch,"exec sleep 30\n"); executable(tools/"retro-canvas","exit 0\n");
+        executable(retroarch,"exec sleep 30\n"); executable(tools/"retro-canvas","printf '%s\\n' \"$@\" > "+quote(root/"panel-args")+"\nexit 0\n");
         Json config={{"retroarch",retroarch.string()},{"retroarch_cores",cores.string()},{"test_sessions",sessions.string()}};
         cli::MacSessionOptions options; options.rom=rom; options.save=save; options.expected_profile="gba-first"; options.game_scale=2;
         auto idle=[] {return false;};
@@ -37,6 +37,10 @@ int main() {
         auto event=Json::parse(events.str());if(event.value("version",0)!=1 || event.value("event",std::string())!="session_started" || !fs::is_directory(event.at("path").get<std::string>()))throw std::runtime_error("invalid session event");
         auto generated=cli::sessions(sessions); if(generated.size()!=1)throw std::runtime_error("session not preserved");
         auto session=generated.front();
+        const auto panel_args=read(root/"panel-args");
+        if(panel_args.find("--session-rom\n"+(session/"gba-first.gba").string()+"\n")==std::string::npos ||
+           panel_args.find("--session-pid\n"+read(session/"retroarch.pid"))==std::string::npos)
+            throw std::runtime_error("panel did not receive launcher session identity");
         if(read(save)!="original" || read(session/"gba-first.srm")!="original" || read(session/"gba-first.gba")!="abc") throw std::runtime_error("ROM/save isolation failed");
         if(read(session/"save-source-before.sha256")!=read(session/"save-source-after.sha256")) throw std::runtime_error("source save hash changed");
         if(read(session/"game-geometry.txt")!="240 160 2\n") throw std::runtime_error("game geometry incorrect");

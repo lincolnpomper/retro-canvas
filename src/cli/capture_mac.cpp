@@ -101,6 +101,12 @@ void capture_mac(const fs::path &workspace, const Json &settings, const fs::path
         auto pid=line(session/"retroarch.pid");
         if (!std::regex_match(pid,std::regex("[0-9]+"))) throw std::runtime_error("Invalid session process ID.");
         args.insert(args.end(),{"--game-scale",std::to_string(game_scale),"--game-pid",pid,"--game-log",(session/"retroarch.log").string(),"--game-width",std::to_string(game_width),"--game-height",std::to_string(game_height)});
+        if (fs::is_regular_file(session/"profile-id.txt")) {
+            const auto id = line(session/"profile-id.txt");
+            if (!std::regex_match(id, std::regex("[a-z0-9-]+"))) throw std::runtime_error("Invalid session profile ID.");
+            auto rom = session/(id + (id.rfind("snes-", 0) == 0 ? ".sfc" : ".gba"));
+            if (fs::is_regular_file(rom)) args.insert(args.end(), {"--session-rom", rom.string(), "--session-pid", pid});
+        }
     }
     execute(tools/"retro-canvas",args);
     std::map<fs::path,FileState> changed;

@@ -26,12 +26,6 @@ uint32_t hex(const std::string &text) {
     return value;
 }
 
-std::string crc_string(uint32_t value) {
-    std::ostringstream out;
-    out << std::hex << std::setfill('0') << std::setw(8) << value;
-    return out.str();
-}
-
 struct Socket {
 #ifdef _WIN32
     SOCKET fd = INVALID_SOCKET;
@@ -71,27 +65,24 @@ struct Socket {
 };
 } // namespace
 
-UdpReader::UdpReader(int port, bool fast_verified_session) : port_(port) {
+UdpReader::UdpReader(int port, bool launcher_session) : port_(port) {
     if (port < 1 || port > 65535)
         throw std::invalid_argument("invalid UDP port");
 #ifdef _WIN32
-    if (fast_verified_session) {
+    if (launcher_session) {
         exchange_interval_ = std::chrono::milliseconds(20);
-        allow_missing_crc_ = true;
     }
 #else
-    (void)fast_verified_session;
+    (void)launcher_session;
 #endif
 }
 
-std::vector<std::string> UdpReader::exchange(const std::vector<std::string> &commands, bool verification) {
+std::vector<std::string> UdpReader::exchange(const std::vector<std::string> &commands) {
 #ifdef _WIN32
     // The Windows RetroArch build may drop immediately successive requests from
     // different ephemeral sockets. Leave one short interval after each reply.
-    if (!verification && last_exchange_ != std::chrono::steady_clock::time_point{})
+    if (last_exchange_ != std::chrono::steady_clock::time_point{})
         std::this_thread::sleep_until(last_exchange_ + exchange_interval_);
-#else
-    (void)verification;
 #endif
     Socket sock;
     int receive_buffer = 1024 * 1024;
@@ -156,23 +147,21 @@ std::vector<std::string> UdpReader::exchange(const std::vector<std::string> &com
     return replies;
 }
 
-Status UdpReader::parse_status(const std::string &text, bool allow_missing_crc) {
+Status UdpReader::parse_status(const std::string &text) {
     if (text == "GET_STATUS CONTENTLESS")
         return {"CONTENTLESS", "", ""};
     const std::string prefix = "GET_STATUS ";
     if (text.compare(0, prefix.size(), prefix) != 0)
         throw ProtocolError("invalid status prefix");
     auto split = text.find(' ', prefix.size()), crc = text.rfind(",crc32=");
-    if (split == std::string::npos || (!allow_missing_crc && crc == std::string::npos) ||
-        (crc != std::string::npos && crc <= split))
+    if (split == std::string::npos || (crc != std::string::npos && crc <= split))
         throw ProtocolError("missing content identity");
     auto state = text.substr(prefix.size(), split - prefix.size());
     auto identity = text.substr(split + 1, crc == std::string::npos ? crc : crc - split - 1);
-    auto checksum = crc == std::string::npos ? std::string() : text.substr(crc + 7);
     if ((state != "PLAYING" && state != "PAUSED") || identity.find(',') == std::string::npos ||
-        identity.back() == ',' || (crc != std::string::npos && (checksum.empty() || checksum.size() > 8)))
+        identity.back() == ',')
         throw ProtocolError("invalid content identity");
-    return {state, identity, checksum.empty() ? std::string() : crc_string(hex(checksum))};
+    return {state, identity, {}};
 }
 
 Bytes UdpReader::parse_memory(const std::string &text, uint32_t address, size_t size,
@@ -198,42 +187,35 @@ Bytes UdpReader::parse_memory(const std::string &text, uint32_t address, size_t 
 }
 
 Status UdpReader::status() {
-    return parse_status(exchange({"GET_STATUS"}).front(), allow_missing_crc_);
+    return parse_status(exchange({"GET_STATUS"}).front());
 }
 
 void UdpReader::configure(const Json &profile) {
-    const bool snes = profile.value("system", "") == "snes";
-    memory_command_ = snes ? "READ_CORE_RAM" : "READ_CORE_MEMORY";
-    bus_base_ = snes ? 0x7e0000 : 0;
+    mapping_ = MemoryMapping::for_profile(profile);
 }
 
 Blocks UdpReader::regions(const Regions &regions) {
-    return read_regions(regions, false);
-}
-
-Blocks UdpReader::verification_regions(const Regions &regions) {
-    return read_regions(regions, true);
-}
-
-Blocks UdpReader::read_regions(const Regions &regions, bool verification) {
     if (regions.empty() || regions.size() > 32)
         throw std::invalid_argument("invalid region count");
     std::map<uint32_t, size_t> pending;
     std::vector<std::string> commands;
     for (auto [address, size] : regions) {
-        if (address < bus_base_ ||
-            (bus_base_ && uint64_t(address) + size > uint64_t(bus_base_) + 0x20000))
-            throw std::invalid_argument("SNES read outside WRAM");
-        address -= bus_base_;
-        if (!size || size > 512 || uint64_t(address) + size > (uint64_t{1} << 32) ||
-            !pending.emplace(address, size).second)
+        address = mapping_.translate(address, size);
+        if (!pending.emplace(address, size).second)
             throw std::invalid_argument("invalid memory range");
         std::ostringstream out;
-        out << memory_command_ << ' ' << std::hex << address << ' ' << std::dec << size;
+        out << mapping_.command() << ' ' << std::hex << address << ' ' << std::dec << size;
         commands.push_back(out.str());
     }
     Blocks blocks;
-    for (const auto &reply : exchange(commands, verification)) {
+    // RetroArch can drop bursts of UDP datagrams. Serialize normal reads so
+    // each request has exactly one bounded response before issuing the next.
+    std::vector<std::string> replies;
+    for (const auto &command : commands) {
+        auto response = exchange({command});
+        replies.insert(replies.end(), response.begin(), response.end());
+    }
+    for (const auto &reply : replies) {
         std::istringstream in(reply);
         std::string cmd, token;
         if (!(in >> cmd >> token))
@@ -242,7 +224,7 @@ Blocks UdpReader::read_regions(const Regions &regions, bool verification) {
         auto it = pending.find(address);
         if (it == pending.end())
             throw ProtocolError("unexpected or duplicate memory reply");
-        blocks[address + bus_base_] = parse_memory(reply, address, it->second, memory_command_);
+        blocks[mapping_.restore(address)] = parse_memory(reply, address, it->second, mapping_.command());
         pending.erase(it);
     }
     return blocks;

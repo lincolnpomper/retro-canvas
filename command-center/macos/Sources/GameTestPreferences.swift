@@ -1,5 +1,30 @@
 import Foundation
 
+struct RecentGameDirectories {
+    enum Kind: String { case rom, save }
+    var defaults: UserDefaults = .standard
+
+    private func key(_ kind: Kind) -> String { "recentGameDirectory.\(kind.rawValue)" }
+
+    func remember(file: URL, kind: Kind) {
+        defaults.set(file.deletingLastPathComponent().standardizedFileURL.path, forKey: key(kind))
+    }
+
+    func directory(for kind: Kind) -> URL? {
+        guard let path = defaults.string(forKey: key(kind)), path.hasPrefix("/") else { return nil }
+        var candidate = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+        while true {
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDirectory), isDirectory.boolValue {
+                return candidate
+            }
+            let parent = candidate.deletingLastPathComponent()
+            guard parent.path != candidate.path else { return nil }
+            candidate = parent
+        }
+    }
+}
+
 struct GameTestPreference: Codable, Equatable {
     var rom: String
     var save: String?

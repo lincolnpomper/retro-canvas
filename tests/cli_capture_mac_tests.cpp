@@ -24,13 +24,17 @@ int main() {
         auto newer=sessions/"session-20260102-120000-123456-abcdefgh";
         fs::create_directories(active/"captures"); fs::create_directories(newer); fs::create_directories(tools); fs::create_directories(workspace);
         write(active/"port.txt","55357\n"); write(active/"game-geometry.txt","240 160 1\n");
+        write(active/"profile-id.txt","gba-first\n"); write(active/"retroarch.pid","123\n"); write(active/"gba-first.gba","rom");
         png(root/"game.png",240,160); png(root/"panel.png",320,240);
         auto retroarch=root/"RetroArch";
         executable(retroarch,"cp "+quote(root/"game.png")+" "+quote(active/"captures/game.png")+"\n");
-        executable(tools/"retro-canvas","while [ \"$#\" -gt 0 ]; do if [ \"$1\" = --capture-dir ]; then mkdir -p \"$2\"; cp "+quote(root/"panel.png")+" \"$2/panel.png\"; exit 0; fi; shift; done; exit 1\n");
+        executable(tools/"retro-canvas","printf '%s\\n' \"$@\" > "+quote(root/"capture-args")+"\nwhile [ \"$#\" -gt 0 ]; do if [ \"$1\" = --capture-dir ]; then mkdir -p \"$2\"; cp "+quote(root/"panel.png")+" \"$2/panel.png\"; exit 0; fi; shift; done; exit 1\n");
         executable(tools/"screenshot-logical-size","cp \"$1\" \"$2\"\n");
         Json settings={{"retroarch",retroarch.string()},{"test_sessions",sessions.string()},{"screenshots",screenshots.string()}};
         cli::capture_mac(workspace,settings,tools,active);
+        { std::ifstream in(root/"capture-args"); std::string args((std::istreambuf_iterator<char>(in)), {});
+          if(args.find("--session-rom\n"+(active/"gba-first.gba").string()+"\n")==std::string::npos || args.find("--session-pid\n123\n")==std::string::npos)
+              throw std::runtime_error("capture panel did not receive session identity"); }
         int top=0,bottom=0,scratch=0;
         for (const auto &item:fs::directory_iterator(screenshots)) {
             auto name=item.path().filename().string();

@@ -204,10 +204,6 @@ library or portable install, choose paths manually. Discovery does not establish
 compatibility: the experimental launcher requires a RetroArch build supporting
 `network_cmd_bind_address` and checks that the session UDP endpoint binds to
 `127.0.0.1`. The tested Steam build is not compatible.
-The official stable RetroArch 1.22.2 (Git `69a4f0e`, November 20, 2025)
-returned the expected Super Metroid CRC in an isolated Snes9x network probe,
-but this Windows launcher currently rejects it because that build lacks the
-loopback binding option. Stable support and end-to-end gameplay remain pending.
 
 The selected game warning identifies missing program and core files, links to
 Settings when appropriate, and offers Recheck. These checks verify paths and file presence, not binary compatibility,

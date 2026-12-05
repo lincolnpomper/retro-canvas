@@ -15,12 +15,26 @@ option. The RetroArch version and network response on Mac still need checking.
 Some newer development builds also report version 1.22.2 but omit the CRC, so
 the version number alone does not establish compatibility.
 
-Runtime identification uses CRC32 plus the status and/or memory checks declared by the profile.
-The local launcher also checks SHA-1. When a launcher already knows the profile,
-it passes `--initial-profile ID` to show the game title and background before data arrives;
-the actual game identity is still verified during collection. CRC alone is not cryptographic proof.
-Profiles describe the RetroArch read command and address translation; the
-collector does not select behavior based on the console or game name. The companion does not write game memory. Profile source
+The shared collector requires launcher-provided session evidence; it does not
+select a game from RetroArch's optional CRC. On Windows the experimental launcher
+verifies the selected ROM and its session copy, selects the core, and binds the
+profile to the child process and its verified loopback endpoint. The panel also
+checks the session copy and monitors that process and endpoint. An observed
+content/core transition or three consecutive transport failures after the first complete sample
+invalidates the session; restart it to collect again. This is a homebrew trust
+model, not proof against hostile local processes. Changing game or core in the
+RetroArch menu requires restarting the session, including changes that cannot be
+observed through status. `--initial-profile` alone only selects the initial art.
+The Mac launcher passes the verified session ROM and process to the shared
+session reader over the existing UDP transport. The user reports successful
+local SNES and GBA tests on macOS; details remain to be recorded. The Mac command socket's listening address has not been verified or
+restricted by this change. The console launcher has not yet been migrated;
+its live collection is unavailable on this branch. Workshop and layout previews
+remain available.
+The shared UDP reader currently selects the read command and address translation
+from the profile's system: GBA uses `READ_CORE_MEMORY`, while SNES uses
+`READ_CORE_RAM`. See [communication investigation](RETROARCH_COMMUNICATION_INVESTIGATION.md)
+for the reason, compatibility limits, and pending investigation. The companion does not write game memory. Profile source
 references and ROM identities are recorded in `profile/`.
 
 States include LIVE (gameplay), MAP, PAUSED, WAITING and DISCONNECTED; invalid or
@@ -69,7 +83,7 @@ and their contents, including copied saves, without creating a backup. The scrip
 while RetroArch or the companion is running. Progress does not return to the
 source save automatically.
 
-With RetroArch network commands already enabled, connect directly:
+Direct connection without launcher-bound evidence does not publish game values:
 
 ```sh
 ./build/native/retro-canvas --port 55357 --profile-dir profile

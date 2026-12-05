@@ -1,5 +1,4 @@
 #include "companion.hpp"
-#include "verified_session.hpp"
 #include <iostream>
 #include <fstream>
 #include <functional>
@@ -16,7 +15,7 @@ struct Fixture : Reader {
     Json profile;
     std::map<uint32_t,uint8_t> memory;
     int polls=0, reads=0; bool changed=false, corrupt=false, fail=false, room_change=false, header_wrong=false, door_during_read=false, unit_change=false, pointer_change=false;
-    std::string state="PLAYING", crc, identity_override;
+    std::string state="PLAYING", crc, identity_override; bool trusted=true;
     explicit Fixture(Json p) : profile(std::move(p)), crc(profile.at("crc32")) {
         if (profile.at("id")=="gba-fire-emblem-sacred-stones") {
             std::string code=profile.at("code");
@@ -63,6 +62,7 @@ struct Fixture : Reader {
         bool snes=profile.value("system", "gba")=="snes";
         return {state, !identity_override.empty() ? identity_override : changed && polls++ ? "other,content" : (snes ? (header_wrong ? "GBA,wrong" : "super_nes,game") : "GBA,Fusion"),crc};
     }
+    std::string session_profile() const override { return trusted ? profile.at("id").get<std::string>() : std::string{}; }
     Blocks regions(const Regions& ranges) override {
         if (fail) throw ProtocolError("timeout");
         if (unit_change && ++reads==5) set_unit("index",3);
@@ -85,8 +85,10 @@ struct Fixture : Reader {
 struct SessionRomFixture : Reader {
     Bytes bytes = Bytes(2048, 0x42);
     std::string name = "core-test,fixture";
-    Status status() override { return {"PLAYING", name, ""}; }
+    bool fail = false;
+    Status status() override { if (fail) throw ProtocolError("timeout"); return {"PLAYING", name, ""}; }
     Blocks regions(const Regions &ranges) override {
+        if (fail) throw ProtocolError("timeout");
         Blocks result;
         for (auto [address, size] : ranges) {
             size_t offset = address - 0x01234000u;
@@ -99,30 +101,72 @@ struct SessionRomFixture : Reader {
 }
 int main() {
  try {
+    {
+        auto gba = MemoryMapping::for_profile(Json{{"system", "gba"}});
+        auto snes = MemoryMapping::for_profile(Json{{"system", "snes"}});
+        check(gba.command() == "READ_CORE_MEMORY" && gba.translate(0x080000a0, 32) == 0x080000a0,
+              "GBA mapping preserves system addresses");
+        check(snes.command() == "READ_CORE_RAM" && snes.translate(0x7e09c2, 2) == 0x9c2 &&
+                  snes.restore(0x9c2) == 0x7e09c2, "SNES WRAM mapping");
+        check(snes.translate(0x7fffff, 1) == 0x1ffff, "SNES WRAM upper boundary");
+        auto invalid = [](const std::function<void()> &action) {
+            try { action(); } catch (const std::exception &) { return true; }
+            return false;
+        };
+        check(invalid([&] { (void)snes.translate(0x7dffff, 1); }), "SNES lower bound");
+        check(invalid([&] { (void)snes.translate(0x7fffff, 2); }), "SNES upper bound");
+        check(invalid([&] { (void)gba.translate(0xffffffff, 2); }), "GBA address overflow");
+        check(invalid([] { (void)MemoryMapping::for_profile(Json{{"system", "unknown"}}); }), "unknown mapping rejected");
+    }
     auto status=UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion,crc32=6C75479C");
-    check(status.crc=="6c75479c" && status.state=="PLAYING","status decode");
+    check(status.crc.empty() && status.state=="PLAYING","status ignores CRC");
     check(UdpReader::parse_status("GET_STATUS CONTENTLESS").state=="CONTENTLESS","contentless");
-    rejects([] { UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion,crc32=xyz"); });
-    rejects([] { UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion"); });
-    check(UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion", true).crc.empty(), "explicitly allowed status without CRC is unverified");
+    check(UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion,crc32=xyz").crc.empty(), "incorrect CRC ignored");
+    check(UdpReader::parse_status("GET_STATUS PLAYING GBA,Fusion").crc.empty(), "missing CRC accepted");
     {
         SessionRomFixture source;
-        VerifiedSessionReader verified(source, source.bytes, "a47246ae", "fixture", 0x01234000, {"core-test"});
-        check(verified.status().crc == "a47246ae", "matching session ROM verified");
-        std::fill(source.bytes.begin(), source.bytes.end(), 0x43);
-        bool rejected = false;
-        try { (void)verified.status(); } catch (const Unavailable &) { rejected = true; }
-        check(rejected, "changed session ROM rejected");
+        bool alive = true;
+        SessionReader verified(source, {"test-profile", "fixture", {"core-test"}, [&] { return alive; }});
+        check(verified.session_profile().empty(), "identity unavailable before status");
+        check(verified.status().crc.empty() && verified.session_profile() == "test-profile", "session identity established without CRC");
         source.name = "core-test,other";
-        check(verified.status().crc.empty(), "other game does not receive verified CRC");
-        source.name = "wrong-core,fixture";
-        check(verified.status().crc.empty(), "other core does not receive verified CRC");
+        bool rejected = false; try { (void)verified.status(); } catch (const Unavailable &) { rejected = true; }
+        check(rejected && verified.session_profile().empty(), "content change invalidates session");
         source.name = "core-test,fixture";
-        source.bytes = Bytes(2048, 0x42);
-        source.bytes[17] = 0x43;
-        rejected = false;
-        try { (void)verified.status(); } catch (const Unavailable &) { rejected = true; }
-        check(rejected, "one-byte ROM mismatch fails complete verification");
+        rejected = false; try { (void)verified.status(); } catch (const Unavailable &) { rejected = true; }
+        check(rejected, "invalid session cannot silently reconnect");
+        SessionReader disconnected(source, {"test-profile", "fixture", {"core-test"}, [&] { return alive; }});
+        (void)disconnected.status(); alive = false;
+        rejected = false; try { (void)disconnected.status(); } catch (const Unavailable &) { rejected = true; }
+        check(rejected && disconnected.session_profile().empty(), "process or channel loss invalidates session");
+        alive = true;
+        SessionReader lost_before_publish(source, {"test-profile", "fixture", {"core-test"}, [&] { return alive; }});
+        (void)lost_before_publish.status(); alive = false;
+        rejected = false; try { lost_before_publish.confirm_sample(); } catch (const Unavailable &) { rejected = true; }
+        check(rejected && lost_before_publish.session_profile().empty(), "channel loss before publishing clears identity");
+        alive = true;
+        SessionReader retries(source, {"test-profile", "fixture", {"core-test"}, [&] { return alive; }});
+        source.fail = true;
+        rejects([&] { (void)retries.status(); });
+        source.fail = false;
+        (void)retries.status();
+        retries.confirm_sample();
+        source.fail = true;
+        rejects([&] { (void)retries.status(); });
+        source.fail = false;
+        (void)retries.status();
+        retries.confirm_sample();
+        source.fail = true;
+        rejects([&] { (void)retries.status(); });
+        rejects([&] { (void)retries.status(); });
+        rejects([&] { (void)retries.status(); });
+        source.fail = false;
+        rejected = false; try { (void)retries.status(); } catch (const Unavailable &) { rejected = true; }
+        check(rejected && retries.session_profile().empty(), "transport failure after first sample requires restart");
+        source.name = "wrong-core,fixture";
+        SessionReader wrong_core(source, {"test-profile", "fixture", {"core-test"}, [&] { return alive; }});
+        rejected = false; try { (void)wrong_core.status(); } catch (const Unavailable &) { rejected = true; }
+        check(rejected, "wrong core rejected");
     }
     check(UdpReader::parse_memory("READ_CORE_MEMORY 3001310 f3 01",0x03001310,2)==Bytes({0xf3,0x01}),"memory bytes");
     rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 3001310 f3",0x03001310,2); });
@@ -132,6 +176,29 @@ int main() {
     rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 3001310 -1 no memory map defined",0x03001310,2); });
     auto profiles=load_profiles(TEST_PROFILE_DIR);
     check(profiles.size()==5,"supported native profiles should load");
+    for (const auto &profile : profiles) if (profile.at("id") == "snes-super-mario-world") {
+        Fixture source(profile);
+        source.crc.clear();
+        bool alive = true;
+        SessionReader session(source, {"snes-super-mario-world", "game", {"super_nes"}, [&] { return alive; }});
+        check(collect(session, profiles).state == "LIVE", "SNES session produces values without CRC");
+        source.crc = "wrong";
+        check(collect(session, profiles).state == "LIVE", "CRC changes do not decide session identity");
+        source.identity_override = "super_nes,other-game";
+        check(collect(session, profiles).values.empty(), "observed game change clears values");
+        source.identity_override = "super_nes,game";
+        check(collect(session, profiles).values.empty(), "changed session requires restart");
+        SessionReader disconnect(source, {"snes-super-mario-world", "game", {"super_nes"}, [&] { return alive; }});
+        check(collect(disconnect, profiles).state == "LIVE", "new session starts");
+        source.fail = true;
+        check(collect(disconnect, profiles).values.empty(), "disconnect clears live values");
+        source.fail = false;
+        check(collect(disconnect, profiles).state == "LIVE", "temporary disconnect recovers");
+        source.fail = true;
+        for (int i=0; i<3; ++i) check(collect(disconnect, profiles).values.empty(), "repeated failures clear values");
+        source.fail = false;
+        check(collect(disconnect, profiles).values.empty(), "repeated failures require restart");
+    }
     for (const auto& profile : profiles) if (profile.at("id")=="gba-fire-emblem-sacred-stones") {
         Fixture f(profile);
         auto sample=collect(f,profiles);
@@ -175,7 +242,7 @@ int main() {
         check(collect(f,profiles).values.empty(),"room transition rejected");
         f.room_change=false; f.fail=true; sample=collect(f,profiles);
         check(sample.state=="DISCONNECTED" && sample.values.empty(),"timeout clears values");
-        f.fail=false; f.crc="00000000"; check(collect(f,profiles).values.empty(),"unknown ROM rejected");
+        f.fail=false; f.trusted=false; check(collect(f,profiles).values.empty(),"unverified session rejected");
     }
     for (const auto& profile : profiles) if (profile.at("id") != "snes-super-mario-world" && profile.at("id") != "gba-fire-emblem-sacred-stones") {
         Fixture f(profile);
@@ -217,9 +284,9 @@ int main() {
         check(retainer.apply(collect(f,profiles),now+std::chrono::seconds(17)).values.empty(), "expired hold cannot restart");
         f.set("mode",8); f.set("energy",480); f.set("max_energy",499);
         check(retainer.apply(collect(f,profiles),now+std::chrono::seconds(18)).values.at("energy")==480,"fresh gameplay replaces retained values");
-        f.set("mode",11); f.crc="00000000";
+        f.set("mode",11); f.trusted=false;
         check(retainer.apply(collect(f,profiles),now+std::chrono::seconds(19)).values.empty(), "content change clears retained values");
-        f.crc=profile.at("crc32").get<std::string>(); f.set("mode",8);
+        f.trusted=true; f.set("mode",8);
         retainer.apply(collect(f,profiles),now+std::chrono::seconds(20));
         f.set("mode",11); f.fail=true;
         check(retainer.apply(collect(f,profiles),now+std::chrono::seconds(21)).state=="DISCONNECTED", "disconnect clears retained values");
@@ -255,7 +322,9 @@ int main() {
         f.identity_override="Snes9x-unverified,game";
         check(collect(f,profiles).values.empty(),"unrecognized core identity rejected");
         f.identity_override="Snes9x,game";f.crc="00000000";
-        check(collect(f,profiles).values.empty(),"Snes9x alias never bypasses ROM identity");
+        check(collect(f,profiles).state=="LIVE","session identity does not depend on CRC");
+        f.trusted=false;
+        check(collect(f,profiles).values.empty(),"unverified SNES session rejected");
     }
     check(UdpReader::parse_memory("READ_CORE_RAM 9c2 63 00",0x9c2,2,"READ_CORE_RAM")==Bytes({99,0}),"SNES RAM response");
     rejects([] { UdpReader::parse_memory("READ_CORE_MEMORY 9c2 63 00",0x9c2,2,"READ_CORE_RAM"); });

@@ -131,20 +131,22 @@ Sample collect(Reader &reader, const std::vector<Json> &profiles) {
         auto status = reader.status();
         if (status.state != "PLAYING" && status.state != "PAUSED")
             throw Unavailable("waiting for content");
+        const auto selected = reader.session_profile();
+        if (selected.empty()) throw Unavailable("session identity is unverified");
         const Json *profile = nullptr;
         for (const auto &p : profiles)
-            if (p.at("crc32") == status.crc) {
+            if (p.at("id") == selected) {
                 if (profile)
-                    throw Unavailable("ambiguous ROM identity");
+                    throw Unavailable("ambiguous session profile");
                 profile = &p;
             }
         if (!profile)
-            throw Unavailable("unsupported ROM CRC32");
+            throw Unavailable("unsupported session profile");
         const bool snes = profile->value("system", "gba") == "snes";
         reader.configure(*profile);
         if (snes) {
             // Snes9x exposes WRAM through achievements, not ROM descriptors.
-            // Runtime uses CRC + core system ID; dev launcher also requires SHA1.
+            // Session identity is supplied by the launcher, not by RetroArch CRC.
             const auto identity = status.identity.substr(0, status.identity.find(','));
             const auto accepted =
                 profile->value("status_identities", std::vector<std::string>{"super_nes"});
@@ -216,14 +218,15 @@ Sample collect(Reader &reader, const std::vector<Json> &profiles) {
                 if (!hold) throw Unavailable("sampling guards changed");
                 sample.state = "HOLD";
                 sample.profile = profile->at("id");
-                sample.content_identity = status.crc + "|" + status.identity;
+                sample.content_identity = selected + "|" + status.identity;
                 return sample;
             }
+            reader.confirm_sample();
             sample = interpret_script(profile->at("_interpreter_path"), values, status);
             if (sample.state != "WAITING") {
                 sample.title = profile->at("title");
                 sample.profile = profile->at("id");
-                sample.content_identity = status.crc + "|" + status.identity;
+                sample.content_identity = selected + "|" + status.identity;
             }
             return sample;
         }
