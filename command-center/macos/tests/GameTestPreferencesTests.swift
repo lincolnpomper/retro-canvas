@@ -39,6 +39,11 @@ import Foundation
         let center = Center(initializeWorkspace: false); center.root = root; center.testPreferences = store
         let game = Game(id: "gba-demo", layout: "gba/demo/layout.json")
         center.selected = game; center.rom = rom; center.save = save; center.testScale = 4; center.gameSheet = true
+        let arguments = ["--workspace", root.path, "game", "mac", rom.path, "--expected", game.id, "--game-scale", "4", "--events-json"]
+        precondition(center.gameSessionArguments(game: game, rom: rom, workspace: root) == arguments + ["--save", save.path], "Game session arguments changed")
+        center.save = nil
+        precondition(center.gameSessionArguments(game: game, rom: rom, workspace: root) == arguments, "Game session without save has incorrect arguments")
+        center.save = save
         center.confirmGameSettings(); try await waitForCheck(center)
         let stored = try store.all()[game.id]
         precondition(!center.gameSheet && !center.running && stored == GameTestPreference(rom: rom.path, save: save.path, scale: 4), "OK must save without starting a game")

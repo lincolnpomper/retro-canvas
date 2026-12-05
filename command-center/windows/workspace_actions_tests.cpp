@@ -50,7 +50,7 @@ int main() {
         const auto failed = actions.initialize(workspace,
             []() -> fs::path { throw std::runtime_error("settings unavailable"); }, [&] { return root; });
         if (failed.root != workspace ||
-            failed.warning != L"Settings could not be read; the development workspace is being used. Open Settings for details.")
+            failed.warning != L"windows.workspace.settings_unreadable_dev")
             throw std::runtime_error("Settings failure did not preserve the development workspace warning.");
         fs::remove_all(root);
         std::cout << "PASS: workspace settings preparation\n";

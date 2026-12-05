@@ -1,6 +1,8 @@
 #define NOMINMAX
+#include "../localized_error.hpp"
 #include <windows.h>
 #include "workspace_actions.hpp"
+#include "../localization.hpp"
 #include <cstdio>
 #include <fstream>
 #include <map>
@@ -46,12 +48,18 @@ std::wstring WorkspaceActions::errorDetail(const char* detail) const {
     return result;
 }
 
+std::wstring WorkspaceActions::displayException(const std::exception& error) const {
+    return localizedException(error,
+        [this](const char* key) { return text(key, winrt::to_hstring(key).c_str()); },
+        [this](const std::string& value) { return errorDetail(value.c_str()); });
+}
+
 std::string WorkspaceActions::packagedContentId() const {
     std::string content, extra;
     std::ifstream input(toolRoot / L"WorkspaceContentID.txt", std::ios::binary);
     if (!(input >> content) || (input >> extra) || content.size() != 64 ||
         content.find_first_not_of("0123456789abcdef") != std::string::npos)
-        throw std::runtime_error("The packaged workspace content identifier is missing or invalid.");
+        throw LocalizedError("windows.errors.the_packaged_workspace_content_identifier_is_missing_or_invalid");
     return content;
 }
 
@@ -67,7 +75,7 @@ void WorkspaceActions::reportFailure(const fs::path& workspace, const std::excep
         key = !update->backup().empty() ? "workspace.install_failed_backup" :
             (update->incomplete() ? "workspace.install_failed_partial" : "workspace.install_failed_unchanged");
     }
-    std::map<std::string, std::string> parameters{{"error", to_string(hstring(errorDetail(error.what())))}};
+    std::map<std::string, std::string> parameters{{"error", to_string(hstring(displayException(error)))}};
     if (update && !update->backup().empty())
         parameters["path"] = to_string(hstring(update->backup().wstring()));
     auto message = format({key, false, parameters});
@@ -75,7 +83,7 @@ void WorkspaceActions::reportFailure(const fs::path& workspace, const std::excep
         const auto directory = logDirectory();
         fs::create_directories(directory);
         std::ofstream log(directory / L"workspace.log", std::ios::binary | std::ios::app);
-        if (!log) throw std::runtime_error("Cannot open workspace log.");
+        if (!log) throw LocalizedError("windows.errors.cannot_open_workspace_log");
         SYSTEMTIME now{}; GetSystemTime(&now);
         char timestamp[32]{};
         std::snprintf(timestamp, sizeof(timestamp), "%04u-%02u-%02uT%02u:%02u:%02uZ",
@@ -84,7 +92,7 @@ void WorkspaceActions::reportFailure(const fs::path& workspace, const std::excep
         const nlohmann::json entry{{"timestamp", timestamp}, {"workspace", to_string(hstring(workspace.wstring()))},
             {"message", to_string(hstring(message))}};
         log << entry.dump() << '\n'; log.flush();
-        if (!log) throw std::runtime_error("Cannot write workspace log.");
+        if (!log) throw LocalizedError("windows.errors.cannot_write_workspace_log");
     } catch (const std::exception& logError) {
         const auto detail = text("workspace.log_failed", L"workspace.log_failed");
         OutputDebugStringA(logError.what());
@@ -96,7 +104,7 @@ void WorkspaceActions::reportFailure(const fs::path& workspace, const std::excep
 
 [[noreturn]] void WorkspaceActions::fail(const fs::path& workspace, const std::exception& error) const {
     reportFailure(workspace, error);
-    throw std::runtime_error(to_string(hstring(errorDetail(error.what()))));
+    throw std::runtime_error(to_string(hstring(displayException(error))));
 }
 
 void WorkspaceActions::offerUpdate(const fs::path& workspace) const {
@@ -104,13 +112,13 @@ void WorkspaceActions::offerUpdate(const fs::path& workspace) const {
     try {
         const auto content = packagedContentId();
         if (!workspaceUpdateAvailableForContent(content, workspace)) return;
-        const auto message = L"Updated workspace content is available for:\n\n" + workspace.wstring() +
-            L"\n\nUpdating replaces the profile and workshop folders. Their current contents will be saved in .retro-canvas-backups. Other files, including projects, sessions and screenshots, are kept.\n\nUpdate now?";
-        if (MessageBoxW(GetActiveWindow(), message.c_str(), L"Update workspace?", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) {
+        const auto message = format({"windows.workspace.update_prompt", false, {{"path", to_string(hstring(workspace.wstring()))}}});
+        const auto title = text("windows.workspace.update_title", L"windows.workspace.update_title");
+        if (MessageBoxW(GetActiveWindow(), message.c_str(), title.c_str(), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) {
             dismissWorkspaceUpdate(content, workspace);
             return;
         }
-        if (toolsBusy()) throw std::runtime_error("Close Workshop and game tests before updating the workspace.");
+        if (toolsBusy()) throw LocalizedError("windows.errors.close_workshop_and_game_tests_before_updating_the_workspace");
         auto source = workspaceTemplate();
         updateDesignerWorkspace(source.path(), workspace);
         DeleteFileW((workspace / L".retro-canvas-dismissed-update.json").c_str());
@@ -120,28 +128,28 @@ void WorkspaceActions::offerUpdate(const fs::path& workspace) const {
 }
 
 void WorkspaceActions::prepareForSettings(const fs::path& workspace, const fs::path& current) const {
-    if (!workspace.is_absolute()) throw std::runtime_error("Workspace must be an absolute path.");
+    if (!workspace.is_absolute()) throw LocalizedError("windows.errors.workspace_must_be_an_absolute_path");
     if (current != workspace && toolsRunning())
-        throw std::runtime_error("Close the Workshop and game test before changing workspace.");
+        throw LocalizedError("windows.errors.close_the_workshop_and_game_test_before_changing_workspace");
     if (fs::is_directory(workspace)) {
         if (toolsRunning()) {
             if (fs::exists(workspace / L".retro-canvas-update.json"))
-                throw std::runtime_error("Close Workshop and game tests before recovering the workspace.");
+                throw LocalizedError("windows.errors.close_workshop_and_game_tests_before_recovering_the_workspace");
         } else recoverDesignerWorkspace(workspace);
     }
     if (!validDesignerWorkspace(workspace)) {
-        if (fs::exists(workspace)) throw std::runtime_error("The selected folder is not a workspace. Choose an existing workspace or a new folder path.");
-        const auto message = L"Create a new workspace at:\n\n" + workspace.wstring() +
-            L"\n\nGame profiles and Workshop sample data will be copied from the application template. Existing folders are never replaced.";
-        if (MessageBoxW(GetActiveWindow(), message.c_str(), L"Create workspace?", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
-            throw std::runtime_error("Workspace creation cancelled; settings were not saved.");
+        if (fs::exists(workspace)) throw LocalizedError("windows.errors.the_selected_folder_is_not_a_workspace_choose_an_existing_workspace_or");
+        const auto message = format({"windows.workspace.create_prompt", false, {{"path", to_string(hstring(workspace.wstring()))}}});
+        const auto title = text("windows.workspace.create_title", L"windows.workspace.create_title");
+        if (MessageBoxW(GetActiveWindow(), message.c_str(), title.c_str(), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
+            throw LocalizedError("windows.errors.workspace_creation_cancelled_settings_were_not_saved");
         try {
             auto source = workspaceTemplate();
             createDesignerWorkspace(source.path(), workspace);
         } catch (const std::exception& error) {
             fail(workspace, error);
         }
-        if (!validDesignerWorkspace(workspace)) throw std::runtime_error("Created workspace could not be validated. Settings were not saved.");
+        if (!validDesignerWorkspace(workspace)) throw LocalizedError("windows.errors.created_workspace_could_not_be_validated_settings_were_not_saved");
     }
     offerUpdate(workspace);
 }

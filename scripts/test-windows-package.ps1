@@ -40,7 +40,11 @@ if ($manifest.variant -eq 'Full' -and -not (Test-Path -LiteralPath (Join-Path $P
     throw 'Full package runtime installer is missing.'
 }
 $strings = Get-Content -LiteralPath (Join-Path $PackageRoot 'command-center\localization\en.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-if (-not $strings.'sessions.error.active' -or -not $strings.'runtime.windows.core_missing') { throw 'Package localization catalog is incomplete.' }
+foreach ($key in @('sessions.error.active', 'runtime.windows.core_missing', 'windows.bootstrap.runtime_missing',
+    'windows.settings.description', 'windows.sessions.confirm_move', 'windows.workspace.update_prompt',
+    'windows.file_filter.rom', 'windows.errors.workspace_must_be_an_absolute_path')) {
+    if (-not $strings.$key) { throw "Package localization catalog is missing: $key" }
+}
 $profiles = (Get-Content -LiteralPath (Join-Path $workspace 'profile\index.json') -Raw -Encoding UTF8 | ConvertFrom-Json).profiles
 $games = @($profiles.PSObject.Properties)
 if ($games.Count -eq 0) { throw 'Package contains no game profiles.' }

@@ -1,3 +1,4 @@
+#include "../localized_error.hpp"
 #include "session_list.hpp"
 #include "sessions.hpp"
 #include <windows.h>
@@ -34,7 +35,7 @@ static SessionActivity activity(const fs::path& path, bool gameStarting) {
 std::vector<SavedSessionInfo> listSavedSessions(const fs::path& root, const std::wstring& game, bool gameStarting) {
     std::vector<SavedSessionInfo> result;
     if (std::any_of(game.begin(), game.end(), [](wchar_t c) { return c > 127; }))
-        throw std::runtime_error("Invalid game ID.");
+        throw LocalizedError("windows.errors.invalid_game_id");
     for (const auto& entry : cli::sessions_for_game(root, std::string(game.begin(), game.end()))) {
         const auto& path = entry.path;
         HANDLE handle = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,

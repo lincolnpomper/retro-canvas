@@ -16,12 +16,12 @@ using namespace winrt;
 using namespace Microsoft::UI::Xaml;
 using namespace Microsoft::UI::Xaml::Controls;
 namespace {
-struct Field { const char* key; const wchar_t* label; bool browse; bool folder; };
+struct Field { const char* key; const char* label; bool browse; bool folder; };
 constexpr Field fields[] = {
-    {"workspace", L"Workspace", true, true}, {"layout_projects", L"Layout projects", true, true},
-    {"test_sessions", L"Test sessions", true, true}, {"screenshots", L"Screenshots", true, true},
-    {"retroarch", L"RetroArch", true, false}, {"retroarch_cores", L"RetroArch cores", true, true},
-    {"console_host", L"Console SSH host", false, false}
+    {"workspace", "ui.workspace", true, true}, {"layout_projects", "windows.settings.layout_projects", true, true},
+    {"test_sessions", "ui.test_sessions", true, true}, {"screenshots", "ui.screenshots", true, true},
+    {"retroarch", "ui.retroarch", true, false}, {"retroarch_cores", "ui.retroarch_cores", true, true},
+    {"console_host", "windows.settings.console_host", false, false}
 };
 void browse(const TextBox& box, bool folder) {
     com_ptr<IFileOpenDialog> picker;
@@ -41,44 +41,44 @@ void browse(const TextBox& box, bool folder) {
 }
 }
 void showSettingsDialog(const Window& window, const nlohmann::json& initial,
-                        const std::function<void(const nlohmann::json&)>& save) {
+                        const std::function<void(const nlohmann::json&)>& save, const LocalizedText& text) {
     ContentDialog dialog;
     dialog.XamlRoot(window.Content().XamlRoot());
-    dialog.Title(box_value(L"Settings"));
-    dialog.PrimaryButtonText(L"Save"); dialog.CloseButtonText(L"Cancel");
+    dialog.Title(box_value(text("ui.settings_2")));
+    dialog.PrimaryButtonText(text("ui.save")); dialog.CloseButtonText(text("ui.cancel"));
     dialog.DefaultButton(ContentDialogButton::Primary);
     // Keep the dialog width independent of the focused TextBox's clear button
     // and the length of the paths displayed in each field.
     StackPanel content; content.Spacing(14); content.Width(480);
-    TextBlock description; description.Text(L"Choose where Retro Canvas stores your work and find your RetroArch installation.");
+    TextBlock description; description.Text(text("windows.settings.description"));
     description.TextWrapping(TextWrapping::Wrap); content.Children().Append(description);
     TextBlock error; error.TextWrapping(TextWrapping::Wrap); error.Visibility(Visibility::Collapsed);
     content.Children().Append(error);
     std::vector<TextBox> inputs;
     for (const auto& field : fields) {
         StackPanel group; group.Spacing(5);
-        TextBlock label; label.Text(field.label); group.Children().Append(label);
+        TextBlock label; label.Text(text(field.label)); group.Children().Append(label);
         Grid row; row.ColumnSpacing(8);
         ColumnDefinition valueColumn; valueColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); row.ColumnDefinitions().Append(valueColumn);
         if (field.browse) { ColumnDefinition browseColumn; browseColumn.Width(GridLengthHelper::Auto()); row.ColumnDefinitions().Append(browseColumn); }
         TextBox input; input.Text(to_hstring(initial.at(field.key).get<std::string>())); input.VerticalContentAlignment(VerticalAlignment::Center);
-        Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(input, field.label);
+        Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(input, text(field.label));
         row.Children().Append(input); inputs.push_back(input);
         if (field.browse) {
-            Button choose; choose.Content(box_value(L"Browse…")); choose.VerticalAlignment(VerticalAlignment::Center);
+            Button choose; choose.Content(box_value(text("windows.settings.browse"))); choose.VerticalAlignment(VerticalAlignment::Center);
             choose.Click([input, folder = field.folder](auto&&, auto&&) { browse(input, folder); });
             Grid::SetColumn(choose, 1); row.Children().Append(choose);
         }
         group.Children().Append(row); content.Children().Append(group);
     }
     ScrollViewer scroller; scroller.MaxHeight(540); scroller.Content(content); dialog.Content(scroller);
-    dialog.PrimaryButtonClick([inputs, initial, save, error](ContentDialog const&, ContentDialogButtonClickEventArgs const& args) {
+    dialog.PrimaryButtonClick([inputs, initial, save, error, text](ContentDialog const&, ContentDialogButtonClickEventArgs const& args) {
         try {
             auto values = initial;
             for (size_t i = 0; i < inputs.size(); ++i) values[fields[i].key] = to_string(inputs[i].Text());
             save(values);
         } catch (const std::exception& e) {
-            args.Cancel(true); error.Text(to_hstring(std::string("Settings were not saved: ") + e.what())); error.Visibility(Visibility::Visible);
+            args.Cancel(true); error.Text(formatLocalized(text("windows.settings.not_saved"), {{L"error", localizedException(e, text, [](const std::string& value) { return std::wstring(to_hstring(value).c_str()); })}})); error.Visibility(Visibility::Visible);
         }
     });
     dialog.ShowAsync();

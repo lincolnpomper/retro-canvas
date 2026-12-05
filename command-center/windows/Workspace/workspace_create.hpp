@@ -3,16 +3,19 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include "../localized_error.hpp"
 
-class WorkspaceUpdateError : public std::runtime_error {
+class WorkspaceUpdateError : public std::runtime_error, public WrappedError {
 public:
-    WorkspaceUpdateError(const std::string& detail, bool incomplete, std::filesystem::path backup)
-        : std::runtime_error(detail), incomplete_(incomplete), backup_(std::move(backup)) {}
+    WorkspaceUpdateError(const std::string& detail, bool incomplete, std::filesystem::path backup, std::exception_ptr cause = {})
+        : std::runtime_error(detail), incomplete_(incomplete), backup_(std::move(backup)), cause_(std::move(cause)) {}
     bool incomplete() const { return incomplete_; }
     const std::filesystem::path& backup() const { return backup_; }
+    std::exception_ptr cause() const override { return cause_; }
 private:
     bool incomplete_;
     std::filesystem::path backup_;
+    std::exception_ptr cause_;
 };
 
 class WorkspaceTemplate {

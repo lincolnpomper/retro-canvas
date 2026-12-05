@@ -1,4 +1,5 @@
 #define NOMINMAX
+#include "../localized_error.hpp"
 #include <windows.h>
 #include <shlobj.h>
 #include "workspace_startup.hpp"
@@ -16,7 +17,7 @@ std::string utf8(const fs::path& path) {
 fs::path windowsLocalAppDataFolder() {
     PWSTR value = nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DEFAULT, nullptr, &value)))
-        throw std::runtime_error("Windows could not locate the local application data folder.");
+        throw LocalizedError("windows.errors.windows_could_not_locate_the_local_application_data_folder");
     fs::path result(value);
     CoTaskMemFree(value);
     return result;
@@ -27,11 +28,11 @@ fs::path initializeFirstWorkspace(const fs::path& source, const fs::path& localA
     std::error_code ec;
     auto status = fs::symlink_status(workspace, ec);
     if (ec && ec != std::errc::no_such_file_or_directory)
-        throw std::runtime_error("The default workspace folder could not be checked.");
+        throw LocalizedError("windows.errors.the_default_workspace_folder_could_not_be_checked");
     if (!fs::exists(status)) createDesignerWorkspace(source, workspace);
     else if (fs::is_directory(status)) recoverDesignerWorkspace(workspace);
     if (!validDesignerWorkspace(workspace))
-        throw std::runtime_error("The default Retro-Canvas folder already exists but is not a valid workspace. It was not changed; choose another folder in Settings.");
+        throw LocalizedError("windows.errors.the_default_retro_canvas_folder_already_exists_but_is_not_a_valid_work");
     auto settings = readAppSettings(settingsFile, home);
     settings["workspace"] = utf8(workspace);
     settings["layout_projects"] = utf8(workspace / L"layout-projects");

@@ -16,12 +16,12 @@ WorkspaceStartupState WorkspaceActions::initialize(fs::path initialRoot,
             auto configured = fs::u8path(settings.at("workspace").get<std::string>());
             try { if (fs::is_directory(configured)) recoverDesignerWorkspace(configured); }
             catch (const std::exception& error) {
-                state.warning = L"Could not recover the configured workspace: " + std::wstring(winrt::to_hstring(error.what()).c_str());
+                state.warning = format({"windows.workspace.recover_failed", false, {{"error", winrt::to_string(winrt::hstring(displayException(error)))}}});
                 configured.clear();
             }
             if (!configured.empty() && validDesignerWorkspace(configured)) state.root = std::move(configured);
             else if (state.warning.empty())
-                state.warning = packaged ? L"The configured workspace is unavailable. Open Settings to choose another folder." : L"The configured workspace is unavailable; the development workspace is being used. Open Settings to correct it.";
+                state.warning = packaged ? text("windows.workspace.unavailable", L"windows.workspace.unavailable") : text("windows.workspace.unavailable_dev", L"windows.workspace.unavailable_dev");
         } else if (packaged) {
             fs::path localData;
             try {
@@ -30,16 +30,16 @@ WorkspaceStartupState WorkspaceActions::initialize(fs::path initialRoot,
                 state.root = initializeFirstWorkspace(source.path(), localData, file, home());
             } catch (const std::exception& error) {
                 reportFailure(localData.empty() ? fs::path{} : localData / L"Retro-Canvas", error);
-                state.warning = L"Could not set up the workspace: " + errorDetail(error.what()) + L" Open Settings to choose or create a workspace.";
+                state.warning = format({"windows.workspace.setup_failed", false, {{"error", winrt::to_string(winrt::hstring(displayException(error)))}}});
             }
         }
     } catch (...) {
-        state.warning = packaged ? L"Settings could not be read. Open Settings for details." : L"Settings could not be read; the development workspace is being used. Open Settings for details.";
+        state.warning = packaged ? text("windows.workspace.settings_unreadable", L"windows.workspace.settings_unreadable") : text("windows.workspace.settings_unreadable_dev", L"windows.workspace.settings_unreadable_dev");
     }
     if (!state.root.empty()) {
         try { offerUpdate(state.root); }
         catch (const std::exception& error) {
-            state.warning = L"Could not update workspace: " + std::wstring(winrt::to_hstring(error.what()).c_str());
+            state.warning = format({"windows.workspace.update_failed", false, {{"error", winrt::to_string(winrt::hstring(displayException(error)))}}});
         }
     }
     return state;

@@ -30,6 +30,7 @@ struct WorkspaceActions {
 
 private:
     std::wstring errorDetail(const char* detail) const;
+    std::wstring displayException(const std::exception& error) const;
     std::string packagedContentId() const;
     [[noreturn]] void fail(const std::filesystem::path& workspace, const std::exception& error) const;
 };

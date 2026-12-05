@@ -8,13 +8,15 @@ See [REVIEW.md](REVIEW.md) for the macOS workflow review and improvement priorit
 See [Shared code next steps](shared/NEXT_STEPS.md) for the macOS and Windows
 consolidation plan.
 
-The [shared contracts](shared/CONTRACTS.md) document CLI messages, game capabilities, settings and sessions for the macOS and Windows interfaces. Interface text is maintained in the shared [English catalog](localization/en.json); macOS bundles it with the app.
+The [shared contracts](shared/CONTRACTS.md) document CLI messages, game capabilities, settings and sessions for the macOS and Windows interfaces. Interface text and Windows app-owned diagnostics are maintained in the shared [English catalog](localization/en.json), which is included in both app packages. External CLI, system and library error details are preserved as reported by their source.
 
-For development, workspace, settings, catalog and saved-session code is
-grouped under `macos/Sources/{Workspace,Settings,Catalog,Sessions}/` and the
-corresponding `windows/{Workspace,Settings,Catalog,Sessions}/` directories.
+For development, workspace, settings, catalog, game-test and saved-session code is
+grouped under `macos/Sources/{Workspace,Settings,Catalog,GameSession,Sessions}/` and the
+corresponding `windows/{Workspace,Settings,Catalog,GameSession,Sessions}/` directories.
 Platform interfaces and filesystem integrations remain native; common rules
-live in `src/cli`. macOS tests remain under `macos/tests/`, and Windows tests
+live in `src/cli`. GameSession contains the native game-test preferences and
+launch integration; the CLI and RetroArch communication remain independent of
+these UI modules. macOS tests remain under `macos/tests/`, and Windows tests
 remain next to the Windows source directories.
 
 The macOS Command Center is a native SwiftUI application. Its default workspace is `~/Documents/Retro-Canvas`, alongside the existing `testing/` and `screenshots/` folders. On first launch it installs the starter files bundled in the app. If the folder is nonempty and unrecognized, the app asks before replacing matching items, or lets you choose another folder. `.retro-canvas-workspace.json` identifies the workspace and its bundled content version.

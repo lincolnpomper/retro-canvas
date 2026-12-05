@@ -1,4 +1,5 @@
 #define NOMINMAX
+#include "../localized_error.hpp"
 #include <windows.h>
 #include "game_preferences.hpp"
 #include "game_preferences_store.hpp"
@@ -23,13 +24,13 @@ void saveGamePreference(const fs::path& file, const std::string& gameId, const G
     for (unsigned i=0; i<100 && handle == INVALID_HANDLE_VALUE; ++i) {
         temporary = file.parent_path() / (L".retro-preferences-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()) + L"-" + std::to_wstring(i) + L".tmp");
         handle = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (handle == INVALID_HANDLE_VALUE && GetLastError() != ERROR_FILE_EXISTS) throw std::runtime_error("Cannot create temporary settings file.");
+        if (handle == INVALID_HANDLE_VALUE && GetLastError() != ERROR_FILE_EXISTS) throw LocalizedError("windows.errors.cannot_create_temporary_settings_file");
     }
-    if (handle == INVALID_HANDLE_VALUE) throw std::runtime_error("Cannot create temporary settings file.");
+    if (handle == INVALID_HANDLE_VALUE) throw LocalizedError("windows.errors.cannot_create_temporary_settings_file");
     try {
         auto bytes = values.dump(2) + "\n"; DWORD written = 0;
-        if (bytes.size() > MAXDWORD || !WriteFile(handle, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) || written != bytes.size() || !FlushFileBuffers(handle)) throw std::runtime_error("Cannot write game test settings.");
+        if (bytes.size() > MAXDWORD || !WriteFile(handle, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) || written != bytes.size() || !FlushFileBuffers(handle)) throw LocalizedError("windows.errors.cannot_write_game_test_settings");
         CloseHandle(handle); handle = INVALID_HANDLE_VALUE;
-        if (!MoveFileExW(temporary.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) throw std::runtime_error("Cannot save game test settings.");
+        if (!MoveFileExW(temporary.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) throw LocalizedError("windows.errors.cannot_save_game_test_settings");
     } catch (...) { if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle); DeleteFileW(temporary.c_str()); throw; }
 }

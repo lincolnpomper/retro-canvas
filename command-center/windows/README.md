@@ -47,6 +47,12 @@ sets up MSVC separately from UCRT64. Close the app before rebuilding its
 executable. The first UI configuration may restore the Windows App SDK as
 explained above.
 
+The app loads the shared `command-center/localization/en.json` catalog before
+starting WinUI. A missing or invalid catalog stops startup with a fallback
+error. Native error defaults used by standalone tools are generated from the
+same catalog at CMake configure time; the localization test checks referenced
+keys and generated defaults.
+
 Use `-Clean` to remove `build/native` before building, or `-CleanOnly` to
 remove it and exit without requiring the toolchains. Close the app and any
 running tests first. This removes native and WinUI builds, development packages,

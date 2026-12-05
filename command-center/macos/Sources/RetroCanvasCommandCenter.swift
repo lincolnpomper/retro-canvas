@@ -78,7 +78,7 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     @Published var romStatus = ""
     @Published var romValid = false
     @Published var romChecking = false
-    private var romCheckID = UUID()
+    var romCheckID = UUID()
     @Published var save: URL?
     @Published var scale = 2
     @Published var testScale = 2
@@ -117,59 +117,6 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
         guard initializeWorkspace else { return }
         do { settings = try AppSettings.read() }
         catch { status = L("errors.read_settings", ["error": error.localizedDescription]); output = status; showOutput = true; shouldPrepareWorkspace = false }
-    }
-    func chooseFile(_ title: String, intoSave: Bool = false) {
-        let panel = NSOpenPanel(); panel.message = title; panel.canChooseFiles = true; panel.canChooseDirectories = false
-        let directories = RecentGameDirectories()
-        let kind: RecentGameDirectories.Kind = intoSave ? .save : .rom
-        panel.directoryURL = directories.directory(for: kind)
-        if panel.runModal() == .OK, let url = panel.url {
-            directories.remember(file: url, kind: kind)
-            gameSettingsError = ""; if intoSave { save = url } else { rom = url; verifyROM() }
-        }
-    }
-    private func regularFile(_ url: URL) -> Bool {
-        (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true && FileManager.default.isReadableFile(atPath: url.path)
-    }
-    func loadGameTestPreference() {
-        romCheckID = UUID(); romChecking = false; romValid = false; romStatus = ""; gameSettingsError = ""
-        rom = nil; save = nil; testScale = 2; savedTestPreference = nil
-        guard let game = selected else { return }
-        do {
-            guard let preference = try testPreferences.all()[game.id], regularFile(URL(fileURLWithPath: preference.rom)) else { return }
-            savedTestPreference = preference; rom = URL(fileURLWithPath: preference.rom)
-            save = preference.save.map { URL(fileURLWithPath: $0) }; testScale = preference.scale
-        } catch { gameSettingsError = L("errors.read_game_settings", ["error": error.localizedDescription]) }
-    }
-    func openGameSettings() {
-        loadGameTestPreference()
-        gameSheet = true
-        if rom != nil { verifyROM() }
-    }
-    func verifyROM(thenSave: Bool = false, thenPlay: Bool = false) {
-        let checkID = UUID(); romCheckID = checkID; romValid = false
-        guard let rom, let game = selected, let root else { romChecking = false; romStatus = ""; return }
-        let executable = testPreferences.executable
-        romChecking = true; romStatus = L("message.checking_rom_hash")
-        Task {
-            let result = await Task.detached(priority: .userInitiated) { () -> Result<Bool, Error> in
-                Result { try ROMValidation.matches(rom, workspace: root, gameID: game.id, cli: executable) }
-            }.value
-            guard romCheckID == checkID, self.rom == rom, selected == game else { return }
-            romChecking = false
-            switch result {
-            case .success(true):
-                romValid = true; romStatus = L("rom.verified", ["game": game.name])
-                if thenSave && gameSheet { self.saveGameSettings(game: game, rom: rom) }
-                if thenPlay { self.launchVerifiedGame(game: game, rom: rom) }
-            case .success(false):
-                romStatus = L("rom.mismatch", ["game": game.name])
-                if thenPlay { gameSheet = true }
-            case .failure(let error):
-                romStatus = L("rom.verify_error", ["error": error.localizedDescription])
-                if thenPlay { gameSheet = true }
-            }
-        }
     }
     func reveal(_ path: String) {
         guard let root else { return }
@@ -258,28 +205,6 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
         let args = workshopArguments(for: game)
         workshopGameName = game.name
         run(L("message.workshop"), executable, args, kind: .workshop)
-    }
-    func confirmGameSettings() { gameSettingsError = ""; verifyROM(thenSave: true) }
-    private func saveGameSettings(game: Game, rom: URL) {
-        if let save, !regularFile(save) { gameSettingsError = L("message.the_selected_save_is_missing_or_unreadable_choose_another_sa"); return }
-        let preference = GameTestPreference(rom: rom.path, save: save?.path, scale: testScale)
-        do { try testPreferences.save(preference, for: game.id); savedTestPreference = preference; gameSheet = false }
-        catch { gameSettingsError = L("errors.save_game_settings", ["error": error.localizedDescription]) }
-    }
-    func playGame() {
-        loadGameTestPreference()
-        guard let rom, regularFile(rom), savedTestPreference != nil else { gameSheet = true; return }
-        if let save, !regularFile(save) { gameSettingsError = L("message.the_saved_test_save_is_missing_or_unreadable_choose_another_"); gameSheet = true; verifyROM(); return }
-        verifyROM(thenPlay: true)
-    }
-    private func launchVerifiedGame(game: Game, rom: URL) {
-        recheckRequirements()
-        guard liveReady, !busy, selected == game else { return }
-        if let save, !regularFile(save) { gameSettingsError = L("message.the_selected_save_is_missing_or_unreadable_choose_another_sa"); gameSheet = true; return }
-        guard let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli").path, let root else { return }
-        var args = ["--workspace", root.path, "game", "mac", rom.path, "--expected", game.id, "--game-scale", String(testScale), "--events-json"]
-        if let save { args += ["--save", save.path] }
-        gameSheet = false; run(L("message.game_session"), executable, args, kind: .game)
     }
     func captureMacArguments() -> [String] {
         var args = ["--workspace", root?.path ?? "", "capture", "mac", "--json"]
@@ -384,7 +309,7 @@ struct ContentView: View {
         }
         .frame(minWidth: 760, minHeight: 640)
         .focusedSceneValue(\.openCommandCenterSettings, settingsAction)
-        .sheet(isPresented: $model.gameSheet) { gameDialog }
+        .sheet(isPresented: $model.gameSheet) { GameSessionView(model: model) }
         .sheet(isPresented: $model.deploySheet) { deployDialog }
         .sheet(isPresented: $model.captureSheet) { captureDialog }
         .sheet(item: $model.captureResult) { result in captureResultDialog(result) }
@@ -610,9 +535,6 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 2) { Text(title).fontWeight(.medium); Text(subtitle).font(.caption).foregroundStyle(.secondary) }
             Spacer(); Image(systemName: "arrow.up.right").foregroundStyle(.secondary)
         }.padding(10).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 7))
-    }
-    var gameDialog: some View {
-        VStack(alignment: .leading, spacing: 15) { Text(L("ui.test_with_game")).font(.title2.bold()); Text(L("ui.choose_a_rom_for_the_selected_game_the_original_save_is_not_")).foregroundStyle(.secondary); HStack { Button(L("ui.choose_rom")) { model.chooseFile(L("ui.choose_a_supported_rom")) }; Text(model.rom?.lastPathComponent ?? L("message.no_rom_selected")).lineLimit(1) }; if !model.romStatus.isEmpty { Label(model.romStatus, systemImage: model.romValid ? "checkmark.circle" : (model.romChecking ? "hourglass" : "exclamationmark.triangle.fill")).foregroundStyle(model.romValid ? Color.green : (model.romChecking ? Color.secondary : Color.orange)).fixedSize(horizontal: false, vertical: true) }; HStack { Button(L("ui.choose_save")) { model.chooseFile(L("ui.choose_a_save"), intoSave: true) }; Text(model.save?.lastPathComponent ?? L("message.optional")).lineLimit(1); if model.save != nil { Button(L("ui.clear")) { model.save = nil; model.gameSettingsError = "" } } }; if !model.gameSettingsError.isEmpty { Label(model.gameSettingsError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }; Picker(L("ui.game_scale"), selection: $model.testScale) { ForEach(1...6, id: \.self) { Text("\($0)×").tag($0) } }; HStack { Spacer(); Button(L("ui.cancel")) { model.gameSheet = false }; Button(L("ui.ok")) { model.confirmGameSettings() }.keyboardShortcut(.defaultAction).disabled(!model.romValid || model.romChecking) } }.padding(24).frame(width: 500)
     }
     var deployDialog: some View {
         VStack(alignment: .leading, spacing: 15) { Text(L("ui.deploy_to_console_2")).font(.title2.bold()); Text(L("ui.deploys_a_separate_test_port_for_the_selected_game_the_rom_m")).foregroundStyle(.secondary); if !model.consoleBinariesBundled { Label(L("ui.deploy_console_binaries_missing"), systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }; Text(L("ui.console_host", ["host": model.settings.console_host])); TextField(L("ui.rom_path_on_console"), text: $model.remoteROM); TextField(L("ui.save_path_on_console_optional"), text: $model.remoteSave); HStack { Spacer(); Button(L("ui.cancel")) { model.deploySheet = false }; Button(L("ui.deploy")) { model.deploy() }.disabled(model.remoteROM.isEmpty || !model.consoleBinariesBundled) } }.padding(24).frame(width: 500)

@@ -81,7 +81,7 @@ sources=command-center/macos/Sources
 # The Workshop module is split into Preview/, Layout/ and Editor/ subdirectories.
 workshop_sources=()
 while IFS= read -r file; do workshop_sources+=("$file"); done < <(find "$sources/Workshop" -name '*.swift' | sort)
-app_sources=("$sources/Localization.swift" "$sources/RetroCanvasCommandCenter.swift" "$sources/GameArtwork.swift" "$sources/Catalog/GameCatalog.swift" "$sources/Catalog/CatalogActions.swift" "$sources/Catalog/GameCatalogList.swift" "$sources/Settings/AppSettings.swift" "$sources/Settings/SettingsActions.swift" "$sources/Settings/SettingsView.swift" "$sources/Workspace/WorkspaceManager.swift" "$sources/Workspace/WorkspaceActions.swift" "$sources/LayoutValidation.swift" "$sources/RuntimeChecks.swift" "$sources/ROMValidation.swift" "$sources/Sessions/SessionManagement.swift" "$sources/Sessions/SessionManagementView.swift" "$sources/GameTestPreferences.swift" "${workshop_sources[@]}")
+app_sources=("$sources/Localization.swift" "$sources/RetroCanvasCommandCenter.swift" "$sources/GameArtwork.swift" "$sources/Catalog/GameCatalog.swift" "$sources/Catalog/CatalogActions.swift" "$sources/Catalog/GameCatalogList.swift" "$sources/Settings/AppSettings.swift" "$sources/Settings/SettingsActions.swift" "$sources/Settings/SettingsView.swift" "$sources/Workspace/WorkspaceManager.swift" "$sources/Workspace/WorkspaceActions.swift" "$sources/LayoutValidation.swift" "$sources/RuntimeChecks.swift" "$sources/GameSession/ROMValidation.swift" "$sources/GameSession/GameTestPreferences.swift" "$sources/GameSession/GameSessionActions.swift" "$sources/GameSession/GameSessionView.swift" "$sources/Sessions/SessionManagement.swift" "$sources/Sessions/SessionManagementView.swift" "${workshop_sources[@]}")
 
 build_native() {
   if [ -x /opt/homebrew/bin/cmake ]; then export PATH="/opt/homebrew/bin:$PATH"; fi
@@ -197,7 +197,7 @@ run_swift_tests() {
   "$output/workshop-editor-tests" "$native_build/retro-canvas-cli" "$PWD"
   swiftc -D COMMAND_CENTER_TESTING -parse-as-library "${app_sources[@]}" command-center/macos/tests/GameTestPreferencesTests.swift -o "$output/game-preferences-tests"
   "$output/game-preferences-tests" "$cli"
-  swiftc -parse-as-library "$sources/Localization.swift" "$sources/Settings/AppSettings.swift" "$sources/ROMValidation.swift" command-center/macos/tests/ROMValidationTests.swift -o "$output/rom-validation-tests"
+  swiftc -parse-as-library "$sources/Localization.swift" "$sources/Settings/AppSettings.swift" "$sources/GameSession/ROMValidation.swift" command-center/macos/tests/ROMValidationTests.swift -o "$output/rom-validation-tests"
   "$output/rom-validation-tests" "$cli"
   for test in RuntimeChecksTests ConcurrentCaptureTests GameCatalogTests SettingsActionsTests SessionStateTests; do
     swiftc -D COMMAND_CENTER_TESTING -parse-as-library "${app_sources[@]}" "command-center/macos/tests/$test.swift" -o "$output/$test"
