@@ -3,7 +3,8 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 if [ "$#" -gt 1 ]; then echo "Usage: $0 [SESSION_DIR]" >&2; exit 2; fi
-cli="$root/build/native/retro-canvas-cli"
+cli="$root/bin/retro-canvas-cli"
+if [ ! -x "$cli" ]; then cli="$root/build/native/retro-canvas-cli"; fi
 if [ ! -x "$cli" ] || [ ! -x "$(dirname "$cli")/screenshot-logical-size" ]; then
   cli="$root/build/command-center/Retro Canvas Command Center.app/Contents/Resources/bin/retro-canvas-cli"
 fi

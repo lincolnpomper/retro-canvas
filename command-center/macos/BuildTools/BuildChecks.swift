@@ -33,13 +33,15 @@ func json(_ url: URL) throws -> [String: Any] {
     guard let value = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any] else { throw BuildError(message: "Invalid JSON object: \(url.path)") }
     return value
 }
-func template(_ root: URL, _ output: URL) throws {
+func template(_ root: URL, _ output: URL, normalize: Bool = true) throws {
+    if normalize {
     let layout = root.appendingPathComponent("profile/snes/super-metroid/layout.json")
     var object = try json(layout)
     guard let images = object["images"] as? [[String: Any]] else { throw BuildError(message: "Super Metroid layout has no images array.") }
     object["images"] = images.filter { $0["image"] as? String != "images/decorations/border.png" }
     let layoutData = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     try (layoutData + Data("\n".utf8)).write(to: layout, options: .atomic)
+    }
     let fm = FileManager.default
     guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey], options: []) else { throw BuildError(message: "Cannot enumerate workspace template.") }
     var files: [URL] = []
@@ -53,9 +55,11 @@ func template(_ root: URL, _ output: URL) throws {
         let path = file.standardizedFileURL.path
         guard path.hasPrefix(base) else { throw BuildError(message: "Workspace template path escaped its root.") }
         digest.update(data: Data(path.dropFirst(base.count).utf8)); digest.update(data: Data([0]))
-        let handle = try FileHandle(forReadingFrom: file); defer { try? handle.close() }
         var contents = SHA256()
-        while let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty { contents.update(data: chunk) }
+        do {
+            let handle = try FileHandle(forReadingFrom: file); defer { try? handle.close() }
+            while let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty { contents.update(data: chunk) }
+        }
         digest.update(data: Data(contents.finalize()))
     }
     let id = digest.finalize().map { String(format: "%02x", $0) }.joined()
@@ -127,7 +131,14 @@ func package(_ pkg: URL) throws {
     let apps=children.filter { $0.pathExtension == "pkg" }.map { $0.appendingPathComponent("Payload/Retro Canvas Command Center.app") }.filter { fm.fileExists(atPath: $0.path) }
     try require(apps.count == 1, "Installer must contain exactly one application.")
     let app=apps[0]; try bundle(app)
-    let resources=app.appendingPathComponent("Contents/Resources"), workspace=resources.appendingPathComponent("Workspace")
+    let resources=app.appendingPathComponent("Contents/Resources"), workspace=temp.appendingPathComponent("workspace")
+    try fm.createDirectory(at: workspace, withIntermediateDirectories: true)
+    try run("/usr/bin/ditto", ["-x", "-k", resources.appendingPathComponent("workspace-template.zip").path, workspace.path], quiet:true)
+    let expected = try String(contentsOf: resources.appendingPathComponent("WorkspaceContentID.txt"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+    let checkedID = temp.appendingPathComponent("checked-id")
+    try template(workspace, checkedID, normalize: false)
+    let actual = try String(contentsOf: checkedID, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+    try require(actual == expected, "Installer workspace template identifier does not match.")
     let bin=resources.appendingPathComponent("bin/retro-canvas"), cli=resources.appendingPathComponent("bin/retro-canvas-cli")
     guard let profiles=try json(workspace.appendingPathComponent("profile/index.json"))["profiles"] as? [String: String], !profiles.isEmpty else { throw BuildError(message: "Installer contains no game profiles.") }
     let listedData=try run(cli.path,["--workspace",workspace.path,"list","--json"],directory:workspace,quiet:true)

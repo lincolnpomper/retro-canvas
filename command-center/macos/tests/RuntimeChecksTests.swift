@@ -89,7 +89,7 @@ import Foundation
         let oldGame = Game(id: "snes-old", layout: "snes/old/layout.json")
         try file(workspace, "profile/snes/old/profile.json", #"{"id":"snes-old","sha1":"abc","interpreter":"old.lua"}"#)
         try file(resources, "Workspace/profile/snes/old/profile.json", #"{"id":"snes-old","sha1":"abc","interpreter":"old.lua","capabilities":{"macos":{"game_test":true}}}"#)
-        precondition(!evaluate(oldGame).workshopOnly, "Matching older profiles should use packaged capabilities")
+        precondition(evaluate(oldGame).workshopOnly && evaluate(oldGame).live.contains { $0.id == "outdated-profile" }, "Older profiles must be updated explicitly")
         try file(workspace, "profile/snes/old/profile.json", #"{"id":"snes-old","sha1":"different","interpreter":"old.lua"}"#)
         precondition(evaluate(oldGame).workshopOnly, "Different identities must not inherit capabilities")
         try file(workspace, "profile/snes/old/profile.json", #"{"id":"snes-old","sha1":"abc","interpreter":"old.lua","capabilities":{"macos":{"game_test":false}}}"#)

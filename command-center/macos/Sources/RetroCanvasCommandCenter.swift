@@ -246,7 +246,7 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     }
     private func workspaceManager() throws -> WorkspaceManager {
         guard let resources = Bundle.main.resourceURL else { throw SettingsError.invalid(L("error.app_resources_missing")) }
-        let template = resources.appendingPathComponent("Workspace", isDirectory: true)
+        let template = resources.appendingPathComponent("workspace-template.zip")
         let content = try String(contentsOf: resources.appendingPathComponent("WorkspaceContentID.txt"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !content.isEmpty else { throw SettingsError.invalid(L("error.workspace_identifier_missing")) }
         return WorkspaceManager(template: template, content: content)
@@ -285,13 +285,11 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
                 guard response == .alertFirstButtonReturn else { return }
                 try manager.install(at: url)
             case .updateAvailable:
-                let alert = NSAlert(); alert.alertStyle = .informational
-                alert.messageText = L("message.workspace_update_available")
-                setWideMessage(L("workspace.update_prompt", ["path": url.path]), on: alert)
-                alert.addButton(withTitle: L("message.update_workspace")); alert.addButton(withTitle: L("message.later"))
-                if alert.runModal() == .alertFirstButtonReturn {
-                    guard !workshopRunning && !busy && !gameRunning else { throw SettingsError.invalid(L("error.close_running_tools")) }
-                    try manager.install(at: url)
+                if !manager.updateDismissed(at: url) {
+                    if confirmWorkspaceUpdate(url) {
+                        guard !workshopRunning && !busy && !gameRunning else { throw SettingsError.invalid(L("error.close_running_tools")) }
+                        try manager.install(at: url)
+                    } else { try manager.dismissUpdate(at: url) }
                 }
             case .current: break
             }
@@ -302,6 +300,28 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
             status = L("errors.prepare_workspace", ["error": error.localizedDescription])
             output = status; showOutput = true
         }
+    }
+    private func confirmWorkspaceUpdate(_ url: URL) -> Bool {
+        let alert = NSAlert(); alert.alertStyle = .informational
+        alert.messageText = L("message.workspace_update_available")
+        setWideMessage(L("workspace.update_prompt", ["path": url.path]), on: alert)
+        alert.addButton(withTitle: L("message.update_workspace")); alert.addButton(withTitle: L("message.later"))
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+    func updateWorkspace() {
+        do {
+            guard let root else { throw SettingsError.invalid(L("workspace.no_active")) }
+            guard !workshopRunning && !busy && !gameRunning else { throw SettingsError.invalid(L("error.close_running_tools")) }
+            let manager = try workspaceManager()
+            guard case .updateAvailable = try manager.state(at: root) else {
+                let alert = NSAlert(); alert.messageText = L("workspace.no_update"); alert.runModal(); return
+            }
+            guard confirmWorkspaceUpdate(root) else { try manager.dismissUpdate(at: root); return }
+            try manager.install(at: root)
+            showCatalog(try GameCatalog.load(workspace: root), at: root)
+            settingsError = ""
+            let alert = NSAlert(); alert.messageText = L("workspace.update_complete"); alert.runModal()
+        } catch { settingsError = error.localizedDescription; status = error.localizedDescription; output = status; showOutput = true }
     }
     func chooseProject() {
         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false
@@ -408,7 +428,7 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
         let process = Process(); process.executableURL = URL(fileURLWithPath: executable)
         var resolvedArguments = arguments
         let bundledScripts = ["scripts/workshop.sh", "scripts/run-game-macos.sh", "scripts/screenshot-retroarch-and-canvas-macos.sh", "scripts/screenshot-rgdsplus.sh"]
-        if let first = arguments.first, bundledScripts.contains(first), let resources = Bundle.main.resourceURL { resolvedArguments[0] = resources.appendingPathComponent("Workspace/\(first)").path }
+        if let first = arguments.first, bundledScripts.contains(first), let resources = Bundle.main.resourceURL { resolvedArguments[0] = resources.appendingPathComponent("Scripts/\(URL(fileURLWithPath: first).lastPathComponent)").path }
         process.arguments = resolvedArguments; process.currentDirectoryURL = root
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + (env["PATH"] ?? "")
@@ -693,6 +713,14 @@ struct ContentView: View {
                 if model.workshopRunning {
                     Label(L("ui.workshop_open", ["game": model.workshopGameName ?? L("ui.game")]), systemImage: "macwindow").font(.caption).foregroundStyle(.secondary)
                 }
+                if model.checks.live.contains(where: { $0.id == "outdated-profile" }) {
+                    HStack {
+                        Text(L("workspace.profile_incompatible")).foregroundStyle(.secondary)
+                        Spacer()
+                        Button(L("message.update_workspace")) { model.updateWorkspace() }
+                            .disabled(model.busy || model.workshopRunning || model.gameRunning)
+                    }.padding(12).background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+                }
                 Text(L("ui.game_tools")).font(.headline)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                     Button { model.filesGame = game } label: { tile(L("ui.open_files"), L("ui.layout_components_and_images"), "folder") }.buttonStyle(.plain)
@@ -940,8 +968,13 @@ struct ContentView: View {
             settingsRow(L("ui.retroarch"), \.retroarch, file: true)
             settingsRow(L("ui.retroarch_cores"), \.retroarch_cores)
             HStack { Text(L("ui.console_host")).frame(width: 125, alignment: .leading); TextField(L("ui.console_host"), text: $model.editingSettings.console_host).textFieldStyle(.roundedBorder) }
+            HStack { Button(L("ui.restore_defaults")) { model.editingSettings = .defaults }; Spacer() }
+            Divider().padding(.top, 4)
+            Text(L("workspace.advanced")).font(.headline)
+            Text(L("workspace.advanced_description")).foregroundStyle(.secondary)
+            HStack { Button(L("message.update_workspace")) { model.updateWorkspace() }; Spacer() }
             if !model.settingsError.isEmpty { Text(model.settingsError).foregroundStyle(.red).font(.caption) }
-            HStack { Button(L("ui.restore_defaults")) { model.editingSettings = .defaults }; Spacer(); Button(L("ui.cancel")) { model.settingsSheet = false }; Button(L("ui.save")) { model.saveSettings() }.keyboardShortcut(.defaultAction) }
+            HStack { Spacer(); Button(L("ui.cancel")) { model.settingsSheet = false }; Button(L("ui.save")) { model.saveSettings() }.keyboardShortcut(.defaultAction) }
         }.padding(24).frame(width: 720)
     }
 }

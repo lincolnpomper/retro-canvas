@@ -16,6 +16,22 @@ import Foundation
         try Data("{}".utf8).write(to: template.appendingPathComponent("profile/index.json"))
         try Data("script".utf8).write(to: template.appendingPathComponent("scripts/workshop.sh"))
         try fm.createDirectory(at: template.appendingPathComponent("workshop/sample-data"), withIntermediateDirectories: true)
+        let zip = temporary.appendingPathComponent("template.zip")
+        let zipProcess = Process(); zipProcess.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        zipProcess.arguments = ["-c", "-k", template.path, zip.path]
+        try zipProcess.run(); zipProcess.waitUntilExit()
+        precondition(zipProcess.terminationStatus == 0)
+        let identifier = try WorkspaceManager.contentID(at: template)
+        let archived = WorkspaceManager(template: zip, content: identifier)
+        let fromArchive = temporary.appendingPathComponent("from-archive")
+        try archived.install(at: fromArchive)
+        guard case .current = try archived.state(at: fromArchive) else { fatalError("archive installation") }
+        let rejected = WorkspaceManager(template: zip, content: String(repeating: "0", count: 64))
+        do { try rejected.install(at: temporary.appendingPathComponent("bad")); fatalError("invalid archive content accepted") } catch {}
+        try archived.dismissUpdate(at: fromArchive)
+        precondition(archived.updateDismissed(at: fromArchive))
+        try archived.install(at: fromArchive)
+        precondition(!archived.updateDismissed(at: fromArchive))
         let first = WorkspaceManager(template: template, content: "first")
         guard case .empty = try first.state(at: workspace) else { fatalError("new workspace") }
         try first.install(at: workspace)

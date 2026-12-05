@@ -41,17 +41,9 @@ struct RuntimeChecks: Equatable {
         let object = (try? Data(contentsOf: profile)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
         let capabilities = object?["capabilities"] as? [String: Any]
         let macos = capabilities?["macos"] as? [String: Any]
-        var gameTest = macos?["game_test"] as? Bool == true
-        // Workspaces installed before capabilities existed keep working when their identity
-        // matches the packaged profile. Explicit capability data always takes precedence.
-        if object?["capabilities"] == nil, let id = object?["id"] as? String, id == game.id,
-           let hash = object?["sha1"] as? String, let interpreter = object?["interpreter"] as? String {
-            let bundled = resources.appendingPathComponent("Workspace/profile/\(game.folder)/profile.json")
-            let reference = (try? Data(contentsOf: bundled)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
-            let refCapabilities = reference?["capabilities"] as? [String: Any]
-            let refMac = refCapabilities?["macos"] as? [String: Any]
-            gameTest = reference?["id"] as? String == id && (reference?["sha1"] as? String)?.lowercased() == hash.lowercased() &&
-                reference?["interpreter"] as? String == interpreter && refMac?["game_test"] as? Bool == true
+        let gameTest = macos?["game_test"] as? Bool == true
+        if capabilities == nil && object != nil {
+            checks.live.append(issue("outdated-profile", L("workspace.profile_incompatible")))
         }
         if !gameTest {
             checks.live.append(issue("live-profile", L("requirements.live_testing_is_not_available_for_this_game_yet")))
