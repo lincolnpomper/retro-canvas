@@ -11,20 +11,16 @@ layout. Decorative PNGs are selected by filename from `images/decorations/`;
 component artwork is organized separately in `images/components/`.
 These changes do not imply that the Windows editor has feature parity.
 
-Remaining practical candidates, recorded for future work only:
+Remaining practical candidate, recorded for future work only:
 
-1. **Optional canvas grid:** help inspect pixel spacing and alignment without
-   changing saved layout data or runtime rendering.
-2. **Keyboard movement:** move the selected item by one pixel with arrow keys
+1. **Keyboard movement:** move the selected item by one pixel with arrow keys
    and a documented larger step with Shift+arrows. Respect locked axes and
    container coordinates; never intercept keys while editing a text or number.
-3. **Component catalog search:** filter available components by name as catalogs
-   grow, preserving duplicate prevention.
 
 User-resizable columns, click-to-select on the canvas, and dragging remain
 explicitly deferred. Undo/redo is also future work, preferably built on the
 shared C++ editing core rather than duplicated in platform-specific models.
-None of these candidates is approved for implementation by this note.
+This candidate is not approved for implementation by this note.
 
 ## Goal
 
@@ -65,7 +61,7 @@ code rather than introducing a second interpretation of layout.json.
 |---|---|---|
 | Document | Parse, preserve and serialize layout data | Open/save dialogs and file access integration |
 | Editing | Add, remove, rename editor metadata, edit content and positions | Lists, text fields, steppers and buttons |
-| Catalog | Available items, stable identifiers and display-name policy | Searchable catalog and add popover |
+| Catalog | Available items, stable identifiers and display-name policy | Catalog and add popover |
 | Inspector | Editable properties, ranges and alignment restrictions | Controls, focus and error presentation |
 | Session | Selection identity, document revision and saved-state comparison | Selection highlighting and unsaved indicator |
 | History | Transactions, snapshots, undo/redo and grouping | Buttons and platform-standard shortcuts |
@@ -153,7 +149,6 @@ approximation with different layout rules.
 
 Add these progressively, without cluttering the default view:
 
-- Optional pixel grid that remains legible at the current integer scale.
 - Clear canvas boundary, selection bounds and position feedback.
 - Optional snapping and alignment guides, with an explicit bypass gesture.
 - Later: multi-selection, align/distribute and duplication, after single-item
@@ -175,7 +170,7 @@ to reach:
   until they become unusable.
 - Independent panel scrolling, with primary actions and add controls reachable.
 - Compact X/Y controls side by side where space permits.
-- A searchable + Add catalog organized around supported components, fixed text
+- An Add catalog organized around supported components, fixed text
   and decorative images. Show concise names with useful descriptions on demand.
 - Keep the actual text or image path in the selected item's inspector.
 - Give validation errors actionable item/field context without repeatedly
@@ -234,7 +229,7 @@ document until measurements justify a more complex approach.
    canvas, list and inspector.
 5. **Movement:** introduce keyboard nudging and integer-pixel dragging with
    cancellation, grouped history and coordinate-transform coverage.
-6. **Creative aids:** optional grid, snapping and guides; evaluate duplication,
+6. **Creative aids:** optional snapping and guides; evaluate duplication,
    multi-selection and alignment tools separately.
 
 Do not block small native presentation improvements on a large core rewrite.

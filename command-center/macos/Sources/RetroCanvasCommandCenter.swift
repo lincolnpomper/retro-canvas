@@ -337,7 +337,13 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     }
     func chooseFile(_ title: String, intoSave: Bool = false) {
         let panel = NSOpenPanel(); panel.message = title; panel.canChooseFiles = true; panel.canChooseDirectories = false
-        if panel.runModal() == .OK { gameSettingsError = ""; if intoSave { save = panel.url } else { rom = panel.url; verifyROM() } }
+        let directories = RecentGameDirectories()
+        let kind: RecentGameDirectories.Kind = intoSave ? .save : .rom
+        panel.directoryURL = directories.directory(for: kind)
+        if panel.runModal() == .OK, let url = panel.url {
+            directories.remember(file: url, kind: kind)
+            gameSettingsError = ""; if intoSave { save = url } else { rom = url; verifyROM() }
+        }
     }
     private func regularFile(_ url: URL) -> Bool {
         (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true && FileManager.default.isReadableFile(atPath: url.path)
@@ -728,12 +734,14 @@ struct ContentView: View {
                         .help(game.name).accessibilityAddTraits(.isHeader)
                     Text(game.system).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         .fixedSize()
+                    if workshop.editor?.profile != game.id && model.checks.workshopOnly {
+                        Text(L("ui.workshop_only")).font(.caption).foregroundStyle(.white).padding(8)
+                            .background(Color(red: 0.38, green: 0.37, blue: 0.31), in: Capsule())
+                    }
                     Spacer(minLength: 0)
                     if let editor = workshop.editor, editor.profile == game.id {
                         WorkshopEditorToolbar(model: editor, onOpenWindow: { model.openWorkshop(for: game) }, onClose: { workshop.editor = nil })
                             .fixedSize()
-                    } else if model.checks.workshopOnly {
-                        Text(L("ui.workshop_only")).font(.caption).padding(8).background(.quaternary, in: Capsule())
                     }
                 }
                 if workshop.editor?.profile != game.id {

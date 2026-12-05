@@ -10,6 +10,25 @@ import Foundation
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("retro-game-settings-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root.appendingPathComponent("profile/gba/demo"), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
+        let suite = "retro-recent-directories-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let directories = RecentGameDirectories(defaults: defaults)
+        let romDirectory = root.appendingPathComponent("roms/snes")
+        let saveDirectory = root.appendingPathComponent("saves/snes")
+        try FileManager.default.createDirectory(at: romDirectory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: saveDirectory, withIntermediateDirectories: true)
+        precondition(directories.directory(for: .rom) == nil && directories.directory(for: .save) == nil)
+        directories.remember(file: romDirectory.appendingPathComponent("game.sfc"), kind: .rom)
+        directories.remember(file: saveDirectory.appendingPathComponent("game.srm"), kind: .save)
+        let reopenedDirectories = RecentGameDirectories(defaults: UserDefaults(suiteName: suite)!)
+        precondition(reopenedDirectories.directory(for: .rom)?.path == romDirectory.path)
+        precondition(reopenedDirectories.directory(for: .save)?.path == saveDirectory.path)
+        try FileManager.default.removeItem(at: romDirectory)
+        precondition(reopenedDirectories.directory(for: .rom)?.path == romDirectory.deletingLastPathComponent().path)
+        try FileManager.default.removeItem(at: romDirectory.deletingLastPathComponent())
+        precondition(reopenedDirectories.directory(for: .rom)?.path == root.path)
+        precondition(reopenedDirectories.directory(for: .save)?.path == saveDirectory.path)
         let rom = root.appendingPathComponent("ROM test.gba"), save = root.appendingPathComponent("test save.srm")
         try Data("abc".utf8).write(to: rom); try Data("save".utf8).write(to: save)
         try #"{"id":"gba-demo","sha1":"a9993e364706816aba3e25717850c26c9cd0d89d"}"#.write(to: root.appendingPathComponent("profile/gba/demo/profile.json"), atomically: true, encoding: .utf8)
