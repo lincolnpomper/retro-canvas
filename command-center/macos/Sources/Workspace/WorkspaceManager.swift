@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import os
 
 struct WorkspaceMarker: Codable {
     let type: String
@@ -11,12 +12,34 @@ enum WorkspaceState {
     case empty, unrecognized, current, updateAvailable
 }
 
+struct WorkspaceInstallError: LocalizedError {
+    let underlying: Error
+    let incomplete: Bool
+    let backup: URL?
+
+    var errorDescription: String? {
+        let detail = underlying.localizedDescription
+        if let backup {
+            return L("workspace.install_failed_backup", ["error": detail, "path": backup.path])
+        }
+        if incomplete { return L("workspace.install_failed_partial", ["error": detail]) }
+        return L("workspace.install_failed_unchanged", ["error": detail])
+    }
+}
+
 struct WorkspaceManager {
     static let markerName = ".retro-canvas-workspace.json"
     static let managed = ["CMakeLists.txt", "profile", "workshop", "scripts", "src", "third_party", "tools", "tests"]
+    private static let logger = Logger(subsystem: "org.retrocanvas.commandcenter", category: "workspace")
     let template: URL
     let content: String
-    private let fm = FileManager.default
+    private let fm: FileManager
+
+    init(template: URL, content: String, fileManager: FileManager = .default) {
+        self.template = template
+        self.content = content
+        self.fm = fileManager
+    }
 
     func state(at workspace: URL) throws -> WorkspaceState {
         var directory: ObjCBool = false
@@ -92,6 +115,16 @@ struct WorkspaceManager {
 
     // Call only after the user approves replacing managed items in a non-empty folder.
     func install(at workspace: URL) throws {
+        do {
+            try installContent(at: workspace)
+        } catch {
+            let failure = error as? WorkspaceInstallError ?? WorkspaceInstallError(underlying: error, incomplete: false, backup: nil)
+            Self.logger.error("Workspace installation failed at \(workspace.path, privacy: .public): \(failure.localizedDescription, privacy: .public)")
+            throw failure
+        }
+    }
+
+    private func installContent(at workspace: URL) throws {
         let (sourceTemplate, temporary) = try extractedTemplate()
         defer { if temporary { try? fm.removeItem(at: sourceTemplate) } }
         let parent = workspace.deletingLastPathComponent()
@@ -109,21 +142,19 @@ struct WorkspaceManager {
         try encoder.encode(marker).write(to: stage.appendingPathComponent(Self.markerName), options: .atomic)
         try fm.createDirectory(at: workspace, withIntermediateDirectories: true)
         let backup = workspace.appendingPathComponent(".retro-canvas-backups/\(UUID().uuidString)")
-        var movedOld: [String] = []; var movedNew: [String] = []
+        var movedOld = false; var movedNew = false
         do {
             for name in Self.managed + [Self.markerName] {
                 let target = workspace.appendingPathComponent(name)
                 if fm.fileExists(atPath: target.path) {
                     try fm.createDirectory(at: backup, withIntermediateDirectories: true)
-                    try fm.moveItem(at: target, to: backup.appendingPathComponent(name)); movedOld.append(name)
+                    try fm.moveItem(at: target, to: backup.appendingPathComponent(name)); movedOld = true
                 }
-                try fm.moveItem(at: stage.appendingPathComponent(name), to: target); movedNew.append(name)
+                try fm.moveItem(at: stage.appendingPathComponent(name), to: target); movedNew = true
             }
             try? fm.removeItem(at: workspace.appendingPathComponent(".retro-canvas-dismissed-update.json"))
         } catch {
-            for name in movedNew.reversed() { try? fm.removeItem(at: workspace.appendingPathComponent(name)) }
-            for name in movedOld.reversed() { try? fm.moveItem(at: backup.appendingPathComponent(name), to: workspace.appendingPathComponent(name)) }
-            throw error
+            throw WorkspaceInstallError(underlying: error, incomplete: movedOld || movedNew, backup: movedOld ? backup : nil)
         }
     }
 }

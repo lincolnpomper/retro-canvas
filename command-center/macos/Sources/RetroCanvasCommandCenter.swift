@@ -8,96 +8,6 @@ private let retroAccent = Color(nsColor: NSColor(name: nil) { appearance in
         : NSColor(red: 0.34, green: 0.27, blue: 0.56, alpha: 1)
 })
 
-struct CatalogWarning: Decodable, Hashable {
-    let code: String
-    let path: String
-    var message: String { L("catalog.\(code)", ["path": path]) }
-}
-
-struct GameCatalog: Decodable {
-    struct Entry: Decodable {
-        let id: String
-        let title: String
-        let system: String
-        let initials: String?
-        let layout: String?
-        let sample: String?
-        let warnings: [CatalogWarning]
-        let missing_files: [String]
-        let workshopReady: Bool
-        let liveAssetsReady: Bool
-        enum CodingKeys: String, CodingKey {
-            case id, title, system, initials, layout, sample, warnings, missing_files
-            case workshopReady = "workshop_ready", liveAssetsReady = "live_assets_ready"
-        }
-    }
-    let version: Int
-    let games: [Entry]
-
-    static func load(workspace: URL, gameID: String? = nil,
-                     executable: URL? = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli")) throws -> [Game] {
-        guard let executable else { throw SettingsError.invalid(L("catalog.unavailable")) }
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = ["--workspace", workspace.path, "catalog", "--json"] + (gameID.map { ["--game", $0] } ?? [])
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = output
-        try process.run()
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationReason == .exit, process.terminationStatus == 0 else {
-            let detail = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            throw SettingsError.invalid(detail.isEmpty ? L("catalog.unavailable") : detail)
-        }
-        let catalog = try JSONDecoder().decode(Self.self, from: data)
-        guard catalog.version == 1 else { throw SettingsError.invalid(L("catalog.unavailable")) }
-        return catalog.games.map {
-            Game(id: $0.id, layout: $0.layout ?? "", initials: $0.initials, title: $0.title, catalogSystem: $0.system,
-                 warnings: $0.warnings, missingFiles: $0.missing_files, workshopReady: $0.workshopReady, liveAssetsReady: $0.liveAssetsReady, sample: $0.sample)
-        }
-    }
-}
-
-struct Game: Identifiable, Hashable {
-    let id: String
-    let layout: String
-    let initials: String
-    private let title: String?
-    private let catalogSystem: String?
-    let warnings: [CatalogWarning]
-    let missingFiles: [String]
-    let workshopReady: Bool
-    let liveAssetsReady: Bool
-    let sample: String?
-    init(id: String, layout: String, initials: String? = nil, title: String? = nil, catalogSystem: String? = nil,
-         warnings: [CatalogWarning] = [], missingFiles: [String] = [], workshopReady: Bool = true, liveAssetsReady: Bool = true, sample: String? = nil) {
-        self.id = id
-        self.layout = layout
-        self.title = title
-        self.catalogSystem = catalogSystem
-        self.warnings = warnings
-        self.missingFiles = missingFiles
-        self.workshopReady = workshopReady
-        self.liveAssetsReady = liveAssetsReady
-        self.sample = sample
-        let derived = id.split(separator: "-").dropFirst().prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
-        self.initials = initials ?? (derived.isEmpty ? "RC" : derived)
-    }
-    var name: String {
-        if let title { return title }
-        return id.split(separator: "-").dropFirst().map { part in
-            switch part.lowercased() {
-            case "snes": return "SNES"
-            case "gba": return "GBA"
-            default: return part.capitalized
-            }
-        }.joined(separator: " ")
-    }
-    var system: String { catalogSystem ?? (id.hasPrefix("snes-") ? "SNES" : id.hasPrefix("gba-") ? "GBA" : String(id.split(separator: "-").first ?? "GAME").uppercased()) }
-    var folder: String { (layout as NSString).deletingLastPathComponent }
-}
-
 struct CaptureResult: Identifiable {
     let id = UUID()
     let top: URL
@@ -137,13 +47,6 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     @Published var games: [Game] = []
     @Published var selected: Game?
     @Published var systemFilter = "All Systems"
-    var filteredGames: [Game] {
-        systemFilter == "All Systems" ? games : games.filter { $0.system == systemFilter }
-    }
-    func applySystemFilter() {
-        if let selected, filteredGames.contains(selected) { return }
-        selected = nil
-    }
     @Published var output = ""
     @Published var status = L("message.choose_your_retro_canvas_project_folder_to_begin")
     @Published var running = false
@@ -168,9 +71,9 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     @Published var settingsSheet = false
     @Published var settingsError = ""
     @Published var checks = RuntimeChecks()
-    @Published private(set) var checkedGame: Game?
-    @Published private(set) var catalogCheckError: String?
-    @Published private var catalogWarningsByGame: [String: [CatalogWarning]] = [:]
+    @Published var checkedGame: Game?
+    @Published var catalogCheckError: String?
+    @Published var catalogWarningsByGame: [String: [CatalogWarning]] = [:]
     @Published var rom: URL?
     @Published var romStatus = ""
     @Published var romValid = false
@@ -208,152 +111,12 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
         }
         if finish && !gameOutputBuffer.isEmpty { output += displayLine(String(decoding: gameOutputBuffer, as: UTF8.self)); gameOutputBuffer.removeAll() }
     }
-    func catalogWarnings(for game: Game) -> [CatalogWarning] {
-        catalogWarningsByGame[game.id] ?? game.warnings
-    }
-
-    func recheckRequirements(executable: URL? = SettingsBackend.executable) {
-        checkedGame = nil; catalogCheckError = nil; checks = RuntimeChecks()
-        guard let game = selected, !game.layout.isEmpty, let root, let resources = Bundle.main.resourceURL else { return }
-        do {
-            guard let current = try GameCatalog.load(workspace: root, gameID: game.id, executable: executable).first else {
-                throw SettingsError.invalid(L("catalog.refresh_required"))
-            }
-            catalogWarningsByGame[game.id] = current.warnings
-            guard current.layout == game.layout else { throw SettingsError.invalid(L("catalog.refresh_required")) }
-            checkedGame = current
-            checks = RuntimeChecks.evaluate(game: current, workspace: root, settings: settings, resources: resources,
-                                            ssh: CommandAvailability.hasCommand("ssh"))
-        } catch { catalogCheckError = error.localizedDescription }
-    }
-    var workshopReady: Bool { checkedGame?.workshopReady == true && checks.workshop.isEmpty }
-    var liveReady: Bool { checkedGame?.liveAssetsReady == true && checks.live.isEmpty }
-    func attention(for game: Game) -> GameAttention {
-        GameAttention(game: game, warnings: catalogWarnings(for: game), missingFiles: checkedGame?.id == game.id ? checkedGame!.missingFiles : game.missingFiles, catalogError: catalogCheckError, checks: checks)
-    }
-    private var shouldPrepareWorkspace = true
+    var shouldPrepareWorkspace = true
     init(initializeWorkspace: Bool = true) {
         shouldPrepareWorkspace = initializeWorkspace
         guard initializeWorkspace else { return }
         do { settings = try AppSettings.read() }
         catch { status = L("errors.read_settings", ["error": error.localizedDescription]); output = status; showOutput = true; shouldPrepareWorkspace = false }
-    }
-    func prepareInitialWorkspace() {
-        guard shouldPrepareWorkspace else { return }
-        shouldPrepareWorkspace = false
-        editingSettings = settings
-        activateWorkspace()
-    }
-    private func workspaceManager() throws -> WorkspaceManager {
-        guard let resources = Bundle.main.resourceURL else { throw SettingsError.invalid(L("error.app_resources_missing")) }
-        let template = resources.appendingPathComponent("workspace-template.zip")
-        let content = try String(contentsOf: resources.appendingPathComponent("WorkspaceContentID.txt"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !content.isEmpty else { throw SettingsError.invalid(L("error.workspace_identifier_missing")) }
-        return WorkspaceManager(template: template, content: content)
-    }
-    private func setWideMessage(_ text: String, on alert: NSAlert) {
-        let width: CGFloat = 460
-        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        let height = ceil((text as NSString).boundingRect(
-            with: NSSize(width: width, height: .greatestFiniteMagnitude),
-            options: [.usesLineFragmentOrigin, .usesFontLeading],
-            attributes: [.font: font]
-        ).height)
-        let label = NSTextField(wrappingLabelWithString: text)
-        label.font = font
-        label.frame = NSRect(x: 0, y: 0, width: width, height: height + 4)
-        alert.accessoryView = label
-    }
-    private func activateWorkspace() {
-        do {
-            try editingSettings.validate()
-            if workshopRunning && editingSettings.workspace != settings.workspace {
-                throw SettingsError.invalid(L("error.close_workshop"))
-            }
-            let url = URL(fileURLWithPath: editingSettings.workspace, isDirectory: true)
-            let manager = try workspaceManager()
-            switch try manager.state(at: url) {
-            case .empty:
-                try manager.install(at: url)
-            case .unrecognized:
-                let alert = NSAlert(); alert.alertStyle = .warning
-                alert.messageText = L("message.this_folder_already_contains_files")
-                setWideMessage(L("workspace.unrecognized", ["path": url.path]), on: alert)
-                alert.addButton(withTitle: L("message.use_this_folder")); alert.addButton(withTitle: L("message.choose_another")); alert.addButton(withTitle: L("ui.cancel"))
-                let response = alert.runModal()
-                if response == .alertSecondButtonReturn { settingsSheet = false; chooseProject(); return }
-                guard response == .alertFirstButtonReturn else { return }
-                try manager.install(at: url)
-            case .updateAvailable:
-                if !manager.updateDismissed(at: url) {
-                    if confirmWorkspaceUpdate(url) {
-                        guard !workshopRunning && !busy && !gameRunning else { throw SettingsError.invalid(L("error.close_running_tools")) }
-                        try manager.install(at: url)
-                    } else { try manager.dismissUpdate(at: url) }
-                }
-            case .current: break
-            }
-            let entries = try GameCatalog.load(workspace: url)
-            try editingSettings.save(); settings = editingSettings; settingsSheet = false; showCatalog(entries, at: url)
-        } catch {
-            settingsError = error.localizedDescription
-            status = L("errors.prepare_workspace", ["error": error.localizedDescription])
-            output = status; showOutput = true
-        }
-    }
-    private func confirmWorkspaceUpdate(_ url: URL) -> Bool {
-        let alert = NSAlert(); alert.alertStyle = .informational
-        alert.messageText = L("message.workspace_update_available")
-        setWideMessage(L("workspace.update_prompt", ["path": url.path]), on: alert)
-        alert.addButton(withTitle: L("message.update_workspace")); alert.addButton(withTitle: L("message.later"))
-        return alert.runModal() == .alertFirstButtonReturn
-    }
-    func updateWorkspace() {
-        do {
-            guard let root else { throw SettingsError.invalid(L("workspace.no_active")) }
-            guard !workshopRunning && !busy && !gameRunning else { throw SettingsError.invalid(L("error.close_running_tools")) }
-            let manager = try workspaceManager()
-            guard case .updateAvailable = try manager.state(at: root) else {
-                let alert = NSAlert(); alert.messageText = L("workspace.no_update"); alert.runModal(); return
-            }
-            guard confirmWorkspaceUpdate(root) else { try manager.dismissUpdate(at: root); return }
-            try manager.install(at: root)
-            showCatalog(try GameCatalog.load(workspace: root), at: root)
-            settingsError = ""
-            let alert = NSAlert(); alert.messageText = L("workspace.update_complete"); alert.runModal()
-        } catch { settingsError = error.localizedDescription; status = error.localizedDescription; output = status; showOutput = true }
-    }
-    func chooseProject() {
-        let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false
-        panel.message = L("ui.choose_workspace_folder")
-        if panel.runModal() == .OK, let url = panel.url {
-            editingSettings = settings; editingSettings.workspace = url.path; saveSettings()
-        }
-    }
-    func showSettings() { editingSettings = settings; settingsError = ""; settingsSheet = true }
-    func pickSetting(_ key: WritableKeyPath<AppSettings, String>, file: Bool = false) {
-        let panel = NSOpenPanel(); panel.canChooseDirectories = !file; panel.canChooseFiles = file
-        if panel.runModal() == .OK, let url = panel.url {
-            let executable = file && url.pathExtension.lowercased() == "app" ? Bundle(url: url)?.executableURL : nil
-            editingSettings[keyPath: key] = (executable ?? url).path
-        }
-    }
-    func saveSettings() {
-        activateWorkspace()
-    }
-    func load(_ url: URL) {
-        do {
-            showCatalog(try GameCatalog.load(workspace: url), at: url)
-        } catch { status = L("errors.open_project", ["error": error.localizedDescription]); showOutput = true; output = status }
-    }
-    private func showCatalog(_ entries: [Game], at url: URL) {
-        catalogWarningsByGame.removeAll()
-        root = url
-        games = entries.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        selected = games.first(where: { $0.id == selected?.id })
-        applySystemFilter()
-        recheckRequirements()
-        status = L("status.project_loaded", ["count": String(entries.count)])
     }
     func chooseFile(_ title: String, intoSave: Bool = false) {
         let panel = NSOpenPanel(); panel.message = title; panel.canChooseFiles = true; panel.canChooseDirectories = false
@@ -582,7 +345,7 @@ struct ContentView: View {
         NavigationSplitView {
             VStack(alignment: .leading, spacing: 10) {
                 HStack { Text(L("ui.games")).font(.caption.weight(.semibold)).foregroundStyle(.secondary); Spacer(); Button(action: { if let root = model.root { model.load(root) } }) { Image(systemName: "arrow.clockwise") }.help(L("ui.refresh_games")).disabled(model.root == nil) }
-                gameList
+                GameCatalogList(model: model, editingProfile: workshop.editor?.profile)
                     // Closing the editor first lets it confirm discarding unsaved edits.
                     .disabled(workshop.editor != nil)
                     .help(workshop.editor != nil ? L("workshop.close_to_switch_games") : "")
@@ -627,7 +390,7 @@ struct ContentView: View {
         .sheet(item: $model.captureResult) { result in captureResultDialog(result) }
         .sheet(item: $model.sessionsGame) { game in SessionManagementView(model: model, game: game) }
         .sheet(item: $model.filesGame) { game in openFilesDialog(game) }
-        .sheet(isPresented: $model.settingsSheet) { settingsDialog }
+        .sheet(isPresented: $model.settingsSheet) { SettingsView(model: model) }
         .onAppear { model.prepareInitialWorkspace(); model.loadGameTestPreference(); validation.select(workspace: model.root, game: model.selected) }
         .onChange(of: model.root) { model.loadGameTestPreference(); validation.select(workspace: model.root, game: model.selected) }
         .onChange(of: validation.state) { if validation.state == .validating { model.recheckRequirements() } }
@@ -637,63 +400,6 @@ struct ContentView: View {
     private var settingsAction: (() -> Void)? {
         guard !model.busy, !model.settingsSheet, workshop.editor == nil else { return nil }
         return { model.showSettings() }
-    }
-
-    private var gameList: some View {
-        let gamesBySystem = Dictionary(grouping: model.filteredGames, by: \.system)
-        return List(selection: $model.selected) {
-            if model.systemFilter == "All Systems" {
-                ForEach(gamesBySystem.keys.sorted(), id: \.self) { system in
-                    Section {
-                        ForEach(gamesBySystem[system, default: []], content: gameRow)
-                    } header: {
-                        Text(verbatim: system)
-                    }
-                }
-            } else {
-                ForEach(model.filteredGames, content: gameRow)
-            }
-        }.listStyle(.sidebar)
-    }
-
-    private func gameRow(_ game: Game) -> some View {
-        let warnings = model.catalogWarnings(for: game)
-        let editing = workshop.editor?.profile == game.id
-        let locked = workshop.editor != nil && !editing
-        return HStack(spacing: 10) {
-            GameBadge(initials: game.initials)
-            Text(verbatim: game.name)
-                .fontWeight(.medium)
-                .lineLimit(2)
-                .truncationMode(.tail)
-                .fixedSize(horizontal: false, vertical: true)
-            if !warnings.isEmpty {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.black)
-                    .frame(width: 20, height: 20)
-                    .background(Color(red: 1, green: 0.76, blue: 0.23), in: Circle())
-                    .accessibilityHidden(true)
-            }
-            if editing {
-                Spacer(minLength: 0)
-                Image(systemName: "pencil")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color(nsColor: .labelColor))
-                    .help(L("workshop.editing"))
-                    .accessibilityHidden(true)
-            }
-        }
-        .padding(.vertical, 3)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .opacity(locked ? 0.4 : 1)
-        .animation(.easeInOut(duration: 0.2), value: locked)
-        .help(locked ? L("workshop.close_to_switch_games") : game.name)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(verbatim: game.name))
-        .accessibilityValue(Text(editing ? L("workshop.editing") : ""))
-        .accessibilityHint(Text(warnings.isEmpty ? "" : L("catalog.warning_title")))
-        .tag(game)
     }
 
     func gameView(_ game: Game, detailWidth: CGFloat, showsWorkshopArtwork: Bool) -> some View {
@@ -955,102 +661,9 @@ struct ContentView: View {
             Button(L("ui.open_image")) { NSWorkspace.shared.open(url) }.buttonStyle(.link)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
-    func settingsRow(_ label: String, _ key: WritableKeyPath<AppSettings, String>, file: Bool = false) -> some View {
-        HStack { Text(label).frame(width: 125, alignment: .leading); TextField(label, text: Binding(get: { model.editingSettings[keyPath: key] }, set: { model.editingSettings[keyPath: key] = $0 })).textFieldStyle(.roundedBorder); Button(L("ui.choose")) { model.pickSetting(key, file: file) } }
-    }
-    var settingsDialog: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(L("ui.settings_2")).font(.title2.bold())
-            Text(L("ui.these_settings_are_shared_with_the_command_line_tools_changi")).foregroundStyle(.secondary)
-            settingsRow(L("ui.workspace"), \.workspace)
-            settingsRow(L("ui.test_sessions"), \.test_sessions)
-            settingsRow(L("ui.screenshots"), \.screenshots)
-            settingsRow(L("ui.retroarch"), \.retroarch, file: true)
-            settingsRow(L("ui.retroarch_cores"), \.retroarch_cores)
-            HStack { Text(L("ui.console_host")).frame(width: 125, alignment: .leading); TextField(L("ui.console_host"), text: $model.editingSettings.console_host).textFieldStyle(.roundedBorder) }
-            HStack { Button(L("ui.restore_defaults")) { model.editingSettings = .defaults }; Spacer() }
-            Divider().padding(.top, 4)
-            Text(L("workspace.advanced")).font(.headline)
-            Text(L("workspace.advanced_description")).foregroundStyle(.secondary)
-            HStack { Button(L("message.update_workspace")) { model.updateWorkspace() }; Spacer() }
-            if !model.settingsError.isEmpty { Text(model.settingsError).foregroundStyle(.red).font(.caption) }
-            HStack { Spacer(); Button(L("ui.cancel")) { model.settingsSheet = false }; Button(L("ui.save")) { model.saveSettings() }.keyboardShortcut(.defaultAction) }
-        }.padding(24).frame(width: 720)
-    }
+
 }
 
-@MainActor final class SessionListState: ObservableObject {
-    @Published var sessions: [SavedSession] = []
-    @Published var selected: Set<String> = []
-    @Published var errorMessage = ""
-    @Published var confirmDeletion = false
-    func refresh(_ manager: SessionManagement) {
-        do { sessions = try manager.list(); selected = []; errorMessage = "" }
-        catch { sessions = []; selected = []; errorMessage = error.localizedDescription }
-    }
-    func deleteSelected(_ manager: SessionManagement) {
-        do { try manager.trash(sessions.filter { selected.contains($0.id) }); refresh(manager) }
-        catch { let message = error.localizedDescription; refresh(manager); errorMessage = message }
-    }
-}
-
-struct SessionManagementView: View {
-    @ObservedObject var model: Center
-    let game: Game
-    @Environment(\.dismiss) private var dismiss
-    @StateObject private var state = SessionListState()
-
-    private var manager: SessionManagement {
-        SessionManagement(root: URL(fileURLWithPath: model.settings.test_sessions, isDirectory: true), gameID: game.id,
-                          activePath: model.gameRunning ? model.gameSessionPath : nil,
-                          gameStarting: model.gameRunning && model.gameSessionPath == nil,
-                          cli: Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli"))
-    }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(L("ui.manage_test_sessions")).font(.title2.bold())
-            Text(game.name).font(.headline)
-            Text(L("ui.saved_test_sessions_for_this_game_moving_a_session_to_trash_"))
-                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if !state.errorMessage.isEmpty {
-                Label(state.errorMessage, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-            }
-            if state.sessions.isEmpty {
-                ContentUnavailableView(L("ui.no_test_sessions"), systemImage: "clock", description: Text(L("ui.run_a_game_test_to_create_a_session")))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                List(state.sessions) { session in
-                    HStack(spacing: 12) {
-                        Toggle(L("ui.select_session"), isOn: Binding(get: { state.selected.contains(session.id) }, set: { checked in
-                            if checked { state.selected.insert(session.id) } else { state.selected.remove(session.id) }
-                        })).labelsHidden().disabled(session.isActive)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(session.date.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? session.url.lastPathComponent).fontWeight(.medium)
-                            Text(session.isActive ? L("sessions.running") : (session.hasSave ? L("sessions.save_available") : L("sessions.no_save")))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button(L("ui.show_in_finder")) { NSWorkspace.shared.activateFileViewerSelecting([session.url]) }.buttonStyle(.link)
-                    }.padding(.vertical, 4)
-                }
-            }
-            HStack {
-                Button(L("ui.refresh")) { state.refresh(manager) }
-                Button(L("ui.move_to_trash")) { state.confirmDeletion = true }.disabled(state.selected.isEmpty)
-                Spacer()
-                Button(L("ui.done")) { dismiss() }.keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(24).frame(width: 650, height: 510)
-        .onAppear { state.refresh(manager) }
-        .onChange(of: model.gameRunning) { state.refresh(manager) }
-        .onChange(of: model.gameSessionPath) { state.refresh(manager) }
-        .confirmationDialog(L("ui.move_selected_sessions_to_trash"), isPresented: $state.confirmDeletion, titleVisibility: .visible) {
-            Button(L("sessions.move_count", ["count": String(state.selected.count)]), role: .destructive) { state.deleteSelected(manager) }
-            Button(L("ui.cancel"), role: .cancel) {}
-        } message: { Text(L("ui.their_copied_roms_saves_captures_and_logs_will_move_to_trash")) }
-    }
-}
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }

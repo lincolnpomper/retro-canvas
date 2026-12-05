@@ -174,11 +174,12 @@ replaces `profile` and `workshop`, including edits within those folders, and
 moves their previous contents into a uniquely named folder under
 `.retro-canvas-backups`. Layout projects, sessions, screenshots and unrelated
 files remain in place. Close Workshop and game tests before updating. If an
-error occurs during the update, the app attempts to restore the old folders.
-If the app is interrupted while replacing them, it attempts recovery before
-opening the workspace again; partially installed folders are retained under
-`interrupted-new` in the backup. If the recovery record or backup is damaged,
-the app reports an error and the files require manual inspection.
+update fails, an alert identifies any backup containing moved files and warns
+when the workspace may be incomplete. Changes are not automatically undone;
+inspect the backup before retrying. Failures are recorded as JSON lines in
+`%APPDATA%\Retro Canvas\logs\workspace.log`; the alert also reports log-write
+failures. Interrupted updates created by older versions are still recovered from
+their existing recovery journal before the workspace is opened.
 
 ## Use the preview
 

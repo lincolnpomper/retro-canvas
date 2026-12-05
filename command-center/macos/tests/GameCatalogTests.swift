@@ -58,6 +58,15 @@ import Foundation
         center.selected = other
         center.recheckRequirements(executable: cli)
         precondition(center.catalogWarnings(for: game).isEmpty, "A successful recheck must clear the old warning")
+        let oldSelection = Game(id: "gba-sample", layout: "", title: "Old")
+        let updatedSelection = Game(id: "gba-sample", layout: "", title: "New")
+        let additional = Game(id: "snes-another", layout: "", title: "Another")
+        center.selected = oldSelection
+        center.showCatalog([updatedSelection, additional], at: workspace)
+        precondition(center.root == workspace && center.selected == updatedSelection)
+        precondition(center.games.map(\.name) == ["Another", "New"])
+        center.showCatalog([additional], at: workspace)
+        precondition(center.selected == nil, "A removed selection must be cleared on refresh")
         print("PASS: catalog warnings persist across selection and clear after repair")
     }
 }

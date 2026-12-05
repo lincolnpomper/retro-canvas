@@ -289,40 +289,30 @@ void updateDesignerWorkspace(const fs::path& source, const fs::path& workspace) 
     if (!workspace.is_absolute() || reparse(workspace) || !validDesignerWorkspace(workspace)) throw std::runtime_error("Workspace must be a regular valid folder.");
     UpdateLock lock(workspace);
     if (recoverUpdate(workspace)) throw std::runtime_error("An interrupted workspace update was restored. Please try updating again.");
-    const auto backups = workspace / L".retro-canvas-backups";
-    if (fs::exists(backups) && (reparse(backups) || !fs::is_directory(backups))) throw std::runtime_error("Workspace backup location is not a regular folder.");
-    const auto stage = workspace.parent_path() / (L".retro-canvas-update-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()));
-    createDesignerWorkspace(source, stage);
-    fs::create_directories(backups);
-    const auto backup = backups / stage.filename();
-    if (!fs::create_directory(backup)) { fs::remove_all(stage); throw std::runtime_error("Cannot create workspace backup."); }
-    nlohmann::json old = nlohmann::json::array();
-    for (const auto* name : managedItems) old.push_back(fs::exists(workspace / name));
-    const auto backupUtf8 = backup.filename().u8string();
-    const auto journal = nlohmann::json{{"version", 1}, {"backup", std::string(backupUtf8.begin(), backupUtf8.end())}, {"old", old}}.dump();
-    const auto journalPath = workspace / journalName;
-    HANDLE file = CreateFileW(journalPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_HIDDEN | FILE_FLAG_WRITE_THROUGH, nullptr);
-    if (file == INVALID_HANDLE_VALUE) { fs::remove_all(stage); throw std::runtime_error("Could not create workspace recovery journal."); }
-    DWORD written = 0;
-    const bool journalWritten = WriteFile(file, journal.data(), static_cast<DWORD>(journal.size()), &written, nullptr) && written == journal.size() && FlushFileBuffers(file);
-    CloseHandle(file);
-    if (!journalWritten) { DeleteFileW(journalPath.c_str()); fs::remove_all(stage); throw std::runtime_error("Could not write workspace recovery journal."); }
+    fs::path stage, backup;
+    bool stageCreated = false, movedOld = false, movedNew = false;
     try {
+        const auto backups = workspace / L".retro-canvas-backups";
+        if (fs::exists(backups) && (reparse(backups) || !fs::is_directory(backups))) throw std::runtime_error("Workspace backup location is not a regular folder.");
+        stage = workspace.parent_path() / (L".retro-canvas-update-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64()));
+        createDesignerWorkspace(source, stage);
+        stageCreated = true;
+        fs::create_directories(backups);
+        backup = backups / stage.filename();
+        if (!fs::create_directory(backup)) throw std::runtime_error("Cannot create workspace backup.");
         for (auto name : managedItems) {
             const auto target = workspace / name;
             if (fs::exists(target)) {
                 if (reparse(target)) throw std::runtime_error("Managed workspace item is a link.");
                 fs::rename(target, backup / name);
+                movedOld = true;
             }
             fs::rename(stage / name, target);
+            movedNew = true;
         }
-    } catch (...) {
-        bool restored = true;
-        try { recoverUpdate(workspace); } catch (...) { restored = false; }
-        std::error_code ec; fs::remove_all(stage, ec);
-        if (!restored) throw std::runtime_error("Workspace update failed and recovery was incomplete. Restore files from .retro-canvas-backups.");
-        throw;
+    } catch (const std::exception& error) {
+        if (stageCreated) { std::error_code ec; fs::remove_all(stage, ec); }
+        throw WorkspaceUpdateError(error.what(), movedOld || movedNew, movedOld ? backup : fs::path{});
     }
-    if (!DeleteFileW(journalPath.c_str())) throw std::runtime_error("Could not finish workspace update; recovery will run on the next launch.");
     std::error_code ec; fs::remove_all(stage, ec);
 }

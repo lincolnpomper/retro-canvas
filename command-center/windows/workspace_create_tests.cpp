@@ -70,15 +70,31 @@ int main() {
         if (!foundBackup) throw std::runtime_error("Update did not back up the previous layout.");
         fs::remove(destination / L".retro-canvas-workspace.json");
         if (!workspaceUpdateAvailable(source, destination)) throw std::runtime_error("Unmarked workspace was not offered an update.");
+        std::ofstream(destination / L"profile/game/layout.json") << "before failure";
         HANDLE locked = CreateFileW((destination / L"workshop").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
                                     nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
         if (locked == INVALID_HANDLE_VALUE) throw std::runtime_error("Could not lock test directory.");
-        rejected = false;
-        try { updateDesignerWorkspace(source, destination); } catch (...) { rejected = true; }
+        rejected = false; fs::path failedBackup;
+        try { updateDesignerWorkspace(source, destination); }
+        catch (const WorkspaceUpdateError& error) {
+            rejected = error.incomplete();
+            failedBackup = error.backup();
+        }
         CloseHandle(locked);
-        if (!rejected || !fs::exists(destination / L"profile/game/layout.json") || !fs::exists(destination / L"workshop/sample-data/game.json"))
-            throw std::runtime_error("Failed update did not restore managed folders.");
-        // Simulate termination after the old profile was moved and a new one installed.
+        std::ifstream previousProfile(failedBackup / L"profile/game/layout.json");
+        std::string previous; std::getline(previousProfile, previous);
+        std::ifstream newProfile(destination / L"profile/game/layout.json");
+        std::string updated; std::getline(newProfile, updated);
+        previousProfile.close(); newProfile.close();
+        if (!rejected || failedBackup.empty() || previous != "before failure" || updated != "newer layout" ||
+            !fs::exists(destination / L"workshop/sample-data/game.json") ||
+            fs::exists(destination / L".retro-canvas-update.json"))
+            throw std::runtime_error("Failed update did not preserve its backup and partial changes.");
+        rejected = false;
+        try { updateDesignerWorkspace(root / L"missing", destination); }
+        catch (const WorkspaceUpdateError& error) { rejected = !error.incomplete() && error.backup().empty(); }
+        if (!rejected) throw std::runtime_error("An early failure was reported as a partial update.");
+        // Simulate an interrupted update created by an older application version.
         const auto interrupted = destination / L".retro-canvas-backups/.retro-canvas-update-test";
         fs::create_directories(interrupted);
         fs::rename(destination / L"profile", interrupted / L"profile");

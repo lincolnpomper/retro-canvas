@@ -10,11 +10,20 @@ consolidation plan.
 
 The [shared contracts](shared/CONTRACTS.md) document CLI messages, game capabilities, settings and sessions for the macOS and Windows interfaces. Interface text is maintained in the shared [English catalog](localization/en.json); macOS bundles it with the app.
 
+For development, workspace, settings, catalog and saved-session code is
+grouped under `macos/Sources/{Workspace,Settings,Catalog,Sessions}/` and the
+corresponding `windows/{Workspace,Settings,Catalog,Sessions}/` directories.
+Platform interfaces and filesystem integrations remain native; common rules
+live in `src/cli`. macOS tests remain under `macos/tests/`, and Windows tests
+remain next to the Windows source directories.
+
 The macOS Command Center is a native SwiftUI application. Its default workspace is `~/Documents/Retro-Canvas`, alongside the existing `testing/` and `screenshots/` folders. On first launch it installs the starter files bundled in the app. If the folder is nonempty and unrecognized, the app asks before replacing matching items, or lets you choose another folder. `.retro-canvas-workspace.json` identifies the workspace and its bundled content version.
 
 Command Center follows the macOS appearance in **System Settings > Appearance**. With **Auto** selected, the app switches between Light and Dark when macOS does, without a restart or an app-specific schedule.
 
-The app includes the Retro Canvas preview executable and its SDL and Lua libraries; Workshop and game sessions do not need a checkout, Homebrew or a compiler. When the bundled workspace changes, the app offers an update. Accepting replaces the managed game and tool folders with the bundled versions and backs up the previous versions in the workspace's `.retro-canvas-backups/` folder. Screenshots, test sessions and other unrelated files are not replaced. Choose Later to keep using the current workspace; the update will be offered again on launch. Close running tools before updating. Use Settings to select a different workspace.
+The app includes the Retro Canvas preview executable and its SDL and Lua libraries; Workshop and game sessions do not need a checkout, Homebrew or a compiler. When the bundled workspace changes, the app offers an update. Accepting replaces the managed game and tool folders with the bundled versions and backs up the previous versions in the workspace's `.retro-canvas-backups/` folder. Screenshots, test sessions and other unrelated files are not replaced. Choose Later to keep using the current workspace; the same update is not offered again until the bundled content changes, but can be started from Settings > Advanced. Close running tools before updating. Use Settings to select a different workspace.
+
+If a workspace installation or update fails, an alert explains whether the workspace may be incomplete and identifies any backup containing moved files. Changes are not automatically undone; inspect the backup before retrying. Failures are also recorded in the macOS unified log under subsystem `org.retrocanvas.commandcenter`, category `workspace`.
 
 The installer includes the files from the repository checkout used to build it. A release installer can therefore include new games and tool fixes from that release; the app does not download updates from GitHub. Existing settings that point to an older `Command-Center` workspace are retained. Such a folder has no marker until explicitly initialized, so review and back up any work before choosing to replace its bundled folders.
 

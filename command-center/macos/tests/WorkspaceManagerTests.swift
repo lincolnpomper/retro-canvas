@@ -1,5 +1,21 @@
 import Foundation
 
+final class FailingMoveFileManager: FileManager {
+    private var moves = 0
+    private let failAt: Int
+
+    init(failAt: Int) {
+        self.failAt = failAt
+        super.init()
+    }
+
+    override func moveItem(at srcURL: URL, to dstURL: URL) throws {
+        moves += 1
+        if moves == failAt { throw CocoaError(.fileWriteUnknown) }
+        try super.moveItem(at: srcURL, to: dstURL)
+    }
+}
+
 @main struct WorkspaceManagerTests {
     static func main() throws {
         let fm = FileManager.default
@@ -48,6 +64,41 @@ import Foundation
         let backupRoot = workspace.appendingPathComponent(".retro-canvas-backups")
         let backups = try fm.contentsOfDirectory(at: backupRoot, includingPropertiesForKeys: nil)
         guard backups.count == 1, try String(contentsOf: backups[0].appendingPathComponent("profile/user-layout.json"), encoding: .utf8) == "my work" else { fatalError("backup") }
+
+        try Data("old cmake".utf8).write(to: workspace.appendingPathComponent("CMakeLists.txt"))
+        try Data("old profile".utf8).write(to: workspace.appendingPathComponent("profile/custom.txt"))
+        let failing = WorkspaceManager(template: template, content: "third", fileManager: FailingMoveFileManager(failAt: 4))
+        do {
+            try failing.install(at: workspace)
+            fatalError("Failed update was accepted")
+        } catch let error as WorkspaceInstallError {
+            guard error.incomplete, let backup = error.backup else { fatalError("Missing partial update and backup details") }
+            precondition(error.localizedDescription.contains(backup.path), "Error must identify the backup")
+            let oldCMake = try String(contentsOf: backup.appendingPathComponent("CMakeLists.txt"), encoding: .utf8)
+            let oldProfile = try String(contentsOf: backup.appendingPathComponent("profile/custom.txt"), encoding: .utf8)
+            let newCMake = try String(contentsOf: workspace.appendingPathComponent("CMakeLists.txt"), encoding: .utf8)
+            precondition(oldCMake == "old cmake" && oldProfile == "old profile" && newCMake == "cmake")
+            precondition(!fm.fileExists(atPath: workspace.appendingPathComponent("profile").path), "Update should not be automatically reversed")
+            precondition(fm.fileExists(atPath: workspace.appendingPathComponent("workshop/sample-data").path))
+            precondition(fm.fileExists(atPath: screenshots.appendingPathComponent("shot.png").path))
+        }
+        let missing = WorkspaceManager(template: temporary.appendingPathComponent("missing"), content: "missing")
+        do {
+            try missing.install(at: temporary.appendingPathComponent("not-created"))
+            fatalError("Missing template was accepted")
+        } catch let error as WorkspaceInstallError {
+            precondition(!error.incomplete && error.backup == nil, "Early failure should not claim a partial update or backup")
+        }
+        let fresh = temporary.appendingPathComponent("partial-new")
+        let failingFresh = WorkspaceManager(template: template, content: "first", fileManager: FailingMoveFileManager(failAt: 2))
+        do {
+            try failingFresh.install(at: fresh)
+            fatalError("Failed new installation was accepted")
+        } catch let error as WorkspaceInstallError {
+            precondition(error.incomplete && error.backup == nil, "Partial new installation should not claim a backup")
+            precondition(fm.fileExists(atPath: fresh.appendingPathComponent("CMakeLists.txt").path))
+            precondition(error.localizedDescription.contains("No previous files were backed up"))
+        }
         let other = temporary.appendingPathComponent("other")
         try fm.createDirectory(at: other, withIntermediateDirectories: true)
         try Data("existing".utf8).write(to: other.appendingPathComponent("file"))

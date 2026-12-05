@@ -12,13 +12,13 @@
 #include <algorithm>
 #include <thread>
 #include "runtime_diagnostics.hpp"
-#include "session_dialog.hpp"
+#include "game_catalog.hpp"
+#include "session_actions.hpp"
 #include "workspace_watch.hpp"
 #include "game_preferences.hpp"
 #include "app_settings.hpp"
-#include "settings_dialog.hpp"
-#include "workspace_create.hpp"
-#include "workspace_startup.hpp"
+#include "settings_actions.hpp"
+#include "workspace_actions.hpp"
 #include <nlohmann/json.hpp>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
@@ -42,14 +42,6 @@ using namespace winrt;
 using namespace Microsoft::UI::Xaml;
 using namespace Microsoft::UI::Xaml::Controls;
 using namespace Microsoft::UI::Xaml::Media;
-
-struct Game {
-    std::wstring id, title, initials, system;
-    fs::path layout, sample;
-    nlohmann::json warnings;
-    std::vector<std::string> missingFiles;
-    bool workshopReady, gameTesting;
-};
 
 struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvider> {
     Microsoft::UI::Xaml::XamlTypeInfo::XamlControlsXamlMetaDataProvider metadata{};
@@ -100,9 +92,6 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             slashes = 0;
         }
         result.append(slashes * 2, L'\\'); return result + L'\"';
-    }
-    static bool validWorkspace(const fs::path& path) {
-        return validDesignerWorkspace(path);
     }
     void chooseRom() {
         if (games.empty()) return;
@@ -284,44 +273,15 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         return fs::path(std::wstring(path.data(), size)).parent_path();
     }
     fs::path cliPath() const { return packaged ? toolRoot / L"bin/retro-canvas-cli.exe" : toolRoot / L"build/native/retro-canvas-cli.exe"; }
-    std::string packagedContentId() const {
-        std::string content, extra;
-        std::ifstream input(toolRoot / L"WorkspaceContentID.txt", std::ios::binary);
-        if (!(input >> content) || (input >> extra) || content.size() != 64 ||
-            content.find_first_not_of("0123456789abcdef") != std::string::npos)
-            throw std::runtime_error("The packaged workspace content identifier is missing or invalid.");
-        return content;
-    }
-    WorkspaceTemplate workspaceTemplate() const {
-        if (packaged) return WorkspaceTemplate(toolRoot / L"workspace-template.zip", packagedContentId());
-        return WorkspaceTemplate(toolRoot);
-    }
-    void offerWorkspaceUpdate(const fs::path& workspace) {
-        if (!packaged) return;
-        const auto content = packagedContentId();
-        if (!workspaceUpdateAvailableForContent(content, workspace)) return;
-        const auto message = L"Updated workspace content is available for:\n\n" + workspace.wstring() +
-            L"\n\nUpdating replaces the profile and workshop folders. Their current contents will be saved in .retro-canvas-backups. Other files, including projects, sessions and screenshots, are kept.\n\nUpdate now?";
-        if (MessageBoxW(GetActiveWindow(), message.c_str(), L"Update workspace?", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) {
-            dismissWorkspaceUpdate(content, workspace);
-            return;
-        }
-        if ((workshop && WaitForSingleObject(workshop, 0) != WAIT_OBJECT_0) ||
-            (gameSession && WaitForSingleObject(gameSession, 0) != WAIT_OBJECT_0))
-            throw std::runtime_error("Close Workshop and game tests before updating the workspace.");
-        auto source = workspaceTemplate();
-        updateDesignerWorkspace(source.path(), workspace);
-        DeleteFileW((workspace / L".retro-canvas-dismissed-update.json").c_str());
-    }
-    static fs::path findWorkspace() {
-        std::vector<wchar_t> path(32768); DWORD size = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
-        if (size && size < path.size()) {
-            auto candidate = fs::path(std::wstring(path.data(), size)).parent_path();
-            while (!candidate.empty()) { if (validWorkspace(candidate)) return candidate; auto parent = candidate.parent_path(); if (parent == candidate) break; candidate = std::move(parent); }
-        }
-        std::error_code ec; auto current = fs::current_path(ec);
-        if (!ec && validWorkspace(current)) return current;
-        return {};
+    WorkspaceActions workspaceActions() {
+        return {toolRoot, packaged,
+            [this] { return (workshop && WaitForSingleObject(workshop, 0) == WAIT_TIMEOUT) ||
+                            (gameSession && WaitForSingleObject(gameSession, 0) == WAIT_TIMEOUT); },
+            [this] { return (workshop && WaitForSingleObject(workshop, 0) != WAIT_OBJECT_0) ||
+                            (gameSession && WaitForSingleObject(gameSession, 0) != WAIT_OBJECT_0); },
+            [] { return envPath(L"APPDATA") / L"Retro Canvas/logs"; },
+            [this](const char* key, const wchar_t* fallback) { return text(key, fallback); },
+            [this](const RuntimeIssue& issue) { return runtimeMessage(issue); }};
     }
     std::wstring text(const char* key, const wchar_t* fallback) const {
         auto it = strings.find(key);
@@ -408,58 +368,12 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         }).detach();
     }
     std::vector<Game> readCatalog(const std::wstring& game = {}) const {
-        const auto cli = cliPath();
-        auto cmd = quoteArg(cli.wstring()) + L" --workspace " + quoteArg(root.wstring()) + L" catalog --json";
-        if (!game.empty()) cmd += L" --game " + quoteArg(game);
-        SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
-        HANDLE reader = nullptr, writer = nullptr;
-        if (!CreatePipe(&reader, &writer, &security, 0)) throw std::runtime_error("Could not read the CLI output.");
-        if (!SetHandleInformation(reader, HANDLE_FLAG_INHERIT, 0)) {
-            CloseHandle(reader); CloseHandle(writer); throw std::runtime_error("Could not set up the CLI output.");
-        }
-        STARTUPINFOW si{}; si.cb = sizeof(si); si.dwFlags = STARTF_USESTDHANDLES;
-        si.hStdOutput = writer; si.hStdError = writer; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
-        PROCESS_INFORMATION pi{};
-        const bool started = CreateProcessW(cli.c_str(), cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
-                                           nullptr, root.c_str(), &si, &pi) != FALSE;
-        CloseHandle(writer);
-        if (!started) { CloseHandle(reader); throw std::runtime_error("Could not start the catalog CLI. Rebuild the native tools."); }
-        CloseHandle(pi.hThread);
-        std::string output; char chunk[4096]; DWORD count = 0;
-        while (ReadFile(reader, chunk, sizeof(chunk), &count, nullptr) && count) output.append(chunk, count);
-        CloseHandle(reader);
-        DWORD code = 1;
-        WaitForSingleObject(pi.hProcess, INFINITE); GetExitCodeProcess(pi.hProcess, &code); CloseHandle(pi.hProcess);
-        if (code != 0) throw std::runtime_error(output.empty() ? "Could not load the game catalog." : output);
-        const auto report = nlohmann::json::parse(output);
-        const auto& entries = report.at("games");
-        if (report.at("version") != 1 || !entries.is_array()) throw std::runtime_error("Invalid game catalog.");
-        std::vector<Game> result;
-        for (const auto& entry : entries) {
-            auto layout = entry.at("layout").is_null() ? fs::path{} : root / L"profile" / fs::u8path(entry.at("layout").get<std::string>());
-            auto sample = entry.at("sample").is_null() ? fs::path{} : root / fs::u8path(entry.at("sample").get<std::string>());
-            auto initials = entry.at("initials").is_null() ? L"RC" : wide(entry.at("initials").get<std::string>());
-            const auto& warnings = entry.at("warnings");
-            if (!warnings.is_array() || !std::all_of(warnings.begin(), warnings.end(), [](const nlohmann::json& warning) {
-                    return warning.contains("code") && warning.at("code").is_string() &&
-                           warning.contains("path") && warning.at("path").is_string();
-                })) throw std::runtime_error("Invalid game catalog warnings.");
-            result.push_back({wide(entry.at("id").get<std::string>()), wide(entry.at("title").get<std::string>()),
-                              initials, wide(entry.at("system").get<std::string>()), std::move(layout), std::move(sample),
-                              warnings, entry.at("missing_files").get<std::vector<std::string>>(), entry.at("workshop_ready").get<bool>(),
-                              entry.at("windows_game_test").get<bool>() && entry.at("live_assets_ready").get<bool>()});
-        }
-        return result;
+        return readGameCatalog(cliPath(), root, game, quoteArg);
     }
     Game readSelectedCatalog() {
         auto& listed = games[selected];
-        auto current = readCatalog(listed.id);
-        if (current.size() != 1 || current.front().id != listed.id)
-            throw std::runtime_error("Invalid selected game in the catalog.");
-        const bool markerChanged = listed.warnings.empty() != current.front().warnings.empty();
-        // Keep only the fresh warnings; indexed layout and other list metadata still come from a full refresh.
-        listed.warnings = current.front().warnings;
-        listed.missingFiles = current.front().missingFiles;
+        bool markerChanged = false;
+        auto current = refreshSelectedGame(listed, readCatalog(listed.id), markerChanged);
         if (markerChanged) {
             for (const auto& entry : navigation.MenuItems()) {
                 auto item = entry.try_as<NavigationViewItem>();
@@ -469,7 +383,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                 }
             }
         }
-        return std::move(current.front());
+        return current;
     }
     std::wstring catalogError;
     void load() {
@@ -735,10 +649,8 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
     }
     void showSessions(const Game& game) {
         try {
-            auto settings = readAppSettings(settingsFile(), envPath(L"USERPROFILE"));
-            auto folder = fs::u8path(settings.at("test_sessions").get<std::string>());
             auto weak = get_weak();
-            showSessionDialog(window, folder, game.id, game.title, [weak] {
+            showGameSessions(window, settingsFile(), envPath(L"USERPROFILE"), game.id, game.title, [weak] {
                 auto self = weak.get();
                 return !self || (self->gameSession && WaitForSingleObject(self->gameSession, 0) != WAIT_OBJECT_0);
             });
@@ -749,38 +661,16 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
     }
     void showSettings() {
         try {
-            auto file = settingsFile();
-            auto values = readAppSettings(file, envPath(L"USERPROFILE"));
-            if (!fs::exists(file) && !root.empty()) values["workspace"] = to_string(root.wstring());
-            showSettingsDialog(window, values, [this, file](const nlohmann::json& updated) {
-                auto workspace = fs::u8path(updated.at("workspace").get<std::string>());
-                if (!workspace.is_absolute()) throw std::runtime_error("Workspace must be an absolute path.");
-                if (root != workspace && ((workshop && WaitForSingleObject(workshop, 0) == WAIT_TIMEOUT) ||
-                    (gameSession && WaitForSingleObject(gameSession, 0) == WAIT_TIMEOUT)))
-                    throw std::runtime_error("Close the Workshop and game test before changing workspace.");
-                if (fs::is_directory(workspace)) {
-                    if ((workshop && WaitForSingleObject(workshop, 0) == WAIT_TIMEOUT) ||
-                        (gameSession && WaitForSingleObject(gameSession, 0) == WAIT_TIMEOUT)) {
-                        if (fs::exists(workspace / L".retro-canvas-update.json"))
-                            throw std::runtime_error("Close Workshop and game tests before recovering the workspace.");
-                    } else recoverDesignerWorkspace(workspace);
-                }
-                if (!validWorkspace(workspace)) {
-                    if (fs::exists(workspace)) throw std::runtime_error("The selected folder is not a workspace. Choose an existing workspace or a new folder path.");
-                    const auto message = L"Create a new workspace at:\n\n" + workspace.wstring() +
-                        L"\n\nGame profiles and Workshop sample data will be copied from the application template. Existing folders are never replaced.";
-                    if (MessageBoxW(GetActiveWindow(), message.c_str(), L"Create workspace?", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
-                        throw std::runtime_error("Workspace creation cancelled; settings were not saved.");
-                    auto source = workspaceTemplate();
-                    createDesignerWorkspace(source.path(), workspace);
-                    if (!validWorkspace(workspace)) throw std::runtime_error("Created workspace could not be validated. Settings were not saved.");
-                }
-                offerWorkspaceUpdate(workspace);
-                writeAppSettings(file, updated);
-                const bool changed = root != workspace; startupWarning.clear();
-                if (changed) { root = std::move(workspace); load(); showGames(); showGame(); }
-                else showGame();
-            });
+            showAppSettings(window, settingsFile(), envPath(L"USERPROFILE"),
+                [this] { return root; },
+                [this](const fs::path& workspace, const fs::path& current) {
+                    workspaceActions().prepareForSettings(workspace, current);
+                },
+                [this](fs::path workspace) {
+                    const bool changed = root != workspace; startupWarning.clear();
+                    if (changed) { root = std::move(workspace); load(); showGames(); showGame(); }
+                    else showGame();
+                });
         } catch (const std::exception& e) {
             auto message = L"Could not open settings: " + wide(e.what());
             MessageBoxW(GetActiveWindow(), message.c_str(), L"Retro Canvas", MB_OK | MB_ICONERROR);
@@ -889,26 +779,15 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         const auto appDirectory = executableDirectory();
         packaged = fs::is_regular_file(appDirectory / L"retro-canvas-package.json") &&
                    fs::is_regular_file(appDirectory / L"bin/retro-canvas-cli.exe");
-        toolRoot = packaged ? appDirectory : findWorkspace();
+        toolRoot = packaged ? appDirectory : WorkspaceActions::findDevelopmentWorkspace();
         root = packaged ? fs::path{} : toolRoot;
-        try {
-            auto file = settingsFile();
-            if (fs::exists(file)) {
-                auto settings = readAppSettings(file, envPath(L"USERPROFILE"));
-                auto configured = fs::u8path(settings.at("workspace").get<std::string>());
-                try { if (fs::is_directory(configured)) recoverDesignerWorkspace(configured); }
-                catch (const std::exception& e) { startupWarning = L"Could not recover the configured workspace: " + wide(e.what()); configured.clear(); }
-                if (!configured.empty() && validWorkspace(configured)) root = std::move(configured);
-                else if (startupWarning.empty()) startupWarning = packaged ? L"The configured workspace is unavailable. Open Settings to choose another folder." : L"The configured workspace is unavailable; the development workspace is being used. Open Settings to correct it.";
-            } else if (packaged) {
-                try { auto source = workspaceTemplate(); root = initializeFirstWorkspace(source.path(), windowsLocalAppDataFolder(), file, envPath(L"USERPROFILE")); }
-                catch (const std::exception& e) { startupWarning = L"Could not set up the workspace: " + wide(e.what()) + L" Open Settings to choose or create a workspace."; }
-            }
-        } catch (...) { startupWarning = packaged ? L"Settings could not be read. Open Settings for details." : L"Settings could not be read; the development workspace is being used. Open Settings for details."; }
-        if (!root.empty()) {
-            try { offerWorkspaceUpdate(root); }
-            catch (const std::exception& e) { startupWarning = L"Could not update workspace: " + wide(e.what()); }
+        if (!toolRoot.empty()) {
+            try { std::ifstream catalog(toolRoot / L"command-center/localization/en.json"); if (catalog) { auto parsed = nlohmann::json::parse(catalog); if (parsed.is_object()) strings = std::move(parsed); } } catch (...) { }
         }
+        auto workspace = workspaceActions().initialize(root,
+            [] { return settingsFile(); }, [] { return envPath(L"USERPROFILE"); });
+        root = std::move(workspace.root);
+        startupWarning = std::move(workspace.warning);
         // Development-only runtime path for the locally built UCRT CLI; no system PATH is changed.
         const fs::path runtime = L"C:/msys64/ucrt64/bin";
         if (!packaged && !toolRoot.empty() && fs::exists(cliPath()) && fs::is_directory(runtime)) {
@@ -916,7 +795,6 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             if (size && GetEnvironmentVariableW(L"PATH", oldPath.data(), size)) { oldPath.resize(wcslen(oldPath.c_str())); auto value = runtime.wstring() + L";" + oldPath; SetEnvironmentVariableW(L"PATH", value.c_str()); }
         }
         if (!toolRoot.empty()) {
-            try { std::ifstream catalog(toolRoot / L"command-center/localization/en.json"); if (catalog) { auto parsed = nlohmann::json::parse(catalog); if (parsed.is_object()) strings = std::move(parsed); } } catch (...) { }
             if (!root.empty()) load();
         }
         window = Window(); window.Title(L"Retro Canvas Command Center — development preview");
