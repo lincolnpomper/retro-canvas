@@ -16,11 +16,17 @@
 #include <utility>
 #include "runtime_diagnostics.hpp"
 #include "game_catalog.hpp"
+#include "game_files_dialog.hpp"
+#include "game_navigation.hpp"
+#include "game_detail_view.hpp"
+#include "Runtime/console_capture.hpp"
+#include "Runtime/workshop_process.hpp"
 #include "session_actions.hpp"
 #include "workspace_watch.hpp"
 #include "game_preferences.hpp"
 #include "game_session_actions.hpp"
 #include "layout_validation.hpp"
+#include "layout_validation_actions.hpp"
 #include "app_settings.hpp"
 #include "settings_actions.hpp"
 #include "workspace_actions.hpp"
@@ -100,11 +106,6 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         TextBlock t; t.Text(value); t.FontSize(size); t.TextWrapping(TextWrapping::Wrap); return t;
     }
     static Button button(std::wstring const& value) { Button b; b.Content(box_value(value)); return b; }
-    static Border cardSurface() {
-        // ThemeResource keeps the card legible when Windows changes theme or contrast.
-        return Microsoft::UI::Xaml::Markup::XamlReader::Load(
-            LR"(<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" />)").as<Border>();
-    }
     static std::wstring wide(std::string const& s) { return to_hstring(s).c_str(); }
     static fs::path envPath(const wchar_t* name) {
         DWORD size = GetEnvironmentVariableW(name, nullptr, 0);
@@ -262,27 +263,6 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             }).detach();
         } catch (const std::exception& e) { status.Text(formatLocalized(appText("windows.game_test.start_failed"), {{L"error", displayError(e)}})); }
     }
-    static void openFiles(const Game& game) {
-        const auto folder = appText("windows.open_files.folder"), layout = appText("windows.open_files.layout"),
-                   components = appText("windows.open_files.components"), sample = appText("windows.open_files.sample");
-        const auto title = appText("windows.app_title"), instruction = appText("windows.main.open_files");
-        const TASKDIALOG_BUTTON choices[] = {{100, folder.c_str()}, {101, layout.c_str()}, {102, components.c_str()}, {103, sample.c_str()}};
-        TASKDIALOGCONFIG config{}; config.cbSize = sizeof(config); config.hwndParent = GetActiveWindow();
-        config.dwFlags = TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT;
-        config.dwCommonButtons = TDCBF_CLOSE_BUTTON; config.pszWindowTitle = title.c_str();
-        config.pszMainInstruction = instruction.c_str(); config.pszContent = game.title.c_str(); config.cButtons = static_cast<UINT>(std::size(choices)); config.pButtons = choices;
-        int choice = 0; if (FAILED(TaskDialogIndirect(&config, &choice, nullptr, nullptr))) return;
-        fs::path target;
-        switch (choice) {
-            case 100: target = game.layout.parent_path(); break;
-            case 101: target = game.layout; break;
-            case 102: target = game.layout.parent_path() / L"components.json"; break;
-            case 103: target = game.sample; break;
-            default: return;
-        }
-        if (target.empty() || reinterpret_cast<INT_PTR>(ShellExecuteW(config.hwndParent, L"open", target.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) <= 32)
-            MessageBoxW(config.hwndParent, appText("windows.open_files.failed").c_str(), appText("windows.app_name").c_str(), MB_OK | MB_ICONERROR);
-    }
     static fs::path executableDirectory() {
         std::vector<wchar_t> path(32768); DWORD size = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
         if (!size || size >= path.size()) throw LocalizedError("windows.errors.cannot_locate_the_application_directory");
@@ -320,47 +300,9 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         auto weak = get_weak();
         auto dispatcher = window.DispatcherQueue();
         std::thread([weak, dispatcher, cli, workspace, gameId, generation] {
-            ValidationResult state = ValidationResult::unavailable;
-            std::wstring result;
-            SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
-            HANDLE reader = nullptr, writer = nullptr;
-            if (CreatePipe(&reader, &writer, &security, 0)) {
-                SetHandleInformation(reader, HANDLE_FLAG_INHERIT, 0);
-                std::wstring cmd = quoteArg(cli.wstring()) + L" --workspace " + quoteArg(workspace.wstring()) + L" validate " + quoteArg(gameId) + L" --json";
-                STARTUPINFOW si{}; si.cb = sizeof(si); si.dwFlags = STARTF_USESTDHANDLES;
-                si.hStdOutput = writer; si.hStdError = writer; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
-                PROCESS_INFORMATION pi{};
-                const bool started = CreateProcessW(cli.c_str(), cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, workspace.c_str(), &si, &pi) != FALSE;
-                CloseHandle(writer);
-                if (started) {
-                    CloseHandle(pi.hThread);
-                    std::string output; char buffer[4096]; DWORD count = 0;
-                    while (ReadFile(reader, buffer, sizeof(buffer), &count, nullptr) && count) output.append(buffer, count);
-                    WaitForSingleObject(pi.hProcess, INFINITE); DWORD code = 0; GetExitCodeProcess(pi.hProcess, &code); CloseHandle(pi.hProcess);
-                    try {
-                        auto report = nlohmann::json::parse(output);
-                        state = classifyValidationReport(code, report);
-                        if (state == ValidationResult::issues) {
-                            for (auto const& layout : report["layouts"]) {
-                                if (layout.contains("error") && layout["error"].is_string()) result += L"\n" + wide(layout["error"].get<std::string>());
-                                if (!layout.contains("issues") || !layout["issues"].is_array()) continue;
-                                for (auto const& issue : layout["issues"]) {
-                                    if (issue.value("kind", std::string{}) == "invalid_layout" && issue.contains("path") && issue["path"].is_string() && issue.contains("message") && issue["message"].is_string()) {
-                                        result += L"\n" + wide(issue["path"].get<std::string>()) + L": " + wide(issue["message"].get<std::string>());
-                                    }
-                                    else if (issue.contains("component") && issue["component"].is_string()) result += L"\n" + formatLocalized(appText("windows.validation.outside_canvas"), {{L"component", wide(issue["component"].get<std::string>())}});
-                                    else if (issue.contains("components") && issue["components"].is_array()) {
-                                        std::wstring components; bool first = true;
-                                        for (auto const& name : issue["components"]) if (name.is_string()) { if (!first) components += L" + "; components += wide(name.get<std::string>()); first = false; }
-                                        result += L"\n" + formatLocalized(appText("windows.validation.overlap"), {{L"components", components}});
-                                    }
-                                }
-                            }
-                        }
-                    } catch (...) { }
-                }
-                CloseHandle(reader);
-            }
+            const auto report = runLayoutValidation(cli, workspace, gameId, quoteArg, appText, wide);
+            const auto state = report.state;
+            const auto result = report.details;
             dispatcher.TryEnqueue([weak, generation, state, result] {
                 if (auto self = weak.get(); self && self->validationGeneration == generation && self->validation && self->validationWarning) {
                     if (state == ValidationResult::valid) { self->validationWarning.Visibility(Visibility::Collapsed); return; }
@@ -387,7 +329,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             for (const auto& entry : navigation.MenuItems()) {
                 auto item = entry.try_as<NavigationViewItem>();
                 if (item && item.Tag() && unbox_value<uint32_t>(item.Tag()) == selected) {
-                    updateGameRow(item, listed);
+                    updateGameNavigationRow(item, listed, Resources(), appText);
                     break;
                 }
             }
@@ -414,16 +356,15 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         if (workshop) { CloseHandle(workshop); workshop = nullptr; }
         auto cli = cliPath();
         if (!fs::exists(cli)) { status.Text(appText("windows.main.workshop_cli_not_found_build_the_windows_cli_first")); return; }
-        std::wstring cmd = L"\"" + cli.wstring() + L"\" --workspace \"" + root.wstring() + L"\" workshop " + games[selected].id + L" --scale " + std::to_wstring(workshopScale);
-        STARTUPINFOW si{}; si.cb = sizeof(si); PROCESS_INFORMATION pi{};
-        if (!CreateProcessW(cli.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, root.c_str(), &si, &pi)) { status.Text(appText("windows.main.could_not_start_workshop")); return; }
-        CloseHandle(pi.hThread); workshop = pi.hProcess; workshopTitle = games[selected].title;
+        const auto process = startWorkshopProcess(cli, root, games[selected].id, workshopScale);
+        if (!process.process) { status.Text(appText("windows.main.could_not_start_workshop")); return; }
+        workshop = process.process; workshopTitle = games[selected].title;
         status.Text(formatLocalized(appText("windows.workshop.starting"), {{L"game", workshopTitle}}));
-        HANDLE waitHandle = nullptr; auto generation = ++workshopGeneration;
-        if (DuplicateHandle(GetCurrentProcess(), workshop, GetCurrentProcess(), &waitHandle, SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, 0)) {
+        auto generation = ++workshopGeneration;
+        if (process.monitor) {
             auto weak = get_weak(); auto dispatcher = window.DispatcherQueue();
-            std::thread([weak, dispatcher, generation, waitHandle] {
-                WaitForSingleObject(waitHandle, INFINITE); DWORD code = 1; GetExitCodeProcess(waitHandle, &code); CloseHandle(waitHandle);
+            std::thread([weak, dispatcher, generation, monitor = process.monitor] {
+                const DWORD code = waitForWorkshopProcess(monitor);
                 dispatcher.TryEnqueue([weak, generation, code] {
                     if (auto self = weak.get(); self && self->workshopGeneration == generation && self->status)
                         self->status.Text(code == 0 ? appText("windows.main.workshop_closed") : appText("windows.main.workshop_failed_check_the_cli_and_its_dependencies"));
@@ -491,87 +432,27 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         content.Children().Append(gameAttention);
         const bool gameTesting = updateGameAttention(games[selected], g.gameTesting, selectedError);
         if (!selectedError.empty() || g.layout.empty()) return;
-        auto card = StackPanel(); card.Spacing(10); card.Padding(Thickness{24,24,24,24});
-        card.Children().Append(label(appText("ui.workshop"), 13)); card.Children().Append(label(appText("ui.preview_your_layout"), 22));
-        card.Children().Append(label(appText("ui.preview_the_panel_with_simulated_data_saved_changes_appear_a")));
-        auto run = button(appText("ui.open_workshop")); run.Style(Resources().Lookup(box_value(L"AccentButtonStyle")).as<Style>()); run.Click([this](auto&&, auto&&){ launch(); });
-        run.IsEnabled(g.workshopReady);
-        auto scales = ComboBox(); for (int i=1; i<=6; ++i) scales.Items().Append(box_value(std::to_wstring(i) + L"×"));
-        scales.SelectedIndex(workshopScale - 1); scales.SelectionChanged([this](auto&& sender, auto&&){ workshopScale = sender.template as<ComboBox>().SelectedIndex() + 1; });
-        Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(scales, appText("windows.main.workshop_scale"));
-        Grid actions; actions.ColumnSpacing(12); actions.RowSpacing(8); ColumnDefinition runColumn, scaleColumn;
-        runColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); scaleColumn.Width(GridLengthHelper::Auto());
-        actions.ColumnDefinitions().Append(runColumn); actions.ColumnDefinitions().Append(scaleColumn);
-        actions.RowDefinitions().Append(RowDefinition()); actions.RowDefinitions().Append(RowDefinition());
-        run.HorizontalAlignment(HorizontalAlignment::Left); actions.Children().Append(run); Grid::SetColumn(scales, 1); actions.Children().Append(scales);
-        auto weakScale = make_weak(scales); actions.SizeChanged([weakScale](auto&&, SizeChangedEventArgs const& e) {
-            if (auto scale = weakScale.get()) { bool compact = e.NewSize().Width < 260; Grid::SetColumn(scale, compact ? 0 : 1); Grid::SetRow(scale, compact ? 1 : 0); }
-        });
-        card.Children().Append(actions);
-        validationWarning = Expander(); validationWarning.Visibility(Visibility::Collapsed);
-        validation = label(L"", 13); validation.IsTextSelectionEnabled(true); validationWarning.Content(validation); card.Children().Append(validationWarning);
-        Border cardFrame = cardSurface(); cardFrame.CornerRadius(CornerRadius{12,12,12,12});
-        Grid cardLayout; ColumnDefinition illustrationColumn, detailsColumn;
-        illustrationColumn.Width(GridLengthHelper::FromValueAndType(192, GridUnitType::Pixel)); detailsColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
-        cardLayout.ColumnDefinitions().Append(illustrationColumn); cardLayout.ColumnDefinitions().Append(detailsColumn);
-        Image illustration{nullptr}; std::vector<wchar_t> exePath(32768); auto exeSize = GetModuleFileNameW(nullptr, exePath.data(), static_cast<DWORD>(exePath.size()));
-        if (exeSize && exeSize < exePath.size()) {
-            auto art = fs::path(std::wstring(exePath.data(), exeSize)).parent_path() / L"artwork" / (g.id + L".png");
-            if (!fs::exists(art)) art = art.parent_path() / L"default.png";
-            if (fs::exists(art)) {
-                Image image; illustration = image; image.Width(160); image.Height(110); image.Stretch(Stretch::Uniform); image.HorizontalAlignment(HorizontalAlignment::Center); image.VerticalAlignment(VerticalAlignment::Center);
-                Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(image, formatLocalized(appText("windows.artwork.accessibility"), {{L"game", g.title}}));
-                image.Source(Microsoft::UI::Xaml::Media::Imaging::BitmapImage(Windows::Foundation::Uri(L"file:///" + art.generic_wstring()))); cardLayout.Children().Append(image);
-            }
-        }
-        if (illustration) {
-            auto weakImage = make_weak(illustration); auto weakColumn = make_weak(illustrationColumn);
-            cardLayout.SizeChanged([weakImage, weakColumn](auto&&, SizeChangedEventArgs const& e) {
-                auto image = weakImage.get(); auto column = weakColumn.get(); if (!image || !column) return;
-                const bool compact = e.NewSize().Width < 440;
-                image.Visibility(compact ? Visibility::Collapsed : Visibility::Visible);
-                column.Width(GridLengthHelper::FromValueAndType(compact ? 0 : 192, GridUnitType::Pixel));
-            });
-        }
-        Grid::SetColumn(card, 1); cardLayout.Children().Append(card); cardFrame.Child(cardLayout); content.Children().Append(cardFrame);
+        const auto card = makeWorkshopCard(g, workshopScale, Resources(), appText,
+            [this] { launch(); }, [this](int scale) { workshopScale = scale; });
+        validationWarning = card.validationWarning; validation = card.validation;
+        auto run = card.run; content.Children().Append(card.frame);
         StackPanel monitorRow; monitorRow.Spacing(8);
         monitorStatus = label(L"", 13); monitorStatus.Visibility(Visibility::Collapsed); monitorRow.Children().Append(monitorStatus);
         retryValidation = button(appText("windows.main.retry_validation")); retryValidation.Visibility(Visibility::Collapsed);
         retryValidation.Click([this](auto&&, auto&&) { validate(); }); monitorRow.Children().Append(retryValidation);
         content.Children().Append(monitorRow);
         content.Children().Append(label(appText("ui.game_tools"), 20));
-        auto tiles = Grid(); tiles.ColumnSpacing(12); tiles.RowSpacing(12);
-        ColumnDefinition firstColumn, secondColumn; firstColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); secondColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); tiles.ColumnDefinitions().Append(firstColumn); tiles.ColumnDefinitions().Append(secondColumn);
-        for (int i=0; i<4; ++i) tiles.RowDefinitions().Append(RowDefinition());
-        auto makeTile = [&](std::wstring const& heading, std::wstring const& detail, int column, int row) {
-            StackPanel body; body.Spacing(4); auto name = label(heading, 16); name.FontWeight(Windows::UI::Text::FontWeights::SemiBold()); body.Children().Append(name); body.Children().Append(label(detail, 12));
-            Button tile; tile.Style(Resources().Lookup(box_value(L"SubtleButtonStyle")).as<Style>()); tile.Content(body); tile.HorizontalAlignment(HorizontalAlignment::Stretch); tile.HorizontalContentAlignment(HorizontalAlignment::Left); tile.Padding(Thickness{16,14,16,14}); tile.CornerRadius(CornerRadius{8,8,8,8});
-            Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(tile, heading + L". " + detail);
-            auto frame = cardSurface(); frame.Child(tile); Grid::SetColumn(frame, column); Grid::SetRow(frame, row); tiles.Children().Append(frame); return tile;
-        };
-        auto open = makeTile(appText("windows.main.open_files"), appText("windows.main.layout_components_images_and_sample_data"), 0, 0); auto game = g;
-        open.Click([this](auto&&, auto&&) {
-            try {
-                const auto current = readSelectedCatalog();
-                if (current.layout != games[selected].layout)
-                    throw LocalizedError("windows.errors.the_indexed_layout_changed_refresh_games_to_continue");
-                openFiles(current);
-            } catch (const std::exception& e) { status.Text(displayError(e)); }
-        });
-        auto gameTile = makeTile(appText("ui.test_with_game"), appText("windows.main.uses_a_copy_of_your_game_files"), 1, 0);
-        gameTile.IsEnabled(gameTesting); gameTile.Click([this](auto&&, auto&&){ launchGame(); });
-        auto captureTile = makeTile(appText("message.capture_console_screens"), appText("windows.main.save_both_screens_from_the_connected_console"), 0, 1);
-        captureTile.Click([this](auto&&, auto&&) { captureConsole(); });
-        auto sessionsTile = makeTile(appText("windows.main.manage_test_sessions"), appText("windows.main.review_and_move_saved_sessions"), 1, 1); sessionsTile.Click([this, game](auto&&, auto&&) { showSessions(game); });
-        auto a = make_weak(open.Parent().as<Border>()), b = make_weak(gameTile.Parent().as<Border>()), c = make_weak(captureTile.Parent().as<Border>()), d = make_weak(sessionsTile.Parent().as<Border>()); auto second = make_weak(secondColumn);
-        tiles.SizeChanged([a,b,c,d,second](auto&&, SizeChangedEventArgs const& e) {
-            auto t0=a.get(), t1=b.get(), t2=c.get(), t3=d.get(); auto column = second.get(); if (!t0 || !t1 || !t2 || !t3 || !column) return;
-            bool compact = e.NewSize().Width < 600;
-            column.Width(GridLengthHelper::FromValueAndType(compact ? 0 : 1, compact ? GridUnitType::Pixel : GridUnitType::Star));
-            Grid::SetColumn(t1, compact ? 0 : 1); Grid::SetRow(t1, compact ? 1 : 0);
-            Grid::SetRow(t2, compact ? 2 : 1); Grid::SetColumn(t3, compact ? 0 : 1); Grid::SetRow(t3, compact ? 3 : 1);
-        });
-        content.Children().Append(tiles);
+        const auto tools = makeGameTools(gameTesting, Resources(), appText,
+            [this] {
+                try {
+                    const auto current = readSelectedCatalog();
+                    if (current.layout != games[selected].layout)
+                        throw LocalizedError("windows.errors.the_indexed_layout_changed_refresh_games_to_continue");
+                    showGameFilesDialog(current, appText);
+                } catch (const std::exception& e) { status.Text(displayError(e)); }
+            },
+            [this] { launchGame(); }, [this] { captureConsole(); }, [this, game = g] { showSessions(game); });
+        auto gameTile = tools.game; content.Children().Append(tools.grid);
         status = label(!startupWarning.empty() ? startupWarning : (gameSession && WaitForSingleObject(gameSession, 0) == WAIT_TIMEOUT ? formatLocalized(appText("windows.game_test.running"), {{L"game", gameSessionTitle}}) : (workshop && WaitForSingleObject(workshop, 0) == WAIT_TIMEOUT ? formatLocalized(appText("windows.workshop.running"), {{L"game", workshopTitle}}) : appText("windows.main.development_preview"))), 13); content.Children().Append(status);
         content.Children().Append(label(appText("windows.main.game_test_files"), 20));
         preferenceSummary = label(L"", 13); content.Children().Append(preferenceSummary);
@@ -621,31 +502,8 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         if(status) status.Text(appText("windows.main.capturing_both_console_screens"));
         auto weak=get_weak(); auto dispatcher=window.DispatcherQueue();
         std::thread([weak,dispatcher,cli,workspace] {
-            std::string output; DWORD exitCode=1;
-            SECURITY_ATTRIBUTES security{sizeof(security),nullptr,TRUE}; HANDLE reader=nullptr,writer=nullptr;
-            if(CreatePipe(&reader,&writer,&security,0)) {
-                SetHandleInformation(reader,HANDLE_FLAG_INHERIT,0);
-                auto command=quoteArg(cli.wstring())+L" --workspace "+quoteArg(workspace.wstring())+L" capture console --json";
-                STARTUPINFOW si{}; si.cb=sizeof(si); si.dwFlags=STARTF_USESTDHANDLES; si.hStdOutput=writer; si.hStdError=writer; si.hStdInput=GetStdHandle(STD_INPUT_HANDLE);
-                PROCESS_INFORMATION pi{};
-                const bool started=CreateProcessW(cli.c_str(),command.data(),nullptr,nullptr,TRUE,CREATE_NO_WINDOW,nullptr,workspace.c_str(),&si,&pi)!=FALSE;
-                CloseHandle(writer);
-                if(started) {
-                    CloseHandle(pi.hThread); char buffer[4096]; DWORD count=0;
-                    while(ReadFile(reader,buffer,sizeof(buffer),&count,nullptr)&&count) { if(output.size()<65536)output.append(buffer,count); }
-                    WaitForSingleObject(pi.hProcess,INFINITE); GetExitCodeProcess(pi.hProcess,&exitCode); CloseHandle(pi.hProcess);
-                }
-                CloseHandle(reader);
-            }
-            std::wstring message=appText("windows.capture.failed_detail"); fs::path folder;
-            try {
-                const auto event=nlohmann::json::parse(output);
-                if(exitCode==0 && event.value("version",0)==1 && event.value("event",std::string())=="capture_complete") {
-                    const auto top=fs::u8path(event.at("top").get<std::string>()), bottom=fs::u8path(event.at("bottom").get<std::string>());
-                    if(!fs::is_regular_file(top)||!fs::is_regular_file(bottom)||top.parent_path()!=bottom.parent_path()) throw LocalizedError("windows.errors.invalid_capture_result");
-                    folder=top.parent_path(); message=formatLocalized(appText("windows.capture.saved_prompt"), {{L"top", top.wstring()}, {L"bottom", bottom.wstring()}});
-                } else if(event.value("event",std::string())=="error" && event.contains("detail") && event["detail"].is_string()) message=formatLocalized(appText("windows.capture.error"), {{L"error", wide(event["detail"].get<std::string>())}});
-            } catch (...) { }
+            const auto result = captureConsoleScreens(cli, workspace, quoteArg, appText, wide);
+            const auto folder = result.folder; const auto message = result.message;
             dispatcher.TryEnqueue([weak,folder,message] {
                 if(auto self=weak.get()) {
                     self->capturingConsole=false;
@@ -740,54 +598,9 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         gameAttention.IsOpen(!message.empty());
         return ready;
     }
-    void updateGameRow(const NavigationViewItem& item, const Game& game) {
-        std::wstring description = game.title;
-        if (game.warnings.empty()) {
-            item.InfoBadge(nullptr);
-        } else {
-            InfoBadge badge;
-            badge.Style(Resources().Lookup(box_value(L"CautionIconInfoBadgeStyle")).as<Style>());
-            FontIconSource warning;
-            warning.Glyph(L"\uE7BA");
-            badge.IconSource(warning);
-            item.InfoBadge(badge);
-            description += L" - " + appText("catalog.warning_title");
-        }
-        Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(item, description + L", " + game.system);
-        ToolTipService::SetToolTip(item, box_value(description));
-    }
     void showGames() {
         updatingNavigation = true;
-        navigation.MenuItems().Clear();
-        auto choice = filter.SelectedIndex();
-        std::vector<std::wstring> systems;
-        for (const auto& game : games) {
-            if (choice == 1 && game.system != L"GBA") continue;
-            if (choice == 2 && game.system != L"SNES") continue;
-            if (std::find(systems.begin(), systems.end(), game.system) == systems.end()) systems.push_back(game.system);
-        }
-        for (const auto& system : systems) {
-            NavigationViewItemHeader header; header.Content(box_value(system)); navigation.MenuItems().Append(header);
-            for (size_t i=0; i<games.size(); ++i) {
-                if (games[i].system != system) continue;
-                auto name = label(games[i].title, 14);
-                name.TextWrapping(TextWrapping::NoWrap);
-                name.TextTrimming(TextTrimming::CharacterEllipsis);
-                name.Visibility(navigation.IsPaneOpen() ? Visibility::Visible : Visibility::Collapsed);
-                FontIcon initials;
-                initials.FontFamily(FontFamily(L"Segoe UI"));
-                initials.FontSize(games[i].initials.size() > 2 ? 12 : 14);
-                initials.FontWeight(Windows::UI::Text::FontWeights::SemiBold());
-                initials.Glyph(games[i].initials);
-                NavigationViewItem item;
-                item.HorizontalContentAlignment(HorizontalAlignment::Stretch);
-                item.Icon(initials);
-                item.Content(name);
-                item.Tag(box_value(static_cast<uint32_t>(i)));
-                updateGameRow(item, games[i]);
-                navigation.MenuItems().Append(item); if (i == selected) navigation.SelectedItem(item);
-            }
-        }
+        populateGameNavigation(navigation, games, selected, filter.SelectedIndex(), Resources(), appText);
         updatingNavigation = false;
     }
     void OnLaunched(LaunchActivatedEventArgs const&) {

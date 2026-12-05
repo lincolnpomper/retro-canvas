@@ -28,6 +28,19 @@ int main(int argc, char** argv) {
             classifyValidationReport(1, valid) != ValidationResult::unavailable ||
             classifyValidationReport(0, nlohmann::json::object()) != ValidationResult::unavailable)
             throw std::runtime_error("Validation status classification failed.");
+        const LocalizedText validationText = [](const char* key) {
+            if (std::string(key) == "windows.validation.outside_canvas") return std::wstring(L"Outside: {component}");
+            if (std::string(key) == "windows.validation.overlap") return std::wstring(L"Overlap: {components}");
+            throw std::runtime_error("Unexpected validation key.");
+        };
+        const auto validationWide = [](const std::string& value) { return std::wstring(value.begin(), value.end()); };
+        const auto report = nlohmann::json::parse(R"({"ok":false,"layouts":[{"error":"broken","issues":[{"kind":"invalid_layout","path":"layout.json","message":"bad"},{"component":"health"},{"components":["map","score"]}]}]})");
+        const auto parsed = parseLayoutValidationReport(2, report, validationText, validationWide);
+        if (parsed.state != ValidationResult::issues ||
+            parsed.details != L"\nbroken\nlayout.json: bad\nOutside: health\nOverlap: map + score" ||
+            parseLayoutValidationReport(0, valid, validationText, validationWide).state != ValidationResult::valid ||
+            parseLayoutValidationReport(3, report, validationText, validationWide).state != ValidationResult::unavailable)
+            throw std::runtime_error("Validation report formatting failed.");
         for (auto item = catalog.begin(); item != catalog.end(); ++item) {
             if (item.key().rfind("windows.errors.", 0) == 0 &&
                 (!item.value().is_string() || defaultErrorMessage(item.key()) != item.value().get<std::string>()))

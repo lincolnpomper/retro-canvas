@@ -8,33 +8,6 @@ private let retroAccent = Color(nsColor: NSColor(name: nil) { appearance in
         : NSColor(red: 0.34, green: 0.27, blue: 0.56, alpha: 1)
 })
 
-struct CaptureResult: Identifiable {
-    let id = UUID()
-    let top: URL
-    let bottom: URL
-
-    static func fromOutput(_ output: String, directory: String) -> CaptureResult? {
-        let folder = URL(fileURLWithPath: directory, isDirectory: true).standardizedFileURL
-        var top: URL?, bottom: URL?
-        for line in output.components(separatedBy: .newlines) {
-            guard let data = line.data(using: .utf8), let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                  object["version"] as? Int == 1, object["event"] as? String == "capture_complete",
-                  let topPath = object["top"] as? String, let bottomPath = object["bottom"] as? String,
-                  topPath.hasPrefix("/"), bottomPath.hasPrefix("/") else { continue }
-            let topURL = URL(fileURLWithPath: topPath).standardizedFileURL
-            let bottomURL = URL(fileURLWithPath: bottomPath).standardizedFileURL
-            guard topURL.deletingLastPathComponent() == folder, bottomURL.deletingLastPathComponent() == folder,
-                  topURL.lastPathComponent.hasPrefix("screenshot-"), bottomURL.lastPathComponent.hasPrefix("screenshot-"),
-                  topURL.lastPathComponent.hasSuffix("-top.png"), bottomURL.lastPathComponent.hasSuffix("-bottom.png") else { continue }
-            top = topURL; bottom = bottomURL
-        }
-        guard let top, let bottom,
-              top.lastPathComponent.dropLast("-top.png".count) == bottom.lastPathComponent.dropLast("-bottom.png".count),
-              NSImage(contentsOf: top) != nil, NSImage(contentsOf: bottom) != nil else { return nil }
-        return CaptureResult(top: top, bottom: bottom)
-    }
-}
-
 private final class ProcessOutputBuffer: @unchecked Sendable {
     private let lock = NSLock()
     private var data = Data()
@@ -190,51 +163,7 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
             status = L("errors.start_process", ["title": title, "error": error.localizedDescription]); output += status
         }
     }
-    func workshopArguments(for game: Game) -> [String] {
-        ["--workspace", root?.path ?? "", "workshop", game.id, "--scale", String(scale)]
-    }
-    func openWorkshop(for game: Game) {
-        if workshopRunning { workshopAlreadyOpen = true; return }
-        recheckRequirements()
-        guard !busy, workshopReady else { return }
-        guard let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli").path,
-              FileManager.default.isExecutableFile(atPath: executable) else {
-            status = L("message.the_bundled_workshop_executable_is_unavailable_reinstall_the")
-            output = status; showOutput = true; return
-        }
-        let args = workshopArguments(for: game)
-        workshopGameName = game.name
-        run(L("message.workshop"), executable, args, kind: .workshop)
-    }
-    func captureMacArguments() -> [String] {
-        var args = ["--workspace", root?.path ?? "", "capture", "mac", "--json"]
-        if gameRunning, let gameSessionPath { args += ["--session", gameSessionPath] }
-        return args
-    }
-    func captureMac() {
-        guard canCaptureMac else { return }
-        guard let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli").path else { return }
-        let args = captureMacArguments()
-        captureSheet = false; run(L("message.capture_mac_screens"), executable, args, kind: .capture)
-    }
-    /// Development builds made with `build.sh --skip-console` omit the Linux console executables.
-    var consoleBinariesBundled: Bool {
-        guard let console = Bundle.main.resourceURL?.appendingPathComponent("console") else { return false }
-        return ["retro-canvas", "retro-canvas-console-launcher", "retro-canvas-console-installer"].allSatisfy {
-            FileManager.default.isExecutableFile(atPath: console.appendingPathComponent($0).path)
-        }
-    }
-    func deploy() {
-        guard consoleBinariesBundled, let selected, let root, let resources = Bundle.main.resourceURL, !settings.console_host.isEmpty, !remoteROM.isEmpty else { return }
-        let executable = resources.appendingPathComponent("bin/retro-canvas-cli").path
-        let console = resources.appendingPathComponent("console")
-        var args = ["--workspace", root.path, "console-deploy", "--host", settings.console_host, "--game", selected.id, "--rom", remoteROM,
-                    "--renderer", console.appendingPathComponent("retro-canvas").path,
-                    "--launcher", console.appendingPathComponent("retro-canvas-console-launcher").path,
-                    "--installer", console.appendingPathComponent("retro-canvas-console-installer").path]
-        if !remoteSave.isEmpty { args += ["--save", remoteSave] }
-        deploySheet = false; run(L("ui.deploy_to_console_2"), executable, args)
-    }
+
 }
 
 private struct OpenSettingsKey: FocusedValueKey {
@@ -291,7 +220,8 @@ struct ContentView: View {
         } detail: {
             if let game = model.selected, model.root != nil {
                 GeometryReader { geometry in
-                    gameView(game, detailWidth: geometry.size.width, showsWorkshopArtwork: geometry.size.width >= 640)
+                    GameDetailView(model: model, validation: validation, workshop: workshop, game: game,
+                                   detailWidth: geometry.size.width, showsWorkshopArtwork: geometry.size.width >= 640)
                 }
                 .ignoresSafeArea(.container, edges: .top)
             }
@@ -310,11 +240,11 @@ struct ContentView: View {
         .frame(minWidth: 760, minHeight: 640)
         .focusedSceneValue(\.openCommandCenterSettings, settingsAction)
         .sheet(isPresented: $model.gameSheet) { GameSessionView(model: model) }
-        .sheet(isPresented: $model.deploySheet) { deployDialog }
-        .sheet(isPresented: $model.captureSheet) { captureDialog }
-        .sheet(item: $model.captureResult) { result in captureResultDialog(result) }
+        .sheet(isPresented: $model.deploySheet) { DeployView(model: model) }
+        .sheet(isPresented: $model.captureSheet) { CaptureView(model: model) }
+        .sheet(item: $model.captureResult) { result in CaptureResultView(model: model, result: result) }
         .sheet(item: $model.sessionsGame) { game in SessionManagementView(model: model, game: game) }
-        .sheet(item: $model.filesGame) { game in openFilesDialog(game) }
+        .sheet(item: $model.filesGame) { game in GameFilesView(model: model, game: game) }
         .sheet(isPresented: $model.settingsSheet) { SettingsView(model: model) }
         .onAppear { model.prepareInitialWorkspace(); model.loadGameTestPreference(); validation.select(workspace: model.root, game: model.selected) }
         .onChange(of: model.root) { model.loadGameTestPreference(); validation.select(workspace: model.root, game: model.selected) }
@@ -327,262 +257,6 @@ struct ContentView: View {
         return { model.showSettings() }
     }
 
-    func gameView(_ game: Game, detailWidth: CGFloat, showsWorkshopArtwork: Bool) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                // Temporarily hidden to reproduce the Workshop layout issue without the attention card.
-                // attentionCard(game)
-                if !game.layout.isEmpty && model.catalogCheckError == nil {
-                if let editor = workshop.editor, editor.profile == game.id {
-                    WorkshopEditorView(model: editor, availableWidth: max(0, detailWidth - 56), onClose: { workshop.editor = nil }) {
-                        workshopValidationStatus
-                    }
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                } else {
-                    workshopCard(game, showsArtwork: showsWorkshopArtwork)
-                }
-                if model.workshopRunning {
-                    Label(L("ui.workshop_open", ["game": model.workshopGameName ?? L("ui.game")]), systemImage: "macwindow").font(.caption).foregroundStyle(.secondary)
-                }
-                if model.checks.live.contains(where: { $0.id == "outdated-profile" }) {
-                    HStack {
-                        Text(L("workspace.profile_incompatible")).foregroundStyle(.secondary)
-                        Spacer()
-                        Button(L("message.update_workspace")) { model.updateWorkspace() }
-                            .disabled(model.busy || model.workshopRunning || model.gameRunning)
-                    }.padding(12).background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
-                }
-                Text(L("ui.game_tools")).font(.headline)
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                    Button { model.filesGame = game } label: { tile(L("ui.open_files"), L("ui.layout_components_and_images"), "folder") }.buttonStyle(.plain)
-                    HStack(spacing: 8) {
-                        Button { if model.savedTestPreference == nil { model.openGameSettings() } else { model.playGame() } } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "play.circle").font(.title3).foregroundStyle(.tint).frame(width: 34, height: 34).background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(L("ui.test_with_game")).fontWeight(.semibold)
-                                    Text(model.romChecking ? L("ui.checking_rom") : (model.savedTestPreference.map { L("ui.saved_rom_scale", ["name": URL(fileURLWithPath: $0.rom).lastPathComponent, "scale": String($0.scale)]) } ?? L("ui.choose_rom_save")))
-                                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                                Spacer(minLength: 0)
-                            }.contentShape(Rectangle())
-                        }.buttonStyle(.plain).disabled(model.busy || !model.liveReady || model.romChecking)
-                        if model.savedTestPreference != nil {
-                            Button(L("ui.settings")) { model.openGameSettings() }.buttonStyle(.borderless).disabled(model.busy || model.romChecking)
-                        } else { Image(systemName: "chevron.right").foregroundStyle(.secondary) }
-                    }.padding(12).frame(maxWidth: .infinity, minHeight: 66).background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
-                    Button { model.captureSheet = true } label: { tile(L("ui.capture_screens"), L("ui.capture_a_running_session"), "camera") }.buttonStyle(.plain).disabled(!model.canCapture || (!model.checks.captureMac.isEmpty && !model.checks.captureConsole.isEmpty))
-                    Button { model.sessionsGame = game } label: { tile(L("ui.manage_test_sessions"), L("ui.review_saved_test_sessions"), "clock.arrow.circlepath") }.buttonStyle(.plain)
-                }
-                DisclosureGroup(L("ui.developer_tools")) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack { Button(L("ui.build_mac")) { model.run(L("ui.build_mac"), "/bin/bash", ["scripts/build-macos.sh"]) }; Button(L("ui.build_app_only")) { model.run(L("message.build_app"), "/bin/bash", ["scripts/build-macos.sh", "--app-only"]) }; Button(L("ui.run_tests")) { model.run(L("message.tests"), "/usr/bin/env", ["ctest", "--test-dir", "build/native", "--output-on-failure"]) }; Button(L("ui.validate_all_layouts")) { if let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli").path, let root = model.root { model.run(L("ui.validate_all_layouts"), executable, ["--workspace", root.path, "validate"]) } } }
-                        HStack { Button(L("ui.build_console")) { model.run(L("ui.build_console"), "/bin/bash", ["scripts/build-rocknix-local.sh"]) }; Button(L("ui.deploy_to_console")) { model.deploySheet = true }; Button(L("ui.list_old_sessions")) { if let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli").path { model.run(L("message.list_sessions"), executable, ["sessions", "list"]) } } }
-                    }.padding(.top, 10).disabled(model.busy)
-                }
-                }
-                Divider()
-                HStack { if model.busy { ProgressView().controlSize(.small) }; Text(model.status).font(.caption).foregroundStyle(.secondary); Spacer(); Button(model.showOutput ? L("ui.hide_output") : L("ui.show_output")) { model.showOutput.toggle() } }
-                if model.showOutput { ScrollView { Text(model.output.isEmpty ? L("ui.no_output_yet") : model.output).font(.system(.caption, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }.frame(minHeight: 100, maxHeight: 230).padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8)) }
-            }.padding(28)
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(game.name).font(.title2.bold()).lineLimit(1)
-                        .help(game.name).accessibilityAddTraits(.isHeader)
-                    Text(game.system).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        .fixedSize()
-                    if workshop.editor?.profile != game.id && model.checks.workshopOnly {
-                        Text(L("ui.workshop_only")).font(.caption).foregroundStyle(.white).padding(8)
-                            .background(Color(red: 0.38, green: 0.37, blue: 0.31), in: Capsule())
-                    }
-                    Spacer(minLength: 0)
-                    if let editor = workshop.editor, editor.profile == game.id {
-                        WorkshopEditorToolbar(model: editor, onOpenWindow: { model.openWorkshop(for: game) }, onClose: { workshop.editor = nil })
-                            .fixedSize()
-                    }
-                }
-                if workshop.editor?.profile != game.id {
-                    Text(L("ui.design_preview_and_validate_this_games_panel")).foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.bar)
-            .overlay(alignment: .bottom) { Divider() }
-        }
-    }
-
-    @ViewBuilder private func attentionCard(_ game: Game) -> some View {
-        let attention = model.attention(for: game)
-        if !attention.items.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Label(L("ui.some_features_need_attention"), systemImage: "exclamationmark.triangle.fill")
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(attention.items, id: \.self) { item in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(item.message)
-                        if let detail = item.detail { Text(detail).foregroundStyle(.secondary) }
-                    }.font(.callout).fixedSize(horizontal: false, vertical: true)
-                }
-                HStack {
-                    if attention.showsSettings {
-                        Button(L("ui.settings"), action: model.showSettings).disabled(model.busy)
-                    }
-                    if let root = model.root {
-                        if game.layout.isEmpty {
-                            Button(L("ui.refresh_games")) { model.load(root) }
-                        } else {
-                            Button(L("ui.recheck")) { model.recheckRequirements() }
-                        }
-                    }
-                }
-            }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-        }
-    }
-
-    private func openInlineWorkshop(_ game: Game) {
-        guard let root = model.root else { return }
-        let editor = WorkshopEditorModel(gameName: game.name, workspace: root, profile: game.id,
-                                         layoutFile: root.appendingPathComponent("profile/\(game.layout)"))
-        withAnimation(.easeInOut(duration: 0.2)) { workshop.editor = editor }
-    }
-
-    private func workshopCard(_ game: Game, showsArtwork: Bool) -> some View {
-        HStack(spacing: 24) {
-            if showsArtwork {
-                GameArtwork(gameID: game.id)
-                    .frame(width: 160, height: 110)
-            }
-            VStack(alignment: .leading, spacing: 9) {
-                Text(L("ui.workshop")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                Text(L("workshop.card_title")).font(.title3.bold())
-                Text(L("workshop.card_description")).foregroundStyle(.secondary)
-                HStack {
-                    Button(L("workshop.edit_layout")) { openInlineWorkshop(game) }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(model.root == nil || model.busy || !model.workshopReady)
-                        .fixedSize()
-                    Button(L("workshop.run_sample_data")) { model.openWorkshop(for: game) }
-                        .help(L("workshop.run_sample_data_help"))
-                        .disabled(!model.workshopRunning && (model.busy || !model.workshopReady))
-                        .fixedSize()
-                    Spacer(minLength: 0)
-                    Picker(L("ui.scale"), selection: $model.scale) {
-                        ForEach(1...6, id: \.self) { Text("\($0)×").tag($0) }
-                    }.frame(width: 115)
-                }
-                workshopValidationStatus
-            }
-        }
-        .padding(20)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    @ViewBuilder private var workshopValidationStatus: some View {
-        switch validation.state {
-        case .issues:
-            workshopValidationWarning(L("ui.layout_issues_found"), symbol: "exclamationmark.triangle.fill")
-        case .unavailable:
-            workshopValidationWarning(L("ui.validation_unavailable"), symbol: "exclamationmark.circle.fill")
-        case .waiting, .validating, .valid:
-            EmptyView()
-        }
-    }
-
-    private func workshopValidationWarning(_ title: String, symbol: String) -> some View {
-        DisclosureGroup {
-            Text(validation.details.isEmpty ? L("validation.no_report_yet") : validation.details)
-                .font(.system(.caption, design: .monospaced))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 8)
-        } label: {
-            Label {
-                Text(title)
-            } icon: {
-                Image(systemName: symbol).foregroundStyle(.orange)
-            }.font(.caption.weight(.medium))
-        }
-    }
-
-    func tile(_ title: String, _ subtitle: String, _ icon: String) -> some View {
-        HStack(spacing: 12) { Image(systemName: icon).font(.title3).foregroundStyle(.tint).frame(width: 34, height: 34).background(.quaternary, in: RoundedRectangle(cornerRadius: 7)); VStack(alignment: .leading, spacing: 3) { Text(title).fontWeight(.semibold); Text(subtitle).font(.caption).foregroundStyle(.secondary) }; Spacer(); Image(systemName: "chevron.right").foregroundStyle(.secondary) }.padding(12).frame(maxWidth: .infinity, minHeight: 66, alignment: .leading).background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
-    }
-    func openFilesDialog(_ game: Game) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(L("ui.open_files")).font(.title2.bold())
-            Text(game.name).font(.headline)
-            Text(L("ui.open_files_in_your_preferred_editor_or_show_the_game_folder_")).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: 8) {
-                Button { model.reveal("profile/\(game.folder)") } label: { fileAction(L("ui.game_folder"), L("ui.layouts_images_and_other_game_files"), "folder") }
-                Button { model.openFile("profile/\(game.layout)") } label: { fileAction(L("ui.layout"), L("ui.open_layout_json"), "rectangle.on.rectangle") }
-                Button { model.openFile("profile/\(game.folder)/components.json") } label: { fileAction(L("ui.components"), L("ui.open_components_json"), "square.stack.3d.up") }
-                let sample = model.checkedGame?.id == game.id ? model.checkedGame?.sample : game.sample
-                Button { if let sample { model.openFile(sample) } } label: { fileAction(L("ui.sample_data"), L("ui.open_workshop_sample_data"), "doc.text") }.disabled(sample == nil)
-            }.buttonStyle(.plain)
-            HStack { Spacer(); Button(L("ui.done")) { model.filesGame = nil }.keyboardShortcut(.defaultAction) }
-        }.padding(24).frame(width: 530)
-    }
-    func fileAction(_ title: String, _ subtitle: String, _ icon: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).foregroundStyle(.tint).frame(width: 26)
-            VStack(alignment: .leading, spacing: 2) { Text(title).fontWeight(.medium); Text(subtitle).font(.caption).foregroundStyle(.secondary) }
-            Spacer(); Image(systemName: "arrow.up.right").foregroundStyle(.secondary)
-        }.padding(10).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 7))
-    }
-    var deployDialog: some View {
-        VStack(alignment: .leading, spacing: 15) { Text(L("ui.deploy_to_console_2")).font(.title2.bold()); Text(L("ui.deploys_a_separate_test_port_for_the_selected_game_the_rom_m")).foregroundStyle(.secondary); if !model.consoleBinariesBundled { Label(L("ui.deploy_console_binaries_missing"), systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }; Text(L("ui.console_host", ["host": model.settings.console_host])); TextField(L("ui.rom_path_on_console"), text: $model.remoteROM); TextField(L("ui.save_path_on_console_optional"), text: $model.remoteSave); HStack { Spacer(); Button(L("ui.cancel")) { model.deploySheet = false }; Button(L("ui.deploy")) { model.deploy() }.disabled(model.remoteROM.isEmpty || !model.consoleBinariesBundled) } }.padding(24).frame(width: 500)
-    }
-    var captureDialog: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            Text(L("ui.capture_screens")).font(.title2.bold())
-            Text(L("ui.capture_a_game_test_on_this_mac_or_both_screens_of_the_conne")).foregroundStyle(.secondary)
-            if !model.gameRunning || model.gameSessionPath == nil {
-                Label(L("ui.no_game_test_started_by_command_center_is_active_use_test_wi"), systemImage: "info.circle")
-                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } else if !model.checks.captureMac.isEmpty {
-                Label(model.checks.captureMac[0].message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-            }
-            Text(L("ui.console_host", ["host": model.settings.console_host]))
-            Text(L("ui.save_to", ["path": model.settings.screenshots])).font(.caption).textSelection(.enabled)
-            HStack {
-                Button(L("ui.capture_mac")) { model.captureMac() }.disabled(!model.canCaptureMac)
-                Button(L("ui.capture_console")) { model.captureSheet = false; if let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli").path, let root = model.root { model.run(L("message.capture_console_screens"), executable, ["--workspace", root.path, "capture", "console", "--json"], kind: .capture) } }.disabled(!model.canCapture || !model.checks.captureConsole.isEmpty)
-                Spacer(); Button(L("ui.cancel")) { model.captureSheet = false }
-            }
-        }.padding(24).frame(width: 540)
-    }
-    func captureResultDialog(_ result: CaptureResult) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(L("ui.screens_captured")).font(.title2.bold())
-            Text(L("ui.saved_to", ["path": result.top.deletingLastPathComponent().path])).foregroundStyle(.secondary).textSelection(.enabled)
-            HStack(alignment: .top, spacing: 16) {
-                captureThumbnail(L("ui.top_screen"), result.top)
-                captureThumbnail(L("ui.bottom_screen"), result.bottom)
-            }
-            HStack {
-                Button(L("ui.show_in_finder")) { NSWorkspace.shared.activateFileViewerSelecting([result.top, result.bottom]) }
-                Spacer()
-                Button(L("ui.close")) { model.captureResult = nil }.keyboardShortcut(.defaultAction)
-            }
-        }.padding(24).frame(width: 720)
-    }
-    func captureThumbnail(_ title: String, _ url: URL) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline)
-            if let image = NSImage(contentsOf: url) {
-                Image(nsImage: image).resizable().interpolation(.none).aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: .infinity, maxHeight: 250).background(.black, in: RoundedRectangle(cornerRadius: 6))
-            }
-            Button(L("ui.open_image")) { NSWorkspace.shared.open(url) }.buttonStyle(.link)
-        }.frame(maxWidth: .infinity, alignment: .leading)
-    }
 
 }
 
