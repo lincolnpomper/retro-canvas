@@ -28,8 +28,6 @@ final class WorkshopEditorModel: ObservableObject {
     @Published private(set) var availableImages: [String] = []
     @Published private(set) var imageCatalogError: String?
     @Published var confirmingClose = false
-    /// List row under the mouse pointer; its remove button is shown.
-    @Published var hoveredSource: LayoutDraft.Source?
 
     private let worker: WorkshopPreviewWorker
     private let draftDirectory: URL
@@ -181,7 +179,6 @@ final class WorkshopEditorModel: ObservableObject {
             return LayoutDraft.Source(list: old.list, index: index, container: old.container)
         }
         selections[tab] = remap(selections[tab])
-        hoveredSource = remap(hoveredSource)
         edit { $0.move(source, to: target) }
     }
 

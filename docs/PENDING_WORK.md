@@ -8,4 +8,4 @@
 
 ## Optional live interpreters
 
-- Review whether game testing should be able to start without a Lua interpreter. Consider allowing the game to run while clearly indicating that live Canvas data is unavailable.
+- Make the Lua interpreter optional for game testing and live Canvas data. Games should be able to provide data directly from their profiles when no interpreter is needed; use an interpreter as an intermediate processing step when a game requires it. Validate both paths.

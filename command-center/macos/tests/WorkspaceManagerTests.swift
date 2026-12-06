@@ -94,8 +94,8 @@ final class FailingMoveFileManager: FileManager {
         precondition(!fm.fileExists(atPath: backup.appendingPathComponent(WorkspaceManager.markerName).path))
         let updatedCMake = try String(contentsOf: workspace.appendingPathComponent("CMakeLists.txt"), encoding: .utf8)
         let savedProject = try String(contentsOf: unrelated.appendingPathComponent("layout.json"), encoding: .utf8)
-        let unrelated = try String(contentsOf: workspace.appendingPathComponent("workshop/keep.txt"), encoding: .utf8)
-        precondition(updatedCMake == "custom cmake" && savedProject == "project" && unrelated == "unrelated")
+        let unrelatedContents = try String(contentsOf: workspace.appendingPathComponent("workshop/keep.txt"), encoding: .utf8)
+        precondition(updatedCMake == "custom cmake" && savedProject == "project" && unrelatedContents == "unrelated")
         precondition(!fm.fileExists(atPath: workspace.appendingPathComponent("workshop/sample-data").path))
 
         try Data("old cmake".utf8).write(to: workspace.appendingPathComponent("CMakeLists.txt"))
