@@ -93,6 +93,18 @@ int main() {
         fs::remove(request);
         fs::create_directory(request);
         std::ofstream(request / "pending") << "capture";
+        std::string order;
+        companion::process_session_capture_request(request, [&] { order += "verify "; }, [&] { order += "send"; });
+        check(order == "verify send" && fs::is_regular_file(request / "sent"), "Session was not verified before screenshot request");
+        fs::remove_all(request);
+        fs::create_directory(request);
+        std::ofstream(request / "pending") << "capture";
+        bool sentUnverified = false;
+        companion::process_session_capture_request(request, [] { throw std::runtime_error("invalid session"); }, [&] { sentUnverified = true; });
+        check(!sentUnverified && fs::is_regular_file(request / "error") && !fs::exists(request / "sent"), "Unverified session was allowed to capture");
+        fs::remove_all(request);
+        fs::create_directory(request);
+        std::ofstream(request / "pending") << "capture";
         companion::process_capture_request(request, [] { throw std::runtime_error("send failed"); });
         check(fs::is_regular_file(request / "error"), "Send failure not reported");
         fs::remove_all(request);

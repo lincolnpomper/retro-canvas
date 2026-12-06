@@ -275,9 +275,10 @@ int main(int argc, char **argv) {
                         break;
                     Sample sample = collect(active_reader, loaded);
 #ifdef _WIN32
-                    if (session_reader && !captures.empty() && !sample.profile.empty())
-                        process_capture_request(captures.parent_path() / "capture-request",
-                                                [&reader] { reader.request_screenshot(); });
+                    if (session_reader && !captures.empty())
+                        process_session_capture_request(captures.parent_path() / "capture-request",
+                                                        [&session_reader] { (void)session_reader->status(); },
+                                                        [&reader] { reader.request_screenshot(); });
 #endif
                     auto now = std::chrono::steady_clock::now();
                     sample = retainer.apply(std::move(sample), now);
@@ -371,7 +372,7 @@ int main(int argc, char **argv) {
                         break;
                     panel->draw(sample);
 #ifdef _WIN32
-                    if (!session_rom.empty() && !captures.empty() && !sample.profile.empty() &&
+                    if (!session_rom.empty() && !captures.empty() &&
                         now - capture_polled >= std::chrono::milliseconds(100)) {
                         capture_polled = now;
                         render_capture_request(captures.parent_path() / "capture-request",

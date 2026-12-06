@@ -38,6 +38,12 @@ void process_capture_request(const fs::path &directory, const std::function<void
     }
 }
 
+void process_session_capture_request(const fs::path &directory,
+                                     const std::function<void()> &verify,
+                                     const std::function<void()> &send) {
+    process_capture_request(directory, [&] { verify(); send(); });
+}
+
 void render_capture_request(const fs::path &directory,
                             const std::function<void(const fs::path &)> &render) {
     std::error_code ec;
