@@ -2,7 +2,6 @@ import Foundation
 
 struct AppSettings: Codable, Equatable {
     var workspace: String
-    var layout_projects: String
     var test_sessions: String
     var screenshots: String
     var console_host: String
@@ -13,7 +12,6 @@ struct AppSettings: Codable, Equatable {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let base = home.appendingPathComponent("Documents/Retro-Canvas")
         return AppSettings(workspace: base.path,
-                           layout_projects: base.appendingPathComponent("layout-projects").path,
                            test_sessions: base.appendingPathComponent("testing").path,
                            screenshots: base.appendingPathComponent("screenshots").path,
                            console_host: "rgdsplus.local", retroarch: "/Applications/RetroArch.app/Contents/MacOS/RetroArch",

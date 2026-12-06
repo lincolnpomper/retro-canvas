@@ -52,7 +52,7 @@ int main() {
         try { createDesignerWorkspace(source, destination); } catch (...) { rejected = true; }
         std::ifstream in(destination / L"profile/game/layout.json"); std::string value; in >> value; in.close();
         if (!rejected || value != "custom") throw std::runtime_error("Existing workspace was not preserved.");
-        std::ofstream(destination / L"layout-projects/keep.txt") << "project";
+        std::ofstream(destination / L"keep.txt") << "unrelated";
         std::ofstream(destination / L"sample-data/game.json") << "custom sample";
         fs::create_directories(destination / L"workshop/sample-data");
         std::ofstream(destination / L"workshop/sample-data/legacy.json") << "legacy sample";
@@ -69,7 +69,7 @@ int main() {
         std::ofstream(source / L"profile/game/layout.json") << "newer layout";
         if (!workspaceUpdateAvailable(source, destination)) throw std::runtime_error("A new template was hidden by an older decision.");
         updateDesignerWorkspace(source, destination);
-        if (workspaceUpdateAvailable(source, destination) || !fs::exists(destination / L"layout-projects/keep.txt"))
+        if (workspaceUpdateAvailable(source, destination) || !fs::exists(destination / L"keep.txt"))
             throw std::runtime_error("Update did not preserve user files or marker.");
         bool foundBackup = false, foundSampleBackup = false, foundLegacyBackup = false;
         for (const auto& entry : fs::directory_iterator(destination / L".retro-canvas-backups")) {
@@ -83,6 +83,20 @@ int main() {
         if (!foundBackup || !foundSampleBackup || !foundLegacyBackup ||
             !fs::exists(destination / L"workshop/keep.txt") || fs::exists(destination / L"workshop/sample-data"))
             throw std::runtime_error("Update did not back up the previous layout and samples or preserve unrelated files.");
+        const auto unrecognized = root / L"unrecognized workspace";
+        fs::create_directories(unrecognized / L"profile");
+        std::ofstream(unrecognized / L"profile/custom.txt") << "old profile";
+        std::ofstream(unrecognized / L"keep.txt") << "unrelated";
+        rejected = false;
+        try { updateDesignerWorkspace(source, unrecognized); } catch (...) { rejected = true; }
+        if (!rejected || !fs::exists(unrecognized / L"profile/custom.txt"))
+            throw std::runtime_error("Unrecognized folder was changed without approval.");
+        updateDesignerWorkspace(source, unrecognized, true);
+        bool foundUnrecognizedBackup = false;
+        for (const auto& entry : fs::directory_iterator(unrecognized / L".retro-canvas-backups"))
+            foundUnrecognizedBackup |= fs::exists(entry.path() / L"profile/custom.txt");
+        if (!validDesignerWorkspace(unrecognized) || !foundUnrecognizedBackup || !fs::exists(unrecognized / L"keep.txt"))
+            throw std::runtime_error("Approved unrecognized workspace did not preserve its files.");
         fs::remove(destination / L".retro-canvas-workspace.json");
         if (!workspaceUpdateAvailable(source, destination)) throw std::runtime_error("Unmarked workspace was not offered an update.");
         std::ofstream(destination / L"profile/game/layout.json") << "before failure";
@@ -119,7 +133,7 @@ int main() {
         if (!recoverDesignerWorkspace(destination) || !validDesignerWorkspace(destination) ||
             fs::exists(destination / L".retro-canvas-update.json") ||
             !fs::exists(interrupted / L"interrupted-new/profile/game/layout.json") ||
-            !fs::exists(destination / L"layout-projects/keep.txt"))
+            !fs::exists(destination / L"keep.txt"))
             throw std::runtime_error("Interrupted workspace update was not recovered safely.");
         if (recoverDesignerWorkspace(destination)) throw std::runtime_error("Recovery was not idempotent.");
         std::ofstream(destination / L".retro-canvas-update.json") << nlohmann::json{{"version",1},{"backup","../outside"},{"old",{true,true,false}}};

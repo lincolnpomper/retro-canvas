@@ -30,13 +30,13 @@ void copyTree(const fs::path& source, const fs::path& target) {
         else if (entry.is_regular_file()) fs::copy_file(entry.path(), output);
         else throw LocalizedError("windows.errors.workspace_source_contains_an_unsupported_item");
     }
-    fs::path sampleDirectory(const fs::path& source) {
-        const auto current = source / L"sample-data";
-        if (fs::exists(current)) return current;
-        const auto legacy = source / L"workshop/sample-data";
-        return fs::exists(legacy) ? legacy : current;
-    }
-    }
+}
+fs::path sampleDirectory(const fs::path& source) {
+    const auto current = source / L"sample-data";
+    if (fs::exists(current)) return current;
+    const auto legacy = source / L"workshop/sample-data";
+    return fs::exists(legacy) ? legacy : current;
+}
 }
 bool validDesignerWorkspace(const fs::path& path) {
     std::error_code ec;
@@ -74,7 +74,7 @@ void createDesignerWorkspace(const fs::path& source, const fs::path& destination
     try {
         copyTree(source / L"profile", stage / L"profile");
         copyTree(sampleDirectory(source), stage / L"sample-data");
-        for (const auto* name : {L"layout-projects", L"testing", L"screenshots"}) fs::create_directory(stage / name);
+        for (const auto* name : {L"testing", L"screenshots"}) fs::create_directory(stage / name);
         std::ofstream marker(stage / L".retro-canvas-workspace.json", std::ios::binary);
         marker << nlohmann::json({{"type", "retro-canvas-workspace"}, {"version", 1}, {"content", workspaceContentId(stage)}}).dump(2);
         marker.close();
@@ -294,8 +294,9 @@ bool recoverDesignerWorkspace(const fs::path& workspace) {
     return recoverUpdate(workspace);
 }
 
-void updateDesignerWorkspace(const fs::path& source, const fs::path& workspace) {
-    if (!workspace.is_absolute() || reparse(workspace) || !validDesignerWorkspace(workspace)) throw LocalizedError("windows.errors.workspace_must_be_a_regular_valid_folder");
+void updateDesignerWorkspace(const fs::path& source, const fs::path& workspace, bool allowUnrecognized) {
+    if (!workspace.is_absolute() || !fs::is_directory(workspace) || reparse(workspace) ||
+        (!allowUnrecognized && !validDesignerWorkspace(workspace))) throw LocalizedError("windows.errors.workspace_must_be_a_regular_valid_folder");
     UpdateLock lock(workspace);
     if (recoverUpdate(workspace)) throw LocalizedError("windows.errors.an_interrupted_workspace_update_was_restored_please_try_updating_again");
     fs::path stage, backup;

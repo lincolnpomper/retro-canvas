@@ -178,14 +178,9 @@ int main(int argc, char **argv) {
             if (!in.read(reinterpret_cast<char *>(verified_rom.data()), static_cast<std::streamsize>(size)))
                 throw std::runtime_error("cannot read verified session ROM");
             for (const auto &profile : loaded) if (profile.at("id") == initial_profile) {
-#ifdef _WIN32
-                const auto &spec = profile.at("windows_retroarch_session");
-                auto extension = spec.at("rom_extension").get<std::string>();
-#else
                 const auto system = profile.value("system", "gba");
                 if (system != "gba" && system != "snes") throw std::invalid_argument("unsupported session system");
                 const std::string extension = system == "snes" ? ".sfc" : ".gba";
-#endif
                 if (extension.empty() || extension.front() != '.' || extension.find_first_not_of(".abcdefghijklmnopqrstuvwxyz0123456789") != std::string::npos ||
                     session_rom.filename() != initial_profile + extension)
                     throw std::invalid_argument("invalid session ROM filename");
@@ -193,12 +188,8 @@ int main(int argc, char **argv) {
                     throw std::runtime_error("session ROM hash does not match profile");
                 evidence.profile = initial_profile;
                 evidence.basename = initial_profile;
-#ifdef _WIN32
-                evidence.core_ids = spec.at("core_ids").get<std::vector<std::string>>();
-#else
                 evidence.core_ids = system == "snes" ? std::vector<std::string>{"super_nes", "Snes9x"}
                                                       : std::vector<std::string>{"game_boy_advance", "mGBA"};
-#endif
             }
             if (evidence.profile.empty()) throw std::runtime_error("session profile unavailable");
 #ifdef _WIN32

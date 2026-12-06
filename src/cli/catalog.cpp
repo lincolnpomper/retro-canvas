@@ -122,9 +122,12 @@ Json game_catalog(const fs::path &workspace, const std::string &selected) {
                     auto mac = capabilities->find("macos");
                     if (mac != capabilities->end() && mac->is_object()) game["macos_game_test"] = mac->value("game_test", Json{}) == true;
                 }
-                auto windows = profile.find("windows_retroarch_session");
-                game["windows_game_test"] = windows != profile.end() && windows->is_object();
-                game["windows_legacy_profile"] = capabilities == profile.end() && windows == profile.end();
+                const auto interpreter = string_or(profile, "interpreter", {});
+                const auto script = fs::u8path(interpreter);
+                const bool valid_interpreter = !interpreter.empty() && script == script.filename() &&
+                    script.extension() == ".lua" && inside(root, root / folder / script) && regular(root / folder / script);
+                game["windows_game_test"] = (system == "SNES" || system == "GBA") && valid_interpreter &&
+                    profile.contains("sha1") && profile["sha1"].is_string();
             }
         }
         entries.push_back(std::move(game));

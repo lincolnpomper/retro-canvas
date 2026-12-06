@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
         const char* keys[] = {
             "ui.workspace", "ui.test_sessions", "ui.screenshots", "ui.retroarch", "ui.retroarch_cores",
             "ui.settings_2", "ui.save", "ui.cancel", "ui.close",
-            "windows.settings.layout_projects", "windows.settings.console_host", "windows.settings.description",
+            "windows.settings.console_host", "windows.settings.description",
             "windows.settings.browse", "windows.settings.not_saved", "windows.sessions.title",
             "windows.sessions.delete", "windows.sessions.delete_permanently", "windows.sessions.description",
             "windows.sessions.empty", "windows.sessions.save_available", "windows.sessions.no_save",

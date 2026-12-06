@@ -4,7 +4,7 @@
 namespace fs=std::filesystem;
 using Json = nlohmann::json;
 namespace {
-constexpr const char *keys[] = {"workspace", "layout_projects", "test_sessions", "screenshots",
+constexpr const char *keys[] = {"workspace", "test_sessions", "screenshots",
                                 "console_host", "retroarch", "retroarch_cores"};
 
 std::string utf8(fs::path path) {
@@ -40,7 +40,7 @@ Json settings_defaults(const fs::path &user_home, bool windows) {
     auto base=user_home/"Documents"/"Retro-Canvas";
     auto retroarch=windows ? user_home/"AppData/Roaming/RetroArch/retroarch.exe" : fs::path("/Applications/RetroArch.app/Contents/MacOS/RetroArch");
     auto cores=windows ? user_home/"AppData/Roaming/RetroArch/cores" : user_home/"Library/Application Support/RetroArch/cores";
-    return {{"workspace",utf8(base)},{"layout_projects",utf8(base/"layout-projects")},
+    return {{"workspace",utf8(base)},
             {"test_sessions",utf8(base/"testing")},{"screenshots",utf8(base/"screenshots")},
             {"console_host","rgdsplus.local"},{"retroarch",utf8(retroarch)},{"retroarch_cores",utf8(cores)}};
 }

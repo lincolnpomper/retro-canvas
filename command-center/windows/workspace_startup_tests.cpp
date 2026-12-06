@@ -21,8 +21,7 @@ int main() {
         if (workspace != localData / L"Retro-Canvas" || fs::u8path(values.at("workspace").get<std::string>()) != workspace ||
             fs::u8path(values.at("test_sessions").get<std::string>()) != workspace / L"testing" ||
             fs::u8path(values.at("screenshots").get<std::string>()) != workspace / L"screenshots" ||
-            fs::u8path(values.at("layout_projects").get<std::string>()) != workspace / L"layout-projects" ||
-            !fs::is_directory(workspace / L"screenshots") || !fs::is_directory(workspace / L"layout-projects"))
+            !fs::is_directory(workspace / L"screenshots"))
             throw std::runtime_error("First workspace or local paths are incorrect.");
         { std::ofstream(workspace / L"profile/custom.txt") << "keep"; }
         bool rejected = false;
@@ -40,6 +39,24 @@ int main() {
         try { initializeFirstWorkspace(source, otherLocalData, thirdSettings, root); } catch (...) { rejected = true; }
         if (!rejected || fs::exists(thirdSettings) || !fs::exists(otherLocalData / L"Retro-Canvas/keep.txt"))
             throw std::runtime_error("Existing unrelated folder was not preserved.");
+        if (emptyWorkspace(otherLocalData / L"Retro-Canvas"))
+            throw std::runtime_error("A nonempty folder was considered safe to recreate.");
+        auto emptyLocalData = root / L"empty local data";
+        auto emptyWorkspace = emptyLocalData / L"Retro-Canvas";
+        fs::create_directories(emptyWorkspace);
+        if (!::emptyWorkspace(emptyWorkspace))
+            throw std::runtime_error("Empty default workspace was not recognized.");
+        createEmptyWorkspace(source, emptyWorkspace);
+        if (!fs::exists(emptyWorkspace / L"profile/index.json"))
+            throw std::runtime_error("Empty default workspace was not created.");
+        auto missingLocalData = root / L"missing local data";
+        fs::create_directories(missingLocalData);
+        auto missingWorkspace = missingLocalData / L"Retro-Canvas";
+        if (!::emptyWorkspace(missingWorkspace))
+            throw std::runtime_error("Missing default workspace was not recognized.");
+        createEmptyWorkspace(source, missingWorkspace);
+        if (!fs::exists(missingWorkspace / L"profile/index.json"))
+            throw std::runtime_error("Missing default workspace was not created.");
         auto failedLocalData = root / L"failed settings local data";
         fs::create_directories(failedLocalData);
         { std::ofstream(root / L"not-a-directory") << "keep"; }

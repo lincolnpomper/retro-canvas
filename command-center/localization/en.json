@@ -58,7 +58,6 @@
   "runtime.windows.core_missing": "The required core {core} is missing. Install it in RetroArch or select the correct cores folder in Settings.",
   "runtime.windows.profile_invalid": "The game profile does not identify a valid Windows core. Restore the game files and refresh the game list.",
   "runtime.windows.sessions_invalid": "The test sessions location is unavailable or is not a folder. Choose another location in Settings.",
-  "windows.settings.layout_projects": "Layout projects",
   "windows.settings.console_host": "Console SSH host",
   "windows.settings.description": "Choose where Retro Canvas stores your work and find your RetroArch installation.",
   "windows.settings.browse": "Browse…",

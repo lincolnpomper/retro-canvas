@@ -38,16 +38,17 @@ int main() {
         require(game.at("layout") == "gba/first/custom.json" && game.at("sample") == "workshop/sample-data/gba/gba-first.json", "Incorrect asset paths.");
         require(game.at("warnings").empty() && game.at("workshop_ready") == true && game.at("windows_game_test") == false &&
                 game.at("macos_game_test") == false, "A Workshop-only game must remain usable without live support.");
-        require(game.at("windows_legacy_profile") == true, "A profile without platform metadata must be marked legacy.");
+        require(game.at("windows_legacy_profile") == false, "A profile must not require Windows session metadata.");
         require(entries[2].at("id") == "snes-missing" && entries[2].at("layout") == "snes/missing/layout.json" &&
                 entries[2].at("warnings").size() == 4 && entries[2].at("workshop_ready") == false, "Missing assets must not drop a game.");
         require(entries[2].at("missing_files") == Json::array({"profile/snes/missing/layout.json", "profile/snes/missing/components.json", "profile/snes/missing/profile.json"}),
                 "Missing files must be grouped without including other warnings.");
 
-        write("profile/gba/first/profile.json", R"({"id":"gba-first","windows_retroarch_session":{}})");
+        write("profile/gba/first/profile.json", R"({"id":"gba-first","sha1":"abc","interpreter":"interpreter.lua"})");
+        write("profile/gba/first/interpreter.lua", "return {}");
         auto selected = cli::game_catalog(workspace, "gba-first").at("games");
         require(selected[0].at("windows_game_test") == true && selected[0].at("windows_legacy_profile") == false,
-                "A Windows session must not be marked legacy because Mac capabilities are absent.");
+                "A supported game with an interpreter must not need Windows session metadata.");
         write("profile/gba/first/profile.json", R"({"id":"gba-first","capabilities":{"macos":{"game_test":false}}})");
         selected = cli::game_catalog(workspace, "gba-first").at("games");
         require(selected[0].at("windows_game_test") == false && selected[0].at("windows_legacy_profile") == false,

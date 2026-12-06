@@ -43,7 +43,7 @@ changes made on another machine.
   compares exposed GBA ROM memory with a verified session copy when CRC is
   missing. Its random follow-up checks detect many accidental changes, not all
   changes, and it currently presents the expected CRC to the collector.
-  Windows session metadata is in `windows_retroarch_session`; the Mac launcher
+  Windows selects the session core and identity checks by system; the Mac launcher
   does not use this fallback.
 - The tested Windows stable RetroArch 1.22.2 build `69a4f0e` returned the SNES
   CRC but listened on `0.0.0.0`; the launcher rejects it because it cannot

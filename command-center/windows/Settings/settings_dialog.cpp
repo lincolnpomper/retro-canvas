@@ -20,7 +20,7 @@ using namespace Microsoft::UI::Xaml::Controls;
 namespace {
 struct Field { const char* key; const char* label; bool browse; bool folder; };
 constexpr Field fields[] = {
-    {"workspace", "ui.workspace", true, true}, {"layout_projects", "windows.settings.layout_projects", true, true},
+    {"workspace", "ui.workspace", true, true},
     {"test_sessions", "ui.test_sessions", true, true}, {"screenshots", "ui.screenshots", true, true},
     {"retroarch", "ui.retroarch", true, false}, {"retroarch_cores", "ui.retroarch_cores", true, true},
     {"console_host", "windows.settings.console_host", false, false}

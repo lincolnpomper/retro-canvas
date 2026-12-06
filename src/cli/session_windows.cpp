@@ -98,12 +98,8 @@ int run_windows_session(const fs::path& workspace, const fs::path& tools, const 
     if (!id.at("matched").get<bool>() || !id.at("game").at("has_interpreter").get<bool>()) throw std::runtime_error("ROM does not match the selected game or its interpreter is missing.");
     auto layout = companion::resolve_layout(workspace / "profile", o.expected);
     std::ifstream profileFile(layout.parent_path() / "profile.json"); auto profile = nlohmann::json::parse(profileFile);
-    if (!profile.contains("windows_retroarch_session")) throw std::runtime_error("Windows game testing is unavailable for this profile.");
-    const auto& sessionSpec = profile.at("windows_retroarch_session");
     auto coreName = windows_session_core(profile);
-    auto extension = sessionSpec.at("rom_extension").get<std::string>();
-    if (extension.empty() || extension.front() != '.' || extension.find_first_not_of(".abcdefghijklmnopqrstuvwxyz0123456789") != std::string::npos)
-        throw std::runtime_error("Invalid Windows session profile.");
+    const std::string extension = o.expected.rfind("snes-", 0) == 0 ? ".sfc" : ".gba";
     auto script = profile.at("interpreter").get<std::string>();
     if (fs::path(script).filename() != script || fs::path(script).extension() != ".lua" || !fs::is_regular_file(layout.parent_path() / script)) throw std::runtime_error("Game interpreter is missing or invalid.");
     auto core = o.cores / coreName, panel = tools / "retro-canvas.exe";
@@ -144,6 +140,12 @@ int run_windows_session(const fs::path& workspace, const fs::path& tools, const 
             config << key << " = \"" << configPath(session / (std::string(key) + ".lpl")) << "\"\n";
         config
                << "savefiles_in_content_dir = \"false\"\nsort_savefiles_enable = \"false\"\nsort_savefiles_by_content_enable = \"false\"\nsort_savestates_enable = \"false\"\nsavestate_auto_save = \"false\"\nsavestate_auto_load = \"false\"\nvideo_fullscreen = \"false\"\nvideo_windowed_fullscreen = \"false\"\npause_nonactive = \"false\"\n";
+        // The SDL panel uses Windows logical pixels; RetroArch scales game pixels
+        // directly, so account for the primary display's Windows scaling here.
+        SetProcessDPIAware();
+        const auto dpi = GetDpiForSystem();
+        const double retroScale = o.scale * (dpi ? dpi : 96) / 96.0;
+        config << "video_scale = \"" << retroScale << "\"\nvideo_window_save_positions = \"false\"\n";
         write(session / "retroarch.cfg", config.str());
         Handle job(CreateJobObjectW(nullptr, nullptr)); if (!job.h) throw std::runtime_error("Could not create session job.");
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{}; limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;

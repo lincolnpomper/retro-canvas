@@ -68,9 +68,9 @@ final class FailingMoveFileManager: FileManager {
         let screenshots = workspace.appendingPathComponent("screenshots")
         try fm.createDirectory(at: screenshots, withIntermediateDirectories: true)
         try Data("capture".utf8).write(to: screenshots.appendingPathComponent("shot.png"))
-        let projects = workspace.appendingPathComponent("layout-projects")
-        try fm.createDirectory(at: projects, withIntermediateDirectories: true)
-        try Data("project".utf8).write(to: projects.appendingPathComponent("layout.json"))
+        let unrelated = workspace.appendingPathComponent("other-files")
+        try fm.createDirectory(at: unrelated, withIntermediateDirectories: true)
+        try Data("project".utf8).write(to: unrelated.appendingPathComponent("layout.json"))
         let second = WorkspaceManager(template: template, content: "second")
         guard case .updateAvailable = try second.state(at: workspace), fm.fileExists(atPath: layout.path) else { fatalError("update detection") }
         try second.install(at: workspace)
@@ -93,7 +93,7 @@ final class FailingMoveFileManager: FileManager {
         }
         precondition(!fm.fileExists(atPath: backup.appendingPathComponent(WorkspaceManager.markerName).path))
         let updatedCMake = try String(contentsOf: workspace.appendingPathComponent("CMakeLists.txt"), encoding: .utf8)
-        let savedProject = try String(contentsOf: projects.appendingPathComponent("layout.json"), encoding: .utf8)
+        let savedProject = try String(contentsOf: unrelated.appendingPathComponent("layout.json"), encoding: .utf8)
         let unrelated = try String(contentsOf: workspace.appendingPathComponent("workshop/keep.txt"), encoding: .utf8)
         precondition(updatedCMake == "custom cmake" && savedProject == "project" && unrelated == "unrelated")
         precondition(!fm.fileExists(atPath: workspace.appendingPathComponent("workshop/sample-data").path))

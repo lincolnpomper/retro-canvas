@@ -1,6 +1,7 @@
 #include "workspace_actions.hpp"
 #include "workspace_startup.hpp"
 #include "app_settings.hpp"
+#include <windows.h>
 #include <utility>
 #include <winrt/Windows.Foundation.h>
 
@@ -14,7 +15,24 @@ WorkspaceStartupState WorkspaceActions::initialize(fs::path initialRoot,
         if (fs::exists(file)) {
             const auto settings = readAppSettings(file, home());
             auto configured = fs::u8path(settings.at("workspace").get<std::string>());
-            try { if (fs::is_directory(configured)) recoverDesignerWorkspace(configured); }
+            try {
+                if (fs::is_directory(configured)) recoverDesignerWorkspace(configured);
+                if (packaged && !validDesignerWorkspace(configured)) {
+                    if (emptyWorkspace(configured)) {
+                        auto source = workspaceTemplate();
+                        createEmptyWorkspace(source.path(), configured);
+                    } else if (fs::is_directory(configured)) {
+                        const auto message = format({"workspace.unrecognized", false, {{"path", winrt::to_string(winrt::hstring(configured.wstring()))}}});
+                        if (MessageBoxW(GetActiveWindow(), message.c_str(),
+                            text("windows.workspace.create_title", L"windows.workspace.create_title").c_str(),
+                            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES) {
+                            if (toolsBusy()) throw std::runtime_error("Close Workshop and game tests before updating the workspace.");
+                            auto source = workspaceTemplate();
+                            updateDesignerWorkspace(source.path(), configured, true);
+                        }
+                    }
+                }
+            }
             catch (const std::exception& error) {
                 state.warning = format({"windows.workspace.recover_failed", false, {{"error", winrt::to_string(winrt::hstring(displayException(error)))}}});
                 configured.clear();
@@ -26,6 +44,19 @@ WorkspaceStartupState WorkspaceActions::initialize(fs::path initialRoot,
             fs::path localData;
             try {
                 localData = windowsLocalAppDataFolder();
+                const auto workspace = localData / L"Retro-Canvas";
+                if (fs::is_directory(workspace) && !emptyWorkspace(workspace) && !validDesignerWorkspace(workspace)) {
+                    const auto message = format({"workspace.unrecognized", false, {{"path", winrt::to_string(winrt::hstring(workspace.wstring()))}}});
+                    if (MessageBoxW(GetActiveWindow(), message.c_str(),
+                        text("windows.workspace.create_title", L"windows.workspace.create_title").c_str(),
+                        MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) {
+                        state.warning = text("windows.workspace.unavailable", L"windows.workspace.unavailable");
+                        return state;
+                    }
+                    if (toolsBusy()) throw std::runtime_error("Close Workshop and game tests before updating the workspace.");
+                    auto source = workspaceTemplate();
+                    updateDesignerWorkspace(source.path(), workspace, true);
+                }
                 auto source = workspaceTemplate();
                 state.root = initializeFirstWorkspace(source.path(), localData, file, home());
             } catch (const std::exception& error) {

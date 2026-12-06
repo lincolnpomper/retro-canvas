@@ -163,8 +163,7 @@ target. These development installers are unsigned and require clean-machine,
 licensing, upgrade and signing validation before release. First-run workspace
 creation uses the Windows local application data folder, normally outside
 OneDrive. If no settings exist, the installed app creates `Retro-Canvas` there
-from its template, including directories for
-layout projects, test sessions and screenshots. An existing valid workspace is
+from its template, including directories for test sessions and screenshots. An existing valid workspace is
 reused without changing its files; an unrelated existing folder is left alone
 and the app asks the user to choose a workspace in Settings. Existing settings
 are respected. Each new workspace has a content marker. When the bundled
@@ -186,7 +185,7 @@ moves their previous contents into a uniquely named folder under
 `.retro-canvas-backups`. Sample data from an older `workshop/sample-data` folder
 is also backed up when updating; other files in `workshop` remain untouched.
 Older workspaces continue to use their old sample data until updated.
-Layout projects, sessions, screenshots and unrelated
+Sessions, screenshots and unrelated
 files remain in place. Close Workshop and game tests before updating. If an
 update fails, an alert identifies any backup containing moved files and warns
 when the workspace may be incomplete. Changes are not automatically undone;

@@ -117,8 +117,8 @@ The Windows build and native catalog tests passed. The missing-file badge, theme
   expected CRC. The Windows launcher still rejects the build before launch.
 - The shared collector uses the original GBA/SNES profile checks again. No new
   `runtime` profile configuration is required. The Windows-only adapter uses
-  `windows_retroarch_session` for core IDs, ROM address, extension and core
-  filename, and retains paced UDP requests. Rebuild and test live games on
+  system-specific core IDs, ROM extension and core filename, and retains paced
+  UDP requests. Rebuild and test live games on
   Windows and RG DS Plus before assuming behavior is preserved.
 - The tested newer standalone RetroArch omitted the CRC from `GET_STATUS`,
   whereas the installed Steam build returned it. The Mac launcher currently
@@ -160,7 +160,7 @@ and a disposable workspace. An outdated marker prompted for an update; declining
 left the workspace unchanged and the prompt returned. With Workshop running,
 accepting the update reported that the tools must be closed. After closing it,
 the update succeeded. The previous profile and workshop were backed up, and
-layout-projects, testing and screenshots fixtures remained in place. A second
+testing and screenshots fixtures remained in place. A second
 update confirmed that an edited layout was present byte-for-byte in the backup
 and replaced with the template layout. Restarting an up-to-date workspace did
 not prompt again. This did not exercise an active game session or a clean-machine

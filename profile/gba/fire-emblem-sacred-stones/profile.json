@@ -3,7 +3,6 @@
   "title": "Fire Emblem The Sacred Stones",
   "initials": "FE",
   "capabilities": {"macos": {"game_test": true}},
-  "windows_retroarch_session": {"core": "mgba_libretro.dll", "rom_extension": ".gba", "rom_address": 134217728, "core_ids": ["game_boy_advance", "mGBA"]},
   "code": "BE8E",
   "revision": 0,
   "sha1": "c25b145e37456171ada4b0d440bf88a19f4d509f",
@@ -205,5 +204,5 @@
       "state"
     ]
   },
-  "interpreter": "fire-emblem-sacred-stones.lua"
+  "interpreter": "interpreter.lua"
 }

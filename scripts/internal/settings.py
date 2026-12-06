@@ -11,7 +11,6 @@ def defaults():
     base = home / 'Documents/Retro-Canvas'
     return {
         'workspace': str(base),
-        'layout_projects': str(base / 'layout-projects'),
         'test_sessions': str(base / 'testing'),
         'screenshots': str(base / 'screenshots'),
         'console_host': 'rgdsplus.local',

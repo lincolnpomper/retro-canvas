@@ -31,7 +31,7 @@ int main() {
                          {{"code", "known"}, {"path", "one"}},
                          {{"code", "unknown"}, {"path", "two"}}};
         result = buildGameAttention(game, false, L"", text, hasText, wide, checkRuntime, runtimeMessage, displayError);
-        check(!result.ready && !result.showSettings && checks == 1 &&
+        check(!result.ready && !result.showSettings && checks == 2 &&
               result.message == L"Missing\nfirst\nsecond\nUnavailable\nKnown: one\nCheck: two", "Catalog warnings differ");
         game.legacyProfile = true;
         result = buildGameAttention(game, false, L"", text, hasText, wide, checkRuntime, runtimeMessage, displayError);
@@ -41,21 +41,23 @@ int main() {
         check(!result.showWorkspaceUpdate, "Catalog failure offered a workspace update.");
         game.legacyProfile = false;
         result = buildGameAttention(game, true, L"Catalog error", text, hasText, wide, checkRuntime, runtimeMessage, displayError);
-        check(!result.ready && checks == 1 &&
+        check(!result.ready && checks == 3 &&
               result.message == L"Catalog error\nMissing\nfirst\nsecond\nKnown: one\nCheck: two", "Catalog error differs");
         game.missingFiles.clear(); game.warnings = nlohmann::json::array();
         issues = {{"panel missing", false}};
         result = buildGameAttention(game, true, L"", text, hasText, wide, checkRuntime, runtimeMessage, displayError);
-        check(!result.ready && !result.showSettings && result.message == L"panel missing" && checks == 2, "Non-settings runtime issue differs");
+        check(!result.ready && !result.showSettings && result.message == L"panel missing" && checks == 4, "Non-settings runtime issue differs");
         issues = {{"panel missing", false}, {"core missing", true}};
         result = buildGameAttention(game, true, L"", text, hasText, wide, checkRuntime, runtimeMessage, displayError);
-        check(!result.ready && result.showSettings && result.message == L"panel missing\ncore missing" && checks == 3, "Runtime issues differ");
+        check(!result.ready && result.showSettings && result.message == L"panel missing\ncore missing" && checks == 5, "Runtime issues differ");
+        result = buildGameAttention(game, false, L"", text, hasText, wide, checkRuntime, runtimeMessage, displayError);
+        check(!result.ready && result.showSettings && result.message.find(L"core missing") != std::wstring::npos && checks == 6, "Missing core was hidden for an unavailable game");
         const auto failingCheck = []() -> std::vector<RuntimeIssue> { throw std::runtime_error("unreadable"); };
         result = buildGameAttention(game, true, L"", text, hasText, wide, failingCheck, runtimeMessage, displayError);
         check(!result.ready && result.showSettings && result.message == L"Settings: unreadable", "Settings failure differs");
         game.layout.clear();
         result = buildGameAttention(game, false, L"", text, hasText, wide, checkRuntime, runtimeMessage, displayError);
-        check(!result.ready && result.message.empty() && checks == 3, "Missing layout differs");
+        check(!result.ready && result.message.empty() && checks == 6, "Missing layout differs");
         std::cout << "PASS: game attention and requirements\n";
         return 0;
     } catch (const std::exception& e) {

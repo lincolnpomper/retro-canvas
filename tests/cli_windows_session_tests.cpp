@@ -1,4 +1,5 @@
 #include "session_windows.hpp"
+#include "windows_session_profile.hpp"
 #include <nlohmann/json.hpp>
 #include <chrono>
 #include <filesystem>
@@ -12,7 +13,7 @@ int main() {
     try {
         auto folder = root / "profile/gba/fire-emblem-sacred-stones"; fs::create_directories(folder);
         std::ofstream(folder / "layout.json") << "{}"; std::ofstream(folder / "script.lua") << "return {}";
-        std::ofstream(folder / "profile.json") << json{{"id","gba-fire-emblem-sacred-stones"},{"title","Test"},{"sha1","a9993e364706816aba3e25717850c26c9cd0d89d"},{"interpreter","script.lua"},{"windows_retroarch_session",{{"core","mgba_libretro.dll"},{"rom_extension",".gba"},{"rom_address",134217728},{"core_ids",json::array({"mGBA"})}}}};
+        std::ofstream(folder / "profile.json") << json{{"id","gba-fire-emblem-sacred-stones"},{"title","Test"},{"sha1","a9993e364706816aba3e25717850c26c9cd0d89d"},{"interpreter","script.lua"}};
         std::ofstream(root / "profile/index.json") << json{{"version",1},{"default","gba/fire-emblem-sacred-stones/layout.json"},{"profiles",{{"gba-fire-emblem-sacred-stones","gba/fire-emblem-sacred-stones/layout.json"}}}};
         auto rom = root / "test.gba"; { std::ofstream out(rom, std::ios::binary); out << "wrong"; }
         cli::WindowsSessionOptions options; options.rom = rom; options.expected = "gba-fire-emblem-sacred-stones"; options.experimental = true;
@@ -29,13 +30,10 @@ int main() {
         auto profilePath = folder / "profile.json";
         json profile;
         { std::ifstream in(profilePath); in >> profile; }
-        profile["windows_retroarch_session"]["core"] = "../outside.dll";
-        std::ofstream(profilePath) << profile;
         rejected = false;
-        try { cli::run_windows_session(root, root, options); }
+        try { cli::windows_session_core(json{{"id", "unknown-game"}}); }
         catch (const std::exception& e) { rejected = std::string(e.what()).find("Invalid Windows session profile") != std::string::npos; }
-        if (!rejected || fs::exists(options.sessions)) throw std::runtime_error("Core path traversal was not rejected.");
-        profile["windows_retroarch_session"]["core"] = "mgba_libretro.dll";
+        if (!rejected || fs::exists(options.sessions)) throw std::runtime_error("Unsupported system was not rejected.");
         std::ofstream(profilePath) << profile;
         rejected = false;
         try { cli::run_windows_session(root, root, options); }

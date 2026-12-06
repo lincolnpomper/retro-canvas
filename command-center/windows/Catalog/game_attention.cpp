@@ -33,11 +33,11 @@ GameAttention buildGameAttention(
         append(line);
     }
     result.ready = catalogIssue.empty() && canTest;
-    if (result.ready) {
+    if (catalogIssue.empty() && !game.layout.empty()) {
         try {
             const auto issues = checkRuntime();
             for (const auto& issue : issues) { append(runtimeMessage(issue)); result.showSettings |= issue.settingsAction; }
-            result.ready = issues.empty();
+            result.ready = result.ready && issues.empty();
         } catch (const std::exception& e) {
             auto line = text("errors.read_settings");
             const auto pos = line.find(L"{error}");

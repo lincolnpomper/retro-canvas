@@ -2,6 +2,7 @@
 #include "../localized_error.hpp"
 #include <windows.h>
 #include "workspace_actions.hpp"
+#include "workspace_startup.hpp"
 #include "../localization.hpp"
 #include <cstdio>
 #include <fstream>
@@ -169,7 +170,26 @@ void WorkspaceActions::prepareForSettings(const fs::path& workspace, const fs::p
         } else recoverDesignerWorkspace(workspace);
     }
     if (!validDesignerWorkspace(workspace)) {
-        if (fs::exists(workspace)) throw LocalizedError("windows.errors.the_selected_folder_is_not_a_workspace_choose_an_existing_workspace_or");
+        if (packaged && emptyWorkspace(workspace)) {
+            try {
+                auto source = workspaceTemplate();
+                createEmptyWorkspace(source.path(), workspace);
+            } catch (const std::exception& error) { fail(workspace, error); }
+            return;
+        }
+        if (fs::exists(workspace)) {
+            if (!packaged || !fs::is_directory(workspace)) throw LocalizedError("windows.errors.the_selected_folder_is_not_a_workspace_choose_an_existing_workspace_or");
+            const auto message = format({"workspace.unrecognized", false, {{"path", to_string(hstring(workspace.wstring()))}}});
+            if (MessageBoxW(GetActiveWindow(), message.c_str(), text("windows.workspace.create_title", L"windows.workspace.create_title").c_str(),
+                            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES)
+                throw LocalizedError("windows.errors.workspace_creation_cancelled_settings_were_not_saved");
+            if (toolsBusy()) throw LocalizedError("windows.errors.close_workshop_and_game_tests_before_updating_the_workspace");
+            try {
+                auto source = workspaceTemplate();
+                updateDesignerWorkspace(source.path(), workspace, true);
+            } catch (const std::exception& error) { fail(workspace, error); }
+            return;
+        }
         const auto message = format({"windows.workspace.create_prompt", false, {{"path", to_string(hstring(workspace.wstring()))}}});
         const auto title = text("windows.workspace.create_title", L"windows.workspace.create_title");
         if (MessageBoxW(GetActiveWindow(), message.c_str(), title.c_str(), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
