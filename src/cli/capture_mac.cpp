@@ -94,7 +94,7 @@ void capture_mac(const fs::path &workspace, const Json &settings, const fs::path
     if (scratch.path.empty()) throw std::runtime_error("Could not create screenshot workspace.");
     auto before=files(session/"captures");
     execute(settings.at("retroarch").get<std::string>(),{"--command","SCREENSHOT;127.0.0.1;"+port});
-    std::vector<std::string> args={"--port",port,"--seconds","2","--profile-dir",(workspace/"profile").string(),"--assets-dir",(workspace/"profile").string(),"--capture-dir",(scratch.path/"panel").string()};
+    std::vector<std::string> args={"--hidden","--port",port,"--seconds","2","--profile-dir",(workspace/"profile").string(),"--assets-dir",(workspace/"profile").string(),"--capture-dir",(scratch.path/"panel").string()};
     if (fs::is_regular_file(session/"profile-id.txt")) { args.push_back("--initial-profile"); args.push_back(line(session/"profile-id.txt")); }
     if (fs::is_regular_file(session/"layout-path.txt")) { args.push_back("--layout"); args.push_back(line(session/"layout-path.txt")); }
     if (fs::is_regular_file(session/"retroarch.pid")) {

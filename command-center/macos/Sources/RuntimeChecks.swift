@@ -23,7 +23,11 @@ struct RuntimeChecks: Equatable {
         func issue(_ id: String, _ message: String) -> RuntimeIssue { RuntimeIssue(id: id, message: message) }
         let gameFolder = workspace.appendingPathComponent("profile/\(game.folder)")
         let layout = workspace.appendingPathComponent("profile/\(game.layout)")
-        let sample = workspace.appendingPathComponent(game.sample ?? "workshop/sample-data/\(game.system.lowercased())/\(game.id).json")
+        let currentSamples = workspace.appendingPathComponent("sample-data")
+        let legacySamples = workspace.appendingPathComponent("workshop/sample-data")
+        let sampleRoot = exists(currentSamples) || !exists(legacySamples) ? currentSamples : legacySamples
+        let sample = game.sample.map { workspace.appendingPathComponent($0) }
+            ?? sampleRoot.appendingPathComponent("\(game.system.lowercased())/\(game.id).json")
         let binary = resources.appendingPathComponent("bin/retro-canvas")
         let cli = resources.appendingPathComponent("bin/retro-canvas-cli")
         if !executable(cli) { checks.workshop.append(issue("workshop-binary", L("requirements.workshop_is_missing_from_the_app_reinstall_the_app"))) }
@@ -41,17 +45,9 @@ struct RuntimeChecks: Equatable {
         let object = (try? Data(contentsOf: profile)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
         let capabilities = object?["capabilities"] as? [String: Any]
         let macos = capabilities?["macos"] as? [String: Any]
-        var gameTest = macos?["game_test"] as? Bool == true
-        // Workspaces installed before capabilities existed keep working when their identity
-        // matches the packaged profile. Explicit capability data always takes precedence.
-        if object?["capabilities"] == nil, let id = object?["id"] as? String, id == game.id,
-           let hash = object?["sha1"] as? String, let interpreter = object?["interpreter"] as? String {
-            let bundled = resources.appendingPathComponent("Workspace/profile/\(game.folder)/profile.json")
-            let reference = (try? Data(contentsOf: bundled)).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
-            let refCapabilities = reference?["capabilities"] as? [String: Any]
-            let refMac = refCapabilities?["macos"] as? [String: Any]
-            gameTest = reference?["id"] as? String == id && (reference?["sha1"] as? String)?.lowercased() == hash.lowercased() &&
-                reference?["interpreter"] as? String == interpreter && refMac?["game_test"] as? Bool == true
+        let gameTest = macos?["game_test"] as? Bool == true
+        if capabilities == nil && object != nil {
+            checks.live.append(issue("outdated-profile", L("workspace.profile_incompatible")))
         }
         if !gameTest {
             checks.live.append(issue("live-profile", L("requirements.live_testing_is_not_available_for_this_game_yet")))
@@ -76,6 +72,14 @@ struct RuntimeChecks: Equatable {
         if !ssh { checks.captureConsole.append(issue("ssh", L("requirements.console_capture_requires_the_ssh_command"))) }
         if !executable(cli) { checks.captureConsole.append(issue("capture-console-cli", L("requirements.the_console_capture_tool_is_missing_from_the_app_reinstall_i"))) }
         return checks
+    }
+}
+
+enum DevelopmentCheckout {
+    static func containsBuildTools(at root: URL, fileManager: FileManager = .default) -> Bool {
+        [".git", "CMakeLists.txt", "scripts/build-macos.sh", "scripts/build-rocknix-local.sh"].allSatisfy {
+            fileManager.fileExists(atPath: root.appendingPathComponent($0).path)
+        }
     }
 }
 
@@ -113,7 +117,7 @@ struct GameAttention {
                 default: break
                 }
             }
-            if warning.code == "sample_unavailable" || warning.path == "workshop/sample-data" {
+            if warning.code == "sample_unavailable" || warning.path == "sample-data" || warning.path == "workshop/sample-data" {
                 coveredIssues.insert("sample")
             }
         }

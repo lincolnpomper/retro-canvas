@@ -13,14 +13,38 @@ core workflows remain incomplete.
 | --- | --- | --- |
 | Interface | SwiftUI app with game navigation and artwork | C++/WinUI development preview uses standard WinUI resources and controls for navigation and Settings, with native file and folder pickers. Artwork and game filters work. Visual parity, themes, accessibility, scaling and window sizes need broader checks. |
 | Workshop and validation | Workshop, file access and automatic validation | Workshop, file access, validation and debounced native file monitoring work in the preview. A simulated Fire Emblem Workshop was checked; diagnostic presentation and wider interaction testing remain. |
-| Settings and workspace | Settings, first-run workspace creation and managed updates with backups | The installed app creates a workspace in local application data on first launch. Existing valid workspaces are reused. The preview offers updates, backs up managed folders and attempts recovery after errors or interrupted updates. Clean-machine and interruption recovery UI validation remain pending. |
+| Settings and workspace | Settings, first-run workspace creation and managed updates with backups | The installed app creates a workspace in local application data on first launch. Existing valid workspaces are reused. Updates back up managed folders and report failures without automatically undoing them. Recovery remains available for journals created by older versions. Clean-machine validation remains pending. |
 | ROM, save and scale | Per-game selection and saved preferences | Extracted ROMs are checked against the selected game before saving; save selection and scale persist. Matching and mismatched ROMs and preference editing were checked with temporary settings. On this development machine, GBA ROMs are stored as extracted files in `C:\Games\ROMs\gba-canvas`; the SNES ROMs used were already extracted `.smc` files. ZIP support is not required for the current workflow. |
-| Live game test | Isolated local sessions for enabled profiles | Experimental UI launcher supports Fire Emblem: The Sacred Stones, Metroid Fusion, and Metroid: Zero Mission, with a five-minute limit. Broader game and lifecycle coverage and SNES sessions remain pending. |
+| Live game test | Isolated local sessions for enabled profiles | Experimental UI launcher supports Fire Emblem: The Sacred Stones, Metroid Fusion, and Metroid: Zero Mission. The session has no fixed five-minute limit; broader game and lifecycle coverage and SNES sessions remain pending. |
 | RetroArch | Configurable executable and cores | Configurable paths; the portable development build was tested. When neither path is configured, Windows suggests the first installation found in a limited set of standard and common portable locations. This does not establish compatibility or find custom Steam libraries. The current experimental launcher rejects the installed Steam build; broader Steam compatibility is deferred. |
-| Sessions and captures | Session listing and Trash; Mac and console capture where available | The Windows UI lists sessions and offers the Recycle Bin or explicitly confirmed permanent deletion. Console capture uses the shared capture code and Windows OpenSSH; real-console validation remains pending. Local game capture and unavailable-bin behavior remain pending. |
+| Sessions and captures | Session listing and Trash; Mac and console capture where available | The Windows UI lists sessions and offers the Recycle Bin or explicitly confirmed permanent deletion. Local capture requests a game screenshot through the running panel and saves it with a panel snapshot. This implementation still needs a Windows build and real-session validation. Console capture uses Windows OpenSSH; real-console validation and unavailable-bin behavior remain pending. |
 | Requirements and diagnostics | Prerequisite checks and action-specific feedback | The WinUI game warning reports game-test program, core and session-path issues, offers Settings and Recheck, and disables live testing when required files are missing. A temporary-settings UI check covered a missing core, navigation to Settings and recovery after Recheck. File existence does not prove compatibility, permissions or network availability; those are checked during launch. Capture and console diagnostics remain pending with those features. |
-| Console tools | Mac app can deploy to and capture from the console | Windows Command Center integration is pending; do not infer console support from the Mac implementation. |
+| Console tools | Mac app can deploy to and capture from the console | Windows console capture exists but still needs real-console validation. Console deployment and its per-game preferences are pending. |
 | Distribution | Mac app bundles its runtime and workspace; release signing remains a separate concern | Windows has unsigned development installers in full and lite variants. Full includes the official Windows App SDK runtime installer; Lite requires a compatible installed runtime. Both install per user and share an identity for upgrades. Local installation, variant upgrades and uninstallation passed with the runtime already installed. Runtime installation on a clean machine, release publishing, licensing, signing and clean-machine testing remain pending. |
+
+## Console deployment and preferences pending on Windows
+
+Windows can build the ROCKNIX console binaries, but the Windows app has no
+console deployment dialog, the Windows CLI rejects `console-deploy`, and the
+installer does not yet package the console deployment binaries. Implement and
+validate the complete deployment workflow on Windows, including its interface,
+CLI and transfer integration, required binaries, diagnostics and packaging.
+
+The macOS deploy dialog now saves the console ROM and optional save paths in
+`~/Library/Application Support/Retro Canvas/console-deploy-settings.json`,
+separately for each console host and game. Opening the dialog restores that
+pair's paths or shows empty fields when none were saved; Deploy saves the
+values and Cancel leaves the saved preferences unchanged. Invalid settings
+are reported and not overwritten. Implement equivalent persistent preferences
+in the Windows user's application data directory and test reopening, switching
+games and hosts, optional saves, cancellation, and malformed-file preservation.
+
+Separately, a real RG DS Plus Super Mario World deployment on 2026-12-06
+started the game and displayed the layout, but the Canvas remained without live
+values: the collector reported `session identity is unverified`. The Linux
+console launcher has not been integrated with the collector's launcher-bound
+session identity mechanism. Fix and validate this console runtime issue for
+SNES and GBA independently of the Windows deployment interface.
 
 ## Workshop validation follow-up
 
@@ -71,8 +95,8 @@ The Windows build and native catalog tests passed. The missing-file badge, theme
 2. Extend and validate game sessions, especially SNES; remove experimental
    limits only after lifecycle, isolation, errors and save preservation are tested.
 3. Verify Recycle Bin behavior end to end, including when recycling is
-   unavailable; validate console captures and implement local game captures and
-   diagnostics for capture and console tools.
+   unavailable; validate local game and console captures and diagnostics for
+   capture and console tools on Windows.
 4. Finish Windows appearance, responsiveness, accessibility and localization;
    package and validate an installer on a clean machine.
    The initial distribution target is a Windows 11 `.exe` installer from GitHub
@@ -117,8 +141,8 @@ The Windows build and native catalog tests passed. The missing-file badge, theme
   expected CRC. The Windows launcher still rejects the build before launch.
 - The shared collector uses the original GBA/SNES profile checks again. No new
   `runtime` profile configuration is required. The Windows-only adapter uses
-  `windows_retroarch_session` for core IDs, ROM address, extension and core
-  filename, and retains paced UDP requests. Rebuild and test live games on
+  system-specific core IDs, ROM extension and core filename, and retains paced
+  UDP requests. Rebuild and test live games on
   Windows and RG DS Plus before assuming behavior is preserved.
 - The tested newer standalone RetroArch omitted the CRC from `GET_STATUS`,
   whereas the installed Steam build returned it. The Mac launcher currently
@@ -160,7 +184,7 @@ and a disposable workspace. An outdated marker prompted for an update; declining
 left the workspace unchanged and the prompt returned. With Workshop running,
 accepting the update reported that the tools must be closed. After closing it,
 the update succeeded. The previous profile and workshop were backed up, and
-layout-projects, testing and screenshots fixtures remained in place. A second
+testing and screenshots fixtures remained in place. A second
 update confirmed that an edited layout was present byte-for-byte in the backup
 and replaced with the template layout. Restarting an up-to-date workspace did
 not prompt again. This did not exercise an active game session or a clean-machine

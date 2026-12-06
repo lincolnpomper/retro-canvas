@@ -38,7 +38,35 @@ import Foundation
         let store = GameTestPreferences(url: root.appendingPathComponent("settings/game-test-settings.json"), executable: cli)
         let center = Center(initializeWorkspace: false); center.root = root; center.testPreferences = store
         let game = Game(id: "gba-demo", layout: "gba/demo/layout.json")
+        let deployStore = ConsoleDeployPreferences(url: root.appendingPathComponent("settings/console-deploy-settings.json"))
+        let mario = ConsoleDeployPreference(rom: "/roms/mario.sfc", save: "/saves/mario.srm")
+        let emblem = ConsoleDeployPreference(rom: "/roms/emblem.gba", save: "")
+        try deployStore.save(mario, host: "console-a", game: "snes-mario")
+        try deployStore.save(emblem, host: "console-a", game: game.id)
+        try deployStore.save(emblem, host: "console-b", game: "snes-mario")
+        let deployCenter = Center(initializeWorkspace: false)
+        deployCenter.consoleDeployPreferences = deployStore
+        deployCenter.settings.console_host = "console-a"
+        deployCenter.selected = game; deployCenter.openDeploySheet()
+        precondition(deployCenter.remoteROM == emblem.rom && deployCenter.remoteSave.isEmpty)
+        deployCenter.selected = Game(id: "snes-mario", layout: "snes/mario/layout.json"); deployCenter.openDeploySheet()
+        precondition(deployCenter.remoteROM == mario.rom && deployCenter.remoteSave == mario.save)
+        deployCenter.settings.console_host = "console-b"; deployCenter.openDeploySheet()
+        precondition(deployCenter.remoteROM == emblem.rom && deployCenter.remoteSave.isEmpty)
+        deployCenter.selected = Game(id: "snes-new", layout: "snes/new/layout.json"); deployCenter.openDeploySheet()
+        precondition(deployCenter.remoteROM.isEmpty && deployCenter.remoteSave.isEmpty)
+        try Data("invalid".utf8).write(to: deployStore.url)
+        deployCenter.openDeploySheet()
+        precondition(!deployCenter.deploySettingsError.isEmpty && deployCenter.remoteROM.isEmpty)
+        do { try deployStore.save(mario, host: "console-a", game: game.id); preconditionFailure("invalid deploy settings overwritten") } catch {}
+        let invalidDeploySettings = try String(contentsOf: deployStore.url, encoding: .utf8)
+        precondition(invalidDeploySettings == "invalid")
         center.selected = game; center.rom = rom; center.save = save; center.testScale = 4; center.gameSheet = true
+        let arguments = ["--workspace", root.path, "game", "mac", rom.path, "--expected", game.id, "--game-scale", "4", "--events-json"]
+        precondition(center.gameSessionArguments(game: game, rom: rom, workspace: root) == arguments + ["--save", save.path], "Game session arguments changed")
+        center.save = nil
+        precondition(center.gameSessionArguments(game: game, rom: rom, workspace: root) == arguments, "Game session without save has incorrect arguments")
+        center.save = save
         center.confirmGameSettings(); try await waitForCheck(center)
         let stored = try store.all()[game.id]
         precondition(!center.gameSheet && !center.running && stored == GameTestPreference(rom: rom.path, save: save.path, scale: 4), "OK must save without starting a game")

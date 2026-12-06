@@ -24,14 +24,14 @@ int main(int argc, char** argv) {
         fs::create_directories(root / L"cores");
         RuntimePaths p{root/L"cli.exe",root/L"panel.exe",root/L"retroarch.exe",root/L"cores",root/L"profile.json",root/L"sessions"};
         std::ofstream(p.cli).put('x'); std::ofstream(p.panel).put('x'); std::ofstream(p.retroarch).put('x');
-        std::ofstream(p.profile) << R"({"windows_retroarch_session":{"core":"mgba_libretro.dll"}})";
+        std::ofstream(p.profile) << R"({"id":"gba-example"})";
         auto issues=checkGameRuntime(p); check(issues.size()==1 && issues[0].settingsAction);
         check(issues[0].messageKey == "runtime.windows.core_missing");
         check(issues[0].parameters.at("core") == "mgba_libretro.dll"); localized(issues);
         std::ofstream(p.cores/L"mgba_libretro.dll").put('x'); check(checkGameRuntime(p).empty());
         fs::remove(p.panel); issues=checkGameRuntime(p); check(issues.size()==1 && !issues[0].settingsAction);
         check(issues[0].messageKey == "runtime.windows.panel_missing"); localized(issues);
-        std::ofstream(p.panel).put('x'); std::ofstream(p.profile) << R"({"windows_retroarch_session":{"core":"../bad.dll"}})";
+        std::ofstream(p.panel).put('x'); std::ofstream(p.profile) << R"({"id":"unknown-example"})";
         issues=checkGameRuntime(p); check(issues.size()==1 && !issues[0].settingsAction);
         check(issues[0].messageKey == "runtime.windows.profile_invalid"); localized(issues);
         std::ofstream(p.sessions).put('x'); issues=checkGameRuntime(p); check(issues.size()==2 && issues.back().settingsAction);

@@ -3,7 +3,6 @@
   "title": "Metroid Fusion",
   "initials": "MF",
   "capabilities": {"macos": {"game_test": true}},
-  "windows_retroarch_session": {"core": "mgba_libretro.dll", "rom_extension": ".gba", "rom_address": 134217728, "core_ids": ["game_boy_advance", "mGBA"]},
   "code": "AMTE",
   "revision": 0,
   "sha1": "ca33f4348c2c05dd330d37b97e2c5a69531dfe87",
@@ -349,7 +348,7 @@
       "loc": "include/globals.h:271"
     }
   ],
-  "interpreter": "metroid-fusion.lua",
+  "interpreter": "interpreter.lua",
   "guards": [
     "mode",
     "area",

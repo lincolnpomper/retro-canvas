@@ -35,7 +35,7 @@ Json build(const fs::path &workspace, const fs::path &path, const fs::path &samp
     const auto assets = workspace / "profile";
     auto layout = companion::load_layout(path, assets);
     auto data = sample_file.empty()
-                    ? companion::sample_data_path(workspace / "workshop/sample-data", layout.profile)
+                    ? companion::sample_data_path(companion::workspace_sample_data_directory(workspace), layout.profile)
                     : sample_file;
     companion::validate_sample_data(layout, data);
     auto sample = companion::load_sample_data(data);

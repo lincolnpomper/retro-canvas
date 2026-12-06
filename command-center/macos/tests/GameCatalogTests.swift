@@ -25,6 +25,9 @@ import Foundation
         let refreshed = try GameCatalog.load(workspace: workspace, gameID: catalog[0].id, executable: cli)
         precondition(refreshed.count == 1 && refreshed[0].warnings.isEmpty && refreshed[0].workshopReady)
         precondition(refreshed[0].sample == "workshop/sample-data/gba/gba-example.json")
+        try write("sample-data/gba/gba-example.json", "{}")
+        let migrated = try GameCatalog.load(workspace: workspace, gameID: catalog[0].id, executable: cli)
+        precondition(migrated[0].sample == "sample-data/gba/gba-example.json" && migrated[0].workshopReady)
 
         let game = refreshed[0]
         let other = Game(id: "gba-other", layout: "gba/other/layout.json")
@@ -58,6 +61,15 @@ import Foundation
         center.selected = other
         center.recheckRequirements(executable: cli)
         precondition(center.catalogWarnings(for: game).isEmpty, "A successful recheck must clear the old warning")
+        let oldSelection = Game(id: "gba-sample", layout: "", title: "Old")
+        let updatedSelection = Game(id: "gba-sample", layout: "", title: "New")
+        let additional = Game(id: "snes-another", layout: "", title: "Another")
+        center.selected = oldSelection
+        center.showCatalog([updatedSelection, additional], at: workspace)
+        precondition(center.root == workspace && center.selected == updatedSelection)
+        precondition(center.games.map(\.name) == ["Another", "New"])
+        center.showCatalog([additional], at: workspace)
+        precondition(center.selected == nil, "A removed selection must be cleared on refresh")
         print("PASS: catalog warnings persist across selection and clear after repair")
     }
 }

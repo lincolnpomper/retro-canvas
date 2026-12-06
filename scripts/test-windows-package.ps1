@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'Run package validation on Windows.' }
 $PackageRoot = (Resolve-Path -LiteralPath $PackageRoot -ErrorAction Stop).Path
-$workspace = Join-Path $PackageRoot 'Workspace'
+$workspace = Join-Path ([IO.Path]::GetTempPath()) ('retro-canvas-package-test-' + [guid]::NewGuid().ToString('N'))
 $cli = Join-Path $PackageRoot 'bin\retro-canvas-cli.exe'
 $panel = Join-Path $PackageRoot 'bin\retro-canvas.exe'
 
@@ -17,18 +17,21 @@ function Invoke-PackageTool {
     return $result
 }
 
+try {
 foreach ($relative in @(
     'RetroCanvasCommandCenter.exe',
     'Microsoft.Windows.ApplicationModel.Background.UniversalBGTask.dll',
     'Microsoft.WindowsAppRuntime.Bootstrap.dll', 'WebView2Loader.dll',
     'bin\retro-canvas-cli.exe', 'bin\retro-canvas.exe', 'bin\SDL3.dll',
-    'Workspace\profile\index.json', 'WorkspaceContentID.txt', 'command-center\localization\en.json',
+    'workspace-template.zip', 'WorkspaceContentID.txt', 'command-center\localization\en.json',
     'retro-canvas-package.json'
 )) {
     if (-not (Test-Path -LiteralPath (Join-Path $PackageRoot $relative) -PathType Leaf)) {
         throw "Package file is missing: $relative"
     }
 }
+Expand-Archive -LiteralPath (Join-Path $PackageRoot 'workspace-template.zip') -DestinationPath $workspace
+if (-not (Test-Path -LiteralPath (Join-Path $workspace 'profile\index.json') -PathType Leaf)) { throw 'Package workspace template is invalid.' }
 $contentId = (Get-Content -LiteralPath (Join-Path $PackageRoot 'WorkspaceContentID.txt') -Raw -Encoding UTF8).Trim()
 if ($contentId -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid workspace content identifier.' }
 $manifest = Get-Content -LiteralPath (Join-Path $PackageRoot 'retro-canvas-package.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -37,7 +40,11 @@ if ($manifest.variant -eq 'Full' -and -not (Test-Path -LiteralPath (Join-Path $P
     throw 'Full package runtime installer is missing.'
 }
 $strings = Get-Content -LiteralPath (Join-Path $PackageRoot 'command-center\localization\en.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-if (-not $strings.'sessions.error.active' -or -not $strings.'runtime.windows.core_missing') { throw 'Package localization catalog is incomplete.' }
+foreach ($key in @('sessions.error.active', 'runtime.windows.core_missing', 'windows.bootstrap.runtime_missing',
+    'windows.settings.description', 'windows.sessions.confirm_move', 'windows.workspace.update_prompt',
+    'windows.file_filter.rom', 'windows.errors.workspace_must_be_an_absolute_path')) {
+    if (-not $strings.$key) { throw "Package localization catalog is missing: $key" }
+}
 $profiles = (Get-Content -LiteralPath (Join-Path $workspace 'profile\index.json') -Raw -Encoding UTF8 | ConvertFrom-Json).profiles
 $games = @($profiles.PSObject.Properties)
 if ($games.Count -eq 0) { throw 'Package contains no game profiles.' }
@@ -67,4 +74,7 @@ try {
 } finally {
     $env:PATH = $originalPath
     Pop-Location
+}
+} finally {
+    if (Test-Path -LiteralPath $workspace) { Remove-Item -LiteralPath $workspace -Recurse -Force }
 }

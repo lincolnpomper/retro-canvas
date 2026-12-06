@@ -62,7 +62,7 @@ class ConsoleDeployTests(unittest.TestCase):
                         base = 'profile/'+system+'/'+info['package']+'/'
                         self.assertIn(base+'layout.json', names)
                         self.assertIn(base+'profile.json', names)
-                        self.assertIn(base+info['package']+'.lua', names)
+                        self.assertIn(base+'interpreter.lua', names)
                         self.assertFalse(any(n.startswith(('workshop/','local/','tests/')) or n.endswith(('.srm','.gba','.sfc','.smc')) for n in names))
                         self.assertEqual(len([n for n in names if n.endswith('/layout.json')]),1)
                         self.assertNotIn(b'\r\n',tar.extractfile('scripts/test-console.sh').read())

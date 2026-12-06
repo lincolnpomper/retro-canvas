@@ -6,8 +6,8 @@ These formats describe the current macOS implementation and the boundary for a f
 
 CLI callers normally receive human-readable output. Machine consumers explicitly request structured data; event objects are UTF-8 JSON, one object per line, with `version: 1` and an `event` name. Unknown event names and unsupported versions must not be interpreted as successful results. The exit code remains authoritative. Human-readable diagnostic output can appear alongside events; consumers must not parse the wording.
 
-- `game mac ROM ... --events-json` emits `{"version":1,"event":"session_started","path":"/absolute/session"}` once the child processes have started. The process keeps running until the session finishes. A started event is not proof of a successful session.
-- `capture mac --json [--session DIR]` and `capture console --json` emit `{"version":1,"event":"capture_complete","top":"/absolute/top.png","bottom":"/absolute/bottom.png"}` only after both images are written. Human mode keeps its two path lines.
+- `game mac ROM ... --events-json` and `game windows ROM ... --events-json` emit `{"version":1,"event":"session_started","path":"/absolute/session"}` once the child processes have started. The process keeps running until the session finishes. A started event is not proof of a successful session.
+- `capture mac --json [--session DIR]`, `capture windows --session DIR --json` and `capture console --json` emit `{"version":1,"event":"capture_complete","top":"/absolute/top.png","bottom":"/absolute/bottom.png"}` only after both images are written. Human mode keeps its two path lines. Windows captures use the running session's existing panel and serialize the screenshot command with its RetroArch reads; they do not start a second reader.
 - Structured game and capture errors emit `{"version":1,"event":"error","code":"command.failed","detail":"..."}` on standard error and return a nonzero exit code. `detail` is diagnostic text, not an identifier. The generic code intentionally does not promise a more specific classification yet.
 - `sessions list --game GAME --directory DIR --json` returns an object with `version`, `directory`, `game` and `sessions`. The absolute `--directory` is optional; without it the configured session directory is used. Each entry has `name`, absolute `path` and Boolean `has_save`. A valid session directory must have a regular `profile-id.txt` of at most 4096 bytes containing the exact game ID, with trailing whitespace allowed. `has_save` requires a regular `GAME.srm`. Discovery excludes symlinks for the directory, marker and save, and excludes all Windows reparse points in those positions. The Mac app consumes this read-only report; WinUI calls the same C++ discovery directly. Each GUI independently rechecks game ownership, directory identity and activity before invoking the platform's Trash/Recycle Bin. `sessions clean --apply` is a separate, permanent-delete command and must not be used as the GUI's Trash action.
 - `validate GAME --json` and `rom identify FILE --expected GAME --json` retain their documented JSON objects and process exit codes. `list --json` retains its existing game-to-layout mapping. These existing JSON outputs predate the versioned event format.
@@ -37,6 +37,8 @@ file actions must not use it. `workshop_ready` and `live_assets_ready` describe
 file presence, not correctness. `windows_game_test` and `macos_game_test`
 describe profile metadata, not permission to launch. Layout validation and
 the platform's launch prerequisites are checked separately for the selected game.
+Windows live testing requires a supported system, ROM identity and an available interpreter.
+The core is selected by system; launch prerequisites are checked separately.
 The output of `list --json` is unchanged.
 
 Each game retains its composite ID, `initials`, ROM SHA-1 and interpreter in `profile/<system>/<game>/profile.json`. `capabilities.macos.game_test` must explicitly be true before a Mac live test is offered or launched. For a workspace profile created before `capabilities` existed, the packaged profile may supply the capability only when ID, SHA-1 and interpreter match; the user's profile is not rewritten. Explicit false or invalid capability data is not approval. Adding an interpreter alone does not claim platform validation. Future platforms must define their own capability and tests rather than infer support from the Mac setting. The Workshop can use design-only profiles without this capability.
@@ -52,7 +54,8 @@ offering integer window multipliers.
 The command is one-shot and does not write files. `--layout` can point to an
 unsaved draft (for example a temporary copy of the edited JSON); its `profile`
 must match `GAME`, and assets resolve through that profile's indexed package.
-Without `--sample-data`, the profile's file in `workshop/sample-data` is used.
+Without `--sample-data`, the profile's file in `sample-data` is used. Older
+workspaces without that folder continue to use `workshop/sample-data`.
 Invalid layouts, sample data or missing assets return a nonzero exit code and a
 `retro-canvas-cli: ...` diagnostic on standard error; callers must keep the last
 good preview and show the existing `validate` report instead of parsing it.

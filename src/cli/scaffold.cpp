@@ -1,5 +1,6 @@
 #include "scaffold.hpp"
 #include "companion.hpp"
+#include "layout.hpp"
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -93,7 +94,7 @@ void scaffold(const fs::path &workspace, const std::string &game, const std::str
     auto legacy = index.value("initials", Json::object());
     if (!legacy.is_object()) throw std::runtime_error("Invalid initials in game index.");
     const auto id = system + "-" + game;
-    auto package = assets / system / game, sample = workspace / "workshop/sample-data" / system / (id + ".json");
+    auto package = assets / system / game, sample = companion::workspace_sample_data_directory(workspace) / system / (id + ".json");
     if (index.at("profiles").contains(id) || fs::exists(package) || fs::exists(sample))
         throw std::runtime_error("Game, asset directory or sample already exists; nothing was overwritten.");
     for (auto it = index.at("profiles").begin(); it != index.at("profiles").end(); ++it) {

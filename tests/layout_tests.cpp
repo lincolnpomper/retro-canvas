@@ -121,8 +121,15 @@ int main() {
                 {"components",Json::array({{{"name","icon"},{"x",4},{"y",4}}})},
                 {"containers",Json::array({{{"x",20},{"y",20},{"images",Json::array({{{"image","green.png"}}})}}})}};
             write(file,artwork);
-            Panel panel(TEST_ASSET_DIR,file);
-            Sample waiting;panel.draw(waiting);panel.capture(capture);
+            Panel panel(TEST_ASSET_DIR,file,1,{},true);
+            SDL_Window *hiddenWindow = nullptr;
+            for (Uint32 id = 1; id < 100 && !hiddenWindow; ++id) hiddenWindow = SDL_GetWindowFromID(id);
+            check(hiddenWindow && (SDL_GetWindowFlags(hiddenWindow) & SDL_WINDOW_HIDDEN), "capture panel remains hidden");
+            Sample waiting;panel.draw(waiting);
+            const auto snapshot = temp / "snapshot.png";
+            panel.capture_snapshot(snapshot);
+            panel.capture(capture);
+            check(pixel(snapshot,4,4)==pixel(capture,4,4), "snapshot preserves the current frame before presentation");
             check(pixel(capture,4,4)==Color({255,0,0,255}) && pixel(capture,5,4)==Color({0,255,0,255}) &&
                   pixel(capture,20,20)==Color({0,255,0,255}),
                   "components render above decorative PNGs; container images render while waiting");

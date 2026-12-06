@@ -54,25 +54,10 @@ struct WorkshopLayoutList: View {
     }
 
     private func row(_ entry: LayoutDraft.Entry) -> some View {
-        let showsRemove = model.hoveredSource == entry.source || model.selectedEntry?.source == entry.source
-        return HStack {
-            Text(verbatim: model.title(of: entry).isEmpty ? " " : model.title(of: entry)).lineLimit(1)
-            Spacer(minLength: 4)
-            Button { model.remove(entry.source) } label: { Image(systemName: "xmark") }
-                .buttonStyle(.borderless)
-                .help(L("workshop.remove"))
-                .accessibilityLabel(Text(L("workshop.remove")))
-                // Hidden with opacity, not removed, so rows keep their height and the button stays accessible.
-                .opacity(showsRemove ? 1 : 0)
-                .allowsHitTesting(showsRemove)
-        }
-        // Keeps the remove button clear of the overlay scroll bar.
-        .padding(.trailing, 14)
-        .contentShape(Rectangle())
-        .onHover { inside in
-            if inside { model.hoveredSource = entry.source }
-            else if model.hoveredSource == entry.source { model.hoveredSource = nil }
-        }
+        Text(verbatim: model.title(of: entry).isEmpty ? " " : model.title(of: entry))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
     }
 
     @ViewBuilder private var addControls: some View {

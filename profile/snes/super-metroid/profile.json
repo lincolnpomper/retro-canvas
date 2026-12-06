@@ -3,7 +3,6 @@
   "title": "Super Metroid",
   "initials": "SM",
   "capabilities": {"macos": {"game_test": true}},
-  "windows_retroarch_session": {"core": "snes9x_libretro.dll", "rom_extension": ".sfc", "core_ids": ["super_nes", "Snes9x"]},
   "system": "snes",
   "sha1": "da957f0d63d14cb441d215462904c4fa8519c613",
   "crc32": "d63ed5f8",
@@ -182,7 +181,7 @@
     "super_nes",
     "Snes9x"
   ],
-  "interpreter": "super-metroid.lua",
+  "interpreter": "interpreter.lua",
   "guards": [
     "mode",
     "area",

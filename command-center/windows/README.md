@@ -47,12 +47,18 @@ sets up MSVC separately from UCRT64. Close the app before rebuilding its
 executable. The first UI configuration may restore the Windows App SDK as
 explained above.
 
+The app loads the shared `command-center/localization/en.json` catalog before
+starting WinUI. A missing or invalid catalog stops startup with a fallback
+error. Native error defaults used by standalone tools are generated from the
+same catalog at CMake configure time; the localization test checks referenced
+keys and generated defaults.
+
 Use `-Clean` to remove `build/native` before building, or `-CleanOnly` to
 remove it and exit without requiring the toolchains. Close the app and any
 running tests first. This removes native and WinUI builds, development packages,
 installers and the downloaded runtime cache, but never `build/rocknix` or user
 workspaces. `-CleanOnly` cannot be combined with `-Package`, `-Test` or
-`-SkipTests`. For a fresh package build:
+`-SkipTests`, or `-Installer`. For a fresh package build:
 
 ```powershell
 .\scripts\build-windows.ps1 -Clean -Package
@@ -97,7 +103,7 @@ Run `.\scripts\build-windows.ps1 -Package` after building the tools. It creates
 installer or a release. The script refuses to overwrite an existing package.
 Use `-Clean -Package` to rebuild from scratch rather than deleting output manually.
 
-Both contain the same native application, CLI, panel, workspace template, and
+Both contain the same native application, CLI, panel, `workspace-template.zip`, and
 UCRT libraries. The full package additionally includes the Microsoft-signed
 Windows App SDK 1.8.6 x64 runtime installer, downloaded from Microsoft and
 verified by SHA-256 and Authenticode. The lite package requires a compatible
@@ -127,7 +133,21 @@ machine and checking runtime installation, upgrades and uninstall.
 
 ## Build Windows installers
 
-After preparing both package folders, install Inno Setup 6 or 7 and run
+Install Inno Setup 6 or 7, then build the app, both packages and both installers
+in one command:
+
+```powershell
+.\scripts\build-windows.ps1 -Installer -Version 0.0.0-dev
+```
+
+`-Installer` implies `-Package`; `-Version` defaults to `0.0.0-dev` and
+`-InnoCompiler <path>` selects a nonstandard ISCC.exe. Existing package folders
+and installers are not overwritten. To rebuild everything from scratch, use
+`-Clean -Installer`; like any `-Clean` build, this removes all of `build/native`,
+including previous installers and the downloaded runtime cache. Close the app
+before rebuilding it.
+
+Alternatively, after preparing both package folders, run
 `.\scripts\build-installer-windows.ps1 -Version 0.0.0-dev`. The resulting
 full and lite x64 installers are in `build/native/installers`. Use
 `-InnoCompiler <path>` if ISCC.exe is not in a standard location or on PATH.
@@ -143,25 +163,36 @@ target. These development installers are unsigned and require clean-machine,
 licensing, upgrade and signing validation before release. First-run workspace
 creation uses the Windows local application data folder, normally outside
 OneDrive. If no settings exist, the installed app creates `Retro-Canvas` there
-from its template, including directories for
-layout projects, test sessions and screenshots. An existing valid workspace is
+from its template, including directories for test sessions and screenshots. An existing valid workspace is
 reused without changing its files; an unrelated existing folder is left alone
 and the app asks the user to choose a workspace in Settings. Existing settings
 are respected. Each new workspace has a content marker. When the bundled
 template changes, the app offers to update the workspace; choose No to defer.
-Packaging computes `WorkspaceContentID.txt` from the copied template. The
-installed app reads this identifier; a development checkout calculates it from
-its current template files instead.
+Packaging computes `WorkspaceContentID.txt` from the template before archiving.
+The installed app extracts `workspace-template.zip` into a temporary folder when
+creating or updating a workspace, verifies the extracted content identifier, and
+removes the temporary files afterwards. Development builds use the checkout
+directly and do not offer workspace updates at startup. Choosing No in the
+installed app suppresses the same offer until the bundled content changes.
+Use Settings > Advanced > Update Workspace to check again without waiting for
+another version. The action updates the active workspace, not an unsaved path
+in Settings. An old profile without platform metadata also offers this action
+in its attention card. Development builds use the checkout directly and cannot
+apply an installed workspace template.
 An existing workspace without a marker is also offered an update. Updating
-replaces `profile` and `workshop`, including edits within those folders, and
+replaces `profile` and `sample-data`, including edits within those folders, and
 moves their previous contents into a uniquely named folder under
-`.retro-canvas-backups`. Layout projects, sessions, screenshots and unrelated
+`.retro-canvas-backups`. Sample data from an older `workshop/sample-data` folder
+is also backed up when updating; other files in `workshop` remain untouched.
+Older workspaces continue to use their old sample data until updated.
+Sessions, screenshots and unrelated
 files remain in place. Close Workshop and game tests before updating. If an
-error occurs during the update, the app attempts to restore the old folders.
-If the app is interrupted while replacing them, it attempts recovery before
-opening the workspace again; partially installed folders are retained under
-`interrupted-new` in the backup. If the recovery record or backup is damaged,
-the app reports an error and the files require manual inspection.
+update fails, an alert identifies any backup containing moved files and warns
+when the workspace may be incomplete. Changes are not automatically undone;
+inspect the backup before retrying. Failures are recorded as JSON lines in
+`%APPDATA%\Retro Canvas\logs\workspace.log`; the alert also reports log-write
+failures. Interrupted updates created by older versions are still recovered from
+their existing recovery journal before the workspace is opened.
 
 ## Use the preview
 
@@ -178,8 +209,8 @@ Run `build/native/windows-ui/RetroCanvasCommandCenter.exe` from the development 
 - **Game test:** Choose an extracted ROM, an optional save, and a scale in the
   game's settings. See the [feature matrix](../WINDOWS_PROGRESS.md#comparison-with-macos)
   for supported profiles and limits. The CLI requires `--experimental`, an
-  explicit game ID, and a bounded duration. Sessions retain copies of the game
-  files; they do not play against the original save.
+  explicit game ID. The session runs until the game or panel closes. Sessions
+  retain copies of the game files; they do not play against the original save.
 - **Sessions:** The session manager rechecks identity, profile, and process
   status before requesting the Recycle Bin. Missing or inaccessible PIDs and
   reused PIDs can block an inactive session. If recycling is unavailable,
@@ -187,13 +218,16 @@ Run `build/native/windows-ui/RetroCanvasCommandCenter.exe` from the development 
   an explicit **Delete permanently** action, which requires confirmation and
   uses the same checks. This removes the selected sessions and their copied
   saves without using the Recycle Bin.
-- **Console screenshots:** Select **Capture console screens** to save the upper
-  and lower RG DS Plus screens in the configured screenshots folder. Configure
-  the console host in Settings and set up Windows OpenSSH with a trusted host key
-  and noninteractive authentication first. Capture uses `ssh.exe` in Windows'
-  OpenSSH system directory with batch mode enabled; it never starts a game.
-  The app reports connection or capture errors and offers to open the folder
-  after both PNGs are saved. Local Windows game screenshots remain unavailable.
+- **Screenshots:** Select **Capture screens** to capture an active game test's
+  RetroArch image and panel, or both RG DS Plus screens. The game capture uses
+  the running panel, serializing the screenshot request with its RetroArch
+  reads; it does not open a second panel. The app saves the pair in the configured
+  screenshots folder and displays previews with options to open the images or
+  folder. For console capture, configure the console host in Settings and set
+  up Windows OpenSSH with a trusted host key and noninteractive authentication.
+  Capture uses `ssh.exe` in Windows' OpenSSH system directory with batch mode
+  enabled; neither capture starts a game. Windows build and real game capture
+  validation are still required.
 
 If neither RetroArch path is configured, the preview suggests the first
 `retroarch.exe` with an adjacent `cores` directory it finds in the user's AppData

@@ -1,4 +1,5 @@
 #include "session_list.hpp"
+#include "localized_error.hpp"
 #include <windows.h>
 #include <filesystem>
 #include <fstream>
@@ -26,6 +27,10 @@ int main() {
         std::ofstream(a / L"retroarch.pid") << "invalid";
         check(listSavedSessions(root, L"game")[1].activity == SessionActivity::unknown);
         check(listSavedSessions(root / L"missing", L"game").empty());
+        bool invalidIdRejected = false;
+        try { (void)listSavedSessions(root, L"gam\u00e9"); }
+        catch (const LocalizedError& e) { invalidIdRejected = e.key() == "windows.errors.invalid_game_id"; }
+        check(invalidIdRejected);
         fs::remove_all(root); return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; fs::remove_all(root); return 1; }
 }

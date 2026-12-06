@@ -8,7 +8,7 @@ class Panel {
   public:
     Panel(const std::filesystem::path &assets = "profile",
           const std::filesystem::path &fixed_layout = {}, int scale = 1,
-          const std::string &initial_profile = {});
+          const std::string &initial_profile = {}, bool hidden = false);
     ~Panel();
     bool events(bool reload_immediately = true);
     bool take_reload_request();
@@ -18,6 +18,7 @@ class Panel {
                          const std::function<void()> &before_commit);
     void draw(const Sample &);
     void capture(const std::filesystem::path &);
+    void capture_snapshot(const std::filesystem::path &);
     void reload();
     void set_scale(int);
 

@@ -6,6 +6,7 @@
 #include "layout_preview.hpp"
 #include "sessions.hpp"
 #include "capture_mac.hpp"
+#include "capture_windows.hpp"
 #include "capture_console.hpp"
 #include "rom.hpp"
 #include "catalog.hpp"
@@ -20,6 +21,9 @@
 #include "placeholders.hpp"
 #include "console_check.hpp"
 #include "test_keys.hpp"
+#ifdef _WIN32
+#include "windows_arguments.hpp"
+#endif
 #ifndef _WIN32
 #include "console_prepare.hpp"
 #include "console_transfer.hpp"
@@ -43,20 +47,30 @@ namespace {
 volatile std::sig_atomic_t interrupted = 0;
 void stop(int) { interrupted = 1; }
 
+#ifdef _WIN32
+fs::path windows_environment_path(const wchar_t *name) {
+    const auto size = GetEnvironmentVariableW(name, nullptr, 0);
+    if (!size) throw std::runtime_error("Cannot find a required Windows environment directory.");
+    std::wstring value(size, L'\0');
+    const auto written = GetEnvironmentVariableW(name, value.data(), size);
+    if (!written || written >= size) throw std::runtime_error("Cannot read a required Windows environment directory.");
+    value.resize(written);
+    return fs::path(value);
+}
+#endif
+
 fs::path home() {
 #ifdef _WIN32
-    const char *value = std::getenv("USERPROFILE");
+    return windows_environment_path(L"USERPROFILE");
 #else
     const char *value = std::getenv("HOME");
-#endif
     if (!value || !*value) throw std::runtime_error("Cannot find the user home directory.");
     return fs::path(value);
+#endif
 }
 fs::path settings_path() {
 #ifdef _WIN32
-    const char *appdata = std::getenv("APPDATA");
-    if (!appdata || !*appdata) throw std::runtime_error("Cannot find the application settings directory.");
-    return fs::path(appdata) / "Retro Canvas" / "settings.json";
+    return windows_environment_path(L"APPDATA") / "Retro Canvas" / "settings.json";
 #else
     return home() / "Library/Application Support/Retro Canvas/settings.json";
 #endif
@@ -73,6 +87,12 @@ fs::path executable_directory(const char *arg0) {
     if (_NSGetExecutablePath(buffer.data(), &size) != 0) throw std::runtime_error("Cannot find CLI executable.");
     (void)arg0;
     return fs::canonical(buffer.data()).parent_path();
+#elif defined(_WIN32)
+    (void)arg0;
+    std::vector<wchar_t> path(32768);
+    const auto length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+    if (!length || length >= static_cast<DWORD>(path.size())) throw std::runtime_error("Cannot find CLI executable.");
+    return fs::path(path.data()).parent_path();
 #else
     return fs::absolute(arg0).parent_path();
 #endif
@@ -98,10 +118,10 @@ void help() {
                  "  validate [GAME | --layout FILE] [--json]   Check layouts and images\n"
                  "  preview GAME [--layout FILE] [--sample-data FILE] --json  Resolve a layout for native previews\n"
                  "  sessions list [--json] | clean [--apply]   List or delete test sessions\n"
-                 "  capture mac [--session DIR] | console   Capture screens\n"
+                 "  capture mac [--session DIR] | windows --session DIR | console   Capture screens\n"
                  "  rom identify FILE [--expected GAME] [--json]  Check ROM SHA-1\n"
                  "  game mac ROM [--expected GAME] [--save FILE] [--game-scale N]\n"
-                 "  game windows ROM --expected GAME --retroarch FILE --cores DIR --sessions DIR --seconds N --experimental\n"
+                 "  game windows ROM --expected GAME --retroarch FILE --cores DIR --sessions DIR --experimental\n"
                  "  new-game ID --system ID --title TITLE --initials ABC\n"
                  "  workshop GAME [--scale N] [--layout FILE] [--sample-data FILE]\n"
                  "                [--headless --seconds N]  Open the Workshop\n";
@@ -117,6 +137,12 @@ int number(const std::string &value, int low, int high) {
 int main(int argc, char **argv) {
     try {
         std::vector<std::string> args(argv + 1, argv + argc);
+#ifdef _WIN32
+        const size_t command_index = !args.empty() && args[0] == "--workspace" ? 2 : 0;
+        if (args.size() > command_index + 1 && args[command_index + 1] == "windows" &&
+            (args[command_index] == "game" || args[command_index] == "capture"))
+            args = companion::windows_utf8_arguments();
+#endif
         if (args.empty() || args[0] == "--help" || args[0] == "-h") { help(); return 0; }
         if (args[0] == "preferences") {
             if (args.size() == 3 && args[1] == "read") {
@@ -149,7 +175,14 @@ int main(int argc, char **argv) {
             return args[i++];
         };
         if (args[i] == "--workspace") {
-            ++i; workspace = next();
+            ++i;
+#ifdef _WIN32
+            if (args.size() > command_index + 1 && args[command_index + 1] == "windows" &&
+                (args[command_index] == "game" || args[command_index] == "capture"))
+                workspace = fs::u8path(next());
+            else
+#endif
+                workspace = next();
             if (!workspace.is_absolute()) throw std::runtime_error("Workspace path must be absolute.");
             config["workspace"] = workspace.u8string();
         }
@@ -265,15 +298,14 @@ int main(int argc, char **argv) {
         } else if (command == "game") {
             auto platform = next();
             if (platform == "windows") {
-                cli::WindowsSessionOptions options; options.rom = fs::absolute(next());
+                cli::WindowsSessionOptions options; options.rom = fs::absolute(fs::u8path(next()));
                 while (i < args.size()) {
                     auto option = next();
                     if (option == "--expected") options.expected = next();
-                    else if (option == "--save") options.save = fs::absolute(next());
-                    else if (option == "--retroarch") options.retroarch = fs::absolute(next());
-                    else if (option == "--cores") options.cores = fs::absolute(next());
-                    else if (option == "--sessions") options.sessions = fs::absolute(next());
-                    else if (option == "--seconds") options.seconds = number(next(),1,300);
+                    else if (option == "--save") options.save = fs::absolute(fs::u8path(next()));
+                    else if (option == "--retroarch") options.retroarch = fs::absolute(fs::u8path(next()));
+                    else if (option == "--cores") options.cores = fs::absolute(fs::u8path(next()));
+                    else if (option == "--sessions") options.sessions = fs::absolute(fs::u8path(next()));
                     else if (option == "--game-scale") options.scale = number(next(),1,6);
                     else if (option == "--port") options.port = number(next(),1,65535);
                     else if (option == "--experimental") options.experimental = true;
@@ -326,14 +358,21 @@ int main(int argc, char **argv) {
                 cli::capture_console(config,"ssh",json);
                 return 0;
             }
-            if (platform != "mac") throw std::runtime_error("Use capture mac or capture console.");
+            if (platform != "mac" && platform != "windows") throw std::runtime_error("Use capture mac, capture windows or capture console.");
             while (i < args.size()) {
                 auto option = next();
-                if (option == "--session" && session.empty()) session = fs::absolute(next());
+                if (option == "--session" && session.empty()) session = fs::absolute(fs::u8path(next()));
                 else if(option == "--json" && !json) json = true;
                 else throw std::runtime_error("Unknown capture option: " + option);
             }
-            cli::capture_mac(workspace, config, executable_directory(argv[0]), session, json);
+            if (platform == "mac") cli::capture_mac(workspace, config, executable_directory(argv[0]), session, json);
+            else {
+#ifdef _WIN32
+                cli::capture_windows(config, session, json);
+#else
+                throw std::runtime_error("Windows game capture is available only on Windows.");
+#endif
+            }
         } else if (command == "sessions") {
             auto operation = next(); bool json = false, apply = false; std::string game; fs::path directory;
             while (i < args.size()) {
@@ -451,7 +490,7 @@ int main(int argc, char **argv) {
             companion::WorkshopOptions options;
             options.profile = next();
             options.assets = workspace / "profile";
-            options.sample_data = workspace / "workshop/sample-data";
+            options.sample_data = companion::workspace_sample_data_directory(workspace);
             while (i < args.size()) {
                 auto option = next();
                 if (option == "--scale") options.scale = number(next(), 1, 6);

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <fstream>
 #include <iostream>
 #include <utility>
 
@@ -11,15 +12,19 @@ namespace companion {
 static const char *const alphabet = FontAlphabet;
 
 Panel::Panel(const std::filesystem::path &assets, const std::filesystem::path &fixed_layout,
-             int scale, const std::string &initial_profile)
+             int scale, const std::string &initial_profile, bool hidden)
     : assets_(assets), fixed_layout_(fixed_layout), scale_(scale), profile_(initial_profile) {
     auto path = fixed_layout_.empty() ? resolve_layout(assets_, initial_profile) : fixed_layout_;
     SDL_SetMainReady();
+#ifdef __APPLE__
+    if (hidden)
+        SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0)
         throw std::runtime_error(SDL_GetError());
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     window_ = SDL_CreateWindow("Retro Canvas", 980, 80, ScreenWidth * scale_, ScreenHeight * scale_,
-                               SDL_WINDOW_ALLOW_HIGHDPI);
+                               SDL_WINDOW_ALLOW_HIGHDPI | (hidden ? SDL_WINDOW_HIDDEN : 0));
     renderer_ = window_ ? SDL_CreateRenderer(window_, -1,
                                              SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC)
                         : nullptr;
@@ -260,7 +265,7 @@ void Panel::draw(const Sample &sample) {
         }
 }
 
-void Panel::capture(const std::filesystem::path &path) {
+void Panel::capture_snapshot(const std::filesystem::path &path) {
     if (!path.empty()) {
         int width = 0, height = 0;
         SDL_GetRendererOutputSize(renderer_, &width, &height);
@@ -274,12 +279,21 @@ void Panel::capture(const std::filesystem::path &path) {
             SDL_FreeSurface(surface);
             throw std::runtime_error(error);
         }
-        const bool ok = stbi_write_png(path.string().c_str(), width, height, 4, surface->pixels,
-                                       surface->pitch) != 0;
+        std::ofstream output(path, std::ios::binary);
+        auto write = [](void *context, void *data, int size) {
+            static_cast<std::ofstream *>(context)->write(static_cast<const char *>(data), size);
+        };
+        const bool ok = output && stbi_write_png_to_func(write, &output, width, height, 4,
+                                                         surface->pixels, surface->pitch) != 0;
         SDL_FreeSurface(surface);
-        if (!ok)
+        output.close();
+        if (!ok || !output)
             throw std::runtime_error("could not write PNG capture: " + path.string());
     }
+}
+
+void Panel::capture(const std::filesystem::path &path) {
+    capture_snapshot(path);
     SDL_RenderPresent(renderer_);
 }
 } // namespace companion

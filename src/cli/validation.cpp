@@ -1,4 +1,5 @@
 #include "validation.hpp"
+#include "layout.hpp"
 #include <algorithm>
 #include <array>
 #include <fstream>
@@ -329,7 +330,7 @@ Json validate_layout(const fs::path &workspace, const fs::path &path) {
         if (def.contains("when")) condition[def.at("when").at("field").get<std::string>()] = def.at("when").at("equals").get<int64_t>();
         auto add = [&](int w,int h,const std::map<std::string,int64_t> &when,const std::string &filename) { boxes.push_back({p.name,visibility,filename,p.x,p.y,w,h,when,p.decorative}); };
         if (type == "text") {
-            if (sample.is_null()) sample = sample_for(workspace/"workshop/sample-data",profile);
+            if (sample.is_null()) sample = sample_for(companion::workspace_sample_data_directory(workspace),profile);
             auto font = png(assets/"shared/font.png");
             if (font != std::make_pair(164,5)) throw std::runtime_error("shared font must keep fixed 4x5 cell grid");
             auto text=def.at("text").get<std::string>();

@@ -95,7 +95,7 @@ fi
 cores="$(python3 "$script_dir/internal/settings.py" retroarch_cores)"
 retroarch_core="$cores/${core}_libretro.dylib"
 [ -x "$retroarch" ] && [ -f "$retroarch_core" ] || { echo "Install RetroArch and the $core core first" >&2; exit 1; }
-bundled_binary="$script_dir/../../bin/retro-canvas"
+bundled_binary="$script_dir/../bin/retro-canvas"
 if [ -x "$bundled_binary" ]; then
   companion_binary="$bundled_binary"
 else

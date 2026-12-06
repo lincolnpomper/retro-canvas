@@ -62,7 +62,7 @@ Json game_catalog(const fs::path &workspace, const std::string &selected) {
         Json game = {{"id", id}, {"title", title_from_id(id)}, {"system", system},
                      {"initials", nullptr}, {"layout", nullptr}, {"sample", nullptr}, {"warnings", Json::array()}, {"missing_files", Json::array()},
                      {"workshop_ready", false}, {"live_assets_ready", false},
-                     {"windows_game_test", false}, {"macos_game_test", false}};
+                     {"windows_game_test", false}, {"macos_game_test", false}, {"windows_legacy_profile", false}};
         auto warn = [&](const char *code, const fs::path &path) {
             game["warnings"].push_back({{"code", code}, {"path", path.generic_u8string()}});
             if (std::string(code) == "missing_file") game["missing_files"].push_back(path.generic_u8string());
@@ -87,7 +87,7 @@ Json game_catalog(const fs::path &workspace, const std::string &selected) {
         const bool has_layout = check_file(fs::path("profile") / layout);
         const bool has_components = check_file(folder / "components.json");
         const bool has_font = check_file("profile/shared/font.png");
-        const auto sample_root = fs::path("workshop/sample-data");
+        const auto sample_root = companion::workspace_sample_data_directory(root).lexically_relative(root);
         bool has_sample = false;
         if (inside(root, root / sample_root)) {
             try {
@@ -122,8 +122,12 @@ Json game_catalog(const fs::path &workspace, const std::string &selected) {
                     auto mac = capabilities->find("macos");
                     if (mac != capabilities->end() && mac->is_object()) game["macos_game_test"] = mac->value("game_test", Json{}) == true;
                 }
-                auto windows = profile.find("windows_retroarch_session");
-                game["windows_game_test"] = windows != profile.end() && windows->is_object();
+                const auto interpreter = string_or(profile, "interpreter", {});
+                const auto script = fs::u8path(interpreter);
+                const bool valid_interpreter = !interpreter.empty() && script == script.filename() &&
+                    script.extension() == ".lua" && inside(root, root / folder / script) && regular(root / folder / script);
+                game["windows_game_test"] = (system == "SNES" || system == "GBA") && valid_interpreter &&
+                    profile.contains("sha1") && profile["sha1"].is_string();
             }
         }
         entries.push_back(std::move(game));

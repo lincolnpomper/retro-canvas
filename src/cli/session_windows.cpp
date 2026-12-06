@@ -91,19 +91,15 @@ PROCESS_INFORMATION spawn(HANDLE job, const fs::path& program, const std::vector
 }
 int run_windows_session(const fs::path& workspace, const fs::path& tools, const WindowsSessionOptions& o) {
     if (!o.experimental) throw std::runtime_error("Windows game testing requires experimental mode.");
-    if (o.seconds < 1 || o.seconds > 300 || o.scale < 1 || o.scale > 6 || o.port < 1 || o.port > 65535) throw std::runtime_error("Invalid session duration, scale or port.");
+    if (o.scale < 1 || o.scale > 6 || o.port < 1 || o.port > 65535) throw std::runtime_error("Invalid session scale or port.");
     if (!o.rom.is_absolute() || !o.retroarch.is_absolute() || !o.cores.is_absolute() || !o.sessions.is_absolute() || (!o.save.empty() && !o.save.is_absolute())) throw std::runtime_error("Session paths must be absolute.");
     if (!fs::is_regular_file(o.rom) || (!o.save.empty() && !fs::is_regular_file(o.save))) throw std::runtime_error("ROM or save file is unavailable.");
     auto id = identify_rom(workspace, o.rom, o.expected);
     if (!id.at("matched").get<bool>() || !id.at("game").at("has_interpreter").get<bool>()) throw std::runtime_error("ROM does not match the selected game or its interpreter is missing.");
     auto layout = companion::resolve_layout(workspace / "profile", o.expected);
     std::ifstream profileFile(layout.parent_path() / "profile.json"); auto profile = nlohmann::json::parse(profileFile);
-    if (!profile.contains("windows_retroarch_session")) throw std::runtime_error("Windows game testing is unavailable for this profile.");
-    const auto& sessionSpec = profile.at("windows_retroarch_session");
     auto coreName = windows_session_core(profile);
-    auto extension = sessionSpec.at("rom_extension").get<std::string>();
-    if (extension.empty() || extension.front() != '.' || extension.find_first_not_of(".abcdefghijklmnopqrstuvwxyz0123456789") != std::string::npos)
-        throw std::runtime_error("Invalid Windows session profile.");
+    const std::string extension = o.expected.rfind("snes-", 0) == 0 ? ".sfc" : ".gba";
     auto script = profile.at("interpreter").get<std::string>();
     if (fs::path(script).filename() != script || fs::path(script).extension() != ".lua" || !fs::is_regular_file(layout.parent_path() / script)) throw std::runtime_error("Game interpreter is missing or invalid.");
     auto core = o.cores / coreName, panel = tools / "retro-canvas.exe";
@@ -144,6 +140,12 @@ int run_windows_session(const fs::path& workspace, const fs::path& tools, const 
             config << key << " = \"" << configPath(session / (std::string(key) + ".lpl")) << "\"\n";
         config
                << "savefiles_in_content_dir = \"false\"\nsort_savefiles_enable = \"false\"\nsort_savefiles_by_content_enable = \"false\"\nsort_savestates_enable = \"false\"\nsavestate_auto_save = \"false\"\nsavestate_auto_load = \"false\"\nvideo_fullscreen = \"false\"\nvideo_windowed_fullscreen = \"false\"\npause_nonactive = \"false\"\n";
+        // The SDL panel uses Windows logical pixels; RetroArch scales game pixels
+        // directly, so account for the primary display's Windows scaling here.
+        SetProcessDPIAware();
+        const auto dpi = GetDpiForSystem();
+        const double retroScale = o.scale * (dpi ? dpi : 96) / 96.0;
+        config << "video_scale = \"" << retroScale << "\"\nvideo_window_save_positions = \"false\"\n";
         write(session / "retroarch.cfg", config.str());
         Handle job(CreateJobObjectW(nullptr, nullptr)); if (!job.h) throw std::runtime_error("Could not create session job.");
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{}; limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -151,8 +153,8 @@ int run_windows_session(const fs::path& workspace, const fs::path& tools, const 
         auto retro = spawn(job.h, o.retroarch, {L"-v", L"-c", (session / "retroarch.cfg").wstring(), L"-L", core.wstring(), romCopy.wstring()}, session / "retroarch.log"); Handle retroHandle(retro.hProcess);
         write(session / "retroarch.pid", std::to_string(retro.dwProcessId) + "\n");
         if (!waitForLoopback(retroHandle.h, retro.dwProcessId, o.port)) throw std::runtime_error("RetroArch did not start a localhost-only command interface.");
-        auto panelProcess = spawn(job.h, panel, {L"--profile-dir", (workspace / "profile").wstring(), L"--assets-dir", (workspace / "profile").wstring(), L"--port", std::to_wstring(o.port), L"--initial-profile", std::wstring(o.expected.begin(), o.expected.end()), L"--session-rom", romCopy.wstring(), L"--session-pid", std::to_wstring(retro.dwProcessId), L"--seconds", std::to_wstring(o.seconds), L"--game-scale", std::to_wstring(o.scale), L"--record", (session / "companion.jsonl").wstring(), L"--capture-dir", (session / "captures").wstring()}, session / "panel.log"); Handle panelHandle(panelProcess.hProcess);
-        if (o.json_events) std::cout << nlohmann::json{{"version",1},{"event","session_started"},{"path",session.string()}}.dump() << std::endl;
+        auto panelProcess = spawn(job.h, panel, {L"--profile-dir", (workspace / "profile").wstring(), L"--assets-dir", (workspace / "profile").wstring(), L"--port", std::to_wstring(o.port), L"--initial-profile", std::wstring(o.expected.begin(), o.expected.end()), L"--session-rom", romCopy.wstring(), L"--session-pid", std::to_wstring(retro.dwProcessId), L"--game-scale", std::to_wstring(o.scale), L"--record", (session / "companion.jsonl").wstring(), L"--capture-dir", (session / "captures").wstring()}, session / "panel.log"); Handle panelHandle(panelProcess.hProcess);
+        if (o.json_events) std::cout << nlohmann::json{{"version",1},{"event","session_started"},{"path",session.u8string()}}.dump() << std::endl;
         else std::cout << "Isolated session: " << session.string() << std::endl;
         HANDLE children[] = {retroHandle.h, panelHandle.h}; DWORD finished = WaitForMultipleObjects(2, children, FALSE, INFINITE);
         if (finished != WAIT_OBJECT_0 && finished != WAIT_OBJECT_0 + 1) throw std::runtime_error("Could not wait for session processes.");

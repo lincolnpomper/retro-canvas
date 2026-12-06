@@ -96,14 +96,6 @@
       "y": 140,
       "color": "#96A5B4",
       "visible": "data"
-    },
-    {
-      "name": "textReadOnly",
-      "text": "READ ONLY",
-      "x": 8,
-      "y": 212,
-      "color": "#96A5B4",
-      "visible": "data"
     }
   ]
 }

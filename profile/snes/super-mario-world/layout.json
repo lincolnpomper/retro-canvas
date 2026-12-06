@@ -62,14 +62,6 @@
       "visible": "always"
     },
     {
-      "name": "textReadOnly",
-      "text": "READ ONLY",
-      "x": 8,
-      "y": 212,
-      "color": "#EBF0F5",
-      "visible": "data"
-    },
-    {
       "name": "textLives",
       "text": "LIVES",
       "x": 8,

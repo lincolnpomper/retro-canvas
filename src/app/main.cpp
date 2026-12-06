@@ -2,8 +2,11 @@
 #include "panel.hpp"
 #include "game_scale.hpp"
 #include "workshop.hpp"
+#include "layout.hpp"
 #ifdef _WIN32
 #include "session_channel_windows.hpp"
+#include "capture_request.hpp"
+#include "windows_arguments.hpp"
 #endif
 #if defined(_WIN32) || defined(__APPLE__)
 #include "../cli/sha1.hpp"
@@ -43,24 +46,28 @@ int integer(const std::string &text) {
 int main(int argc, char **argv) {
     try {
         int port = 55357, seconds = 0, samples = 0;
-        bool workshop_mode = false, headless = false, explicit_workshop_scale = false;
+        bool workshop_mode = false, headless = false, hidden = false, explicit_workshop_scale = false;
         int game_scale = 1, game_pid = 0, game_width = 256, game_height = 224, session_pid = 0;
         std::filesystem::path profiles = "profile", record, captures, assets = "profile",
                               fixed_layout, validate_path, game_log, sample_file,
-                              sample_data = "workshop/sample-data", session_rom;
+                              sample_data, session_rom;
         std::string workshop_profile, initial_profile;
-        for (int i = 1; i < argc; ++i) {
-            std::string arg = argv[i];
+        std::vector<std::string> arguments(argv + 1, argv + argc);
+#ifdef _WIN32
+        arguments = windows_utf8_arguments();
+#endif
+        for (size_t i = 0; i < arguments.size(); ++i) {
+            std::string arg = arguments[i];
             auto next = [&]() -> std::string {
-                if (++i >= argc)
+                if (++i >= arguments.size())
                     throw std::invalid_argument("missing value for " + arg);
-                return argv[i];
+                return arguments[i];
             };
             if (arg == "--scale") {
                 game_scale = integer(next());
                 explicit_workshop_scale = true;
             } else if (arg == "--game-log")
-                game_log = next();
+                game_log = std::filesystem::u8path(next());
             else if (arg == "--game-scale")
                 game_scale = integer(next());
             else if (arg == "--game-pid")
@@ -78,32 +85,34 @@ int main(int argc, char **argv) {
             else if (arg == "--initial-profile")
                 initial_profile = next();
             else if (arg == "--session-rom")
-                session_rom = next();
+                session_rom = std::filesystem::u8path(next());
             else if (arg == "--session-pid")
                 session_pid = integer(next());
             else if (arg == "--profile-dir")
-                profiles = next();
+                profiles = std::filesystem::u8path(next());
             else if (arg == "--record")
-                record = next();
+                record = std::filesystem::u8path(next());
             else if (arg == "--capture-dir")
-                captures = next();
+                captures = std::filesystem::u8path(next());
             else if (arg == "--assets-dir")
-                assets = next();
+                assets = std::filesystem::u8path(next());
             else if (arg == "--layout")
-                fixed_layout = next();
+                fixed_layout = std::filesystem::u8path(next());
             else if (arg == "--sample-data")
-                sample_file = next();
+                sample_file = std::filesystem::u8path(next());
             else if (arg == "--sample-data-dir")
-                sample_data = next();
+                sample_data = std::filesystem::u8path(next());
             else if (arg == "--workshop") {
                 workshop_mode = true;
                 workshop_profile = next();
             } else if (arg == "--validate-layout")
-                validate_path = next();
+                validate_path = std::filesystem::u8path(next());
             else if (arg == "--demo")
                 workshop_mode = true;
             else if (arg == "--headless")
                 headless = true;
+            else if (arg == "--hidden")
+                hidden = true;
             else if (arg == "--help") {
                 std::cout << "retro-canvas [--workshop PROFILE_ID] [--headless] [--port "
                              "N] [--seconds N] [--samples N]\n"
@@ -129,6 +138,8 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("invalid limits");
         std::signal(SIGINT, signal_handler);
         std::signal(SIGTERM, signal_handler);
+        if (hidden && (headless || workshop_mode || captures.empty()))
+            throw std::invalid_argument("hidden rendering requires a live capture directory");
         if (headless && !captures.empty())
             throw std::invalid_argument("capture requires a window");
         if (!validate_path.empty()) {
@@ -148,7 +159,7 @@ int main(int argc, char **argv) {
             options.record = record;
             options.captures = captures;
             options.sample_file = sample_file;
-            options.sample_data = sample_data;
+            options.sample_data = sample_data.empty() ? workspace_sample_data_directory(".") : sample_data;
             return run_workshop(options, [] { return interrupted != 0; });
         }
         auto loaded = load_profiles(profiles);
@@ -167,14 +178,9 @@ int main(int argc, char **argv) {
             if (!in.read(reinterpret_cast<char *>(verified_rom.data()), static_cast<std::streamsize>(size)))
                 throw std::runtime_error("cannot read verified session ROM");
             for (const auto &profile : loaded) if (profile.at("id") == initial_profile) {
-#ifdef _WIN32
-                const auto &spec = profile.at("windows_retroarch_session");
-                auto extension = spec.at("rom_extension").get<std::string>();
-#else
                 const auto system = profile.value("system", "gba");
                 if (system != "gba" && system != "snes") throw std::invalid_argument("unsupported session system");
                 const std::string extension = system == "snes" ? ".sfc" : ".gba";
-#endif
                 if (extension.empty() || extension.front() != '.' || extension.find_first_not_of(".abcdefghijklmnopqrstuvwxyz0123456789") != std::string::npos ||
                     session_rom.filename() != initial_profile + extension)
                     throw std::invalid_argument("invalid session ROM filename");
@@ -182,12 +188,8 @@ int main(int argc, char **argv) {
                     throw std::runtime_error("session ROM hash does not match profile");
                 evidence.profile = initial_profile;
                 evidence.basename = initial_profile;
-#ifdef _WIN32
-                evidence.core_ids = spec.at("core_ids").get<std::vector<std::string>>();
-#else
                 evidence.core_ids = system == "snes" ? std::vector<std::string>{"super_nes", "Snes9x"}
                                                       : std::vector<std::string>{"game_boy_advance", "mGBA"};
-#endif
             }
             if (evidence.profile.empty()) throw std::runtime_error("session profile unavailable");
 #ifdef _WIN32
@@ -240,7 +242,7 @@ int main(int argc, char **argv) {
             std::filesystem::create_directories(captures);
         std::unique_ptr<Panel> panel;
         if (!headless)
-            panel = std::make_unique<Panel>(assets, fixed_layout, game_scale, initial_profile);
+            panel = std::make_unique<Panel>(assets, fixed_layout, game_scale, initial_profile, hidden);
         std::atomic<int> render_scale{game_scale};
         auto scale_polled = std::chrono::steady_clock::now() - std::chrono::seconds(1);
         std::atomic<bool> running{true}, done{false};
@@ -268,6 +270,12 @@ int main(int argc, char **argv) {
                     if (seconds && began - start >= std::chrono::seconds(seconds))
                         break;
                     Sample sample = collect(active_reader, loaded);
+#ifdef _WIN32
+                    if (session_reader && !captures.empty())
+                        process_session_capture_request(captures.parent_path() / "capture-request",
+                                                        [&session_reader] { (void)session_reader->status(); },
+                                                        [&reader] { reader.request_screenshot(); });
+#endif
                     auto now = std::chrono::steady_clock::now();
                     sample = retainer.apply(std::move(sample), now);
                     auto json = sample.json();
@@ -307,6 +315,9 @@ int main(int argc, char **argv) {
             done = true;
         });
         std::set<std::string> captured;
+#ifdef _WIN32
+        auto capture_polled = std::chrono::steady_clock::now() - std::chrono::milliseconds(100);
+#endif
         bool failed = false;
         std::string logged_state, logged_error;
         auto log_diagnostic = [&](const Sample &sample) {
@@ -356,6 +367,14 @@ int main(int argc, char **argv) {
                     if (!panel->events())
                         break;
                     panel->draw(sample);
+#ifdef _WIN32
+                    if (!session_rom.empty() && !captures.empty() &&
+                        now - capture_polled >= std::chrono::milliseconds(100)) {
+                        capture_polled = now;
+                        render_capture_request(captures.parent_path() / "capture-request",
+                                               [&panel](const auto &file) { panel->capture_snapshot(file); });
+                    }
+#endif
                     std::filesystem::path path;
                     if (generation && !captures.empty() && captured.insert(sample.state).second)
                         path = captures / ("panel-" + sample.state + ".png");
