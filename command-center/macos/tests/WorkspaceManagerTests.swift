@@ -54,30 +54,53 @@ final class FailingMoveFileManager: FileManager {
         guard case .current = try first.state(at: workspace) else { fatalError("marker") }
         let layout = workspace.appendingPathComponent("profile/user-layout.json")
         try Data("my work".utf8).write(to: layout)
+        try Data("custom lua".utf8).write(to: workspace.appendingPathComponent("profile/custom.lua"))
+        try Data("custom image".utf8).write(to: workspace.appendingPathComponent("profile/image.png"))
+        try Data("custom sample".utf8).write(to: workspace.appendingPathComponent("workshop/sample-data/custom.json"))
+        try Data("custom cmake".utf8).write(to: workspace.appendingPathComponent("CMakeLists.txt"))
+        try Data("custom script".utf8).write(to: workspace.appendingPathComponent("scripts/workshop.sh"))
         let screenshots = workspace.appendingPathComponent("screenshots")
         try fm.createDirectory(at: screenshots, withIntermediateDirectories: true)
         try Data("capture".utf8).write(to: screenshots.appendingPathComponent("shot.png"))
+        let projects = workspace.appendingPathComponent("layout-projects")
+        try fm.createDirectory(at: projects, withIntermediateDirectories: true)
+        try Data("project".utf8).write(to: projects.appendingPathComponent("layout.json"))
         let second = WorkspaceManager(template: template, content: "second")
         guard case .updateAvailable = try second.state(at: workspace), fm.fileExists(atPath: layout.path) else { fatalError("update detection") }
         try second.install(at: workspace)
         guard case .current = try second.state(at: workspace), fm.fileExists(atPath: screenshots.appendingPathComponent("shot.png").path) else { fatalError("update or unrelated files") }
         let backupRoot = workspace.appendingPathComponent(".retro-canvas-backups")
         let backups = try fm.contentsOfDirectory(at: backupRoot, includingPropertiesForKeys: nil)
-        guard backups.count == 1, try String(contentsOf: backups[0].appendingPathComponent("profile/user-layout.json"), encoding: .utf8) == "my work" else { fatalError("backup") }
+        guard backups.count == 1 else { fatalError("backup count") }
+        let backup = backups[0]
+        for (path, expected) in [("profile/user-layout.json", "my work"), ("profile/custom.lua", "custom lua"),
+                                 ("profile/image.png", "custom image"), ("workshop/sample-data/custom.json", "custom sample")] {
+            guard try String(contentsOf: backup.appendingPathComponent(path), encoding: .utf8) == expected else {
+                fatalError("Missing backed-up user file: \(path)")
+            }
+        }
+        for name in WorkspaceManager.managed where name != "profile" && name != "workshop" {
+            precondition(!fm.fileExists(atPath: backup.appendingPathComponent(name).path), "Development files must not be backed up")
+        }
+        precondition(!fm.fileExists(atPath: backup.appendingPathComponent(WorkspaceManager.markerName).path))
+        let updatedCMake = try String(contentsOf: workspace.appendingPathComponent("CMakeLists.txt"), encoding: .utf8)
+        let updatedScript = try String(contentsOf: workspace.appendingPathComponent("scripts/workshop.sh"), encoding: .utf8)
+        let savedProject = try String(contentsOf: projects.appendingPathComponent("layout.json"), encoding: .utf8)
+        precondition(updatedCMake == "cmake" && updatedScript == "script" && savedProject == "project")
 
         try Data("old cmake".utf8).write(to: workspace.appendingPathComponent("CMakeLists.txt"))
         try Data("old profile".utf8).write(to: workspace.appendingPathComponent("profile/custom.txt"))
-        let failing = WorkspaceManager(template: template, content: "third", fileManager: FailingMoveFileManager(failAt: 4))
+        let failing = WorkspaceManager(template: template, content: "third", fileManager: FailingMoveFileManager(failAt: 3))
         do {
             try failing.install(at: workspace)
             fatalError("Failed update was accepted")
         } catch let error as WorkspaceInstallError {
             guard error.incomplete, let backup = error.backup else { fatalError("Missing partial update and backup details") }
             precondition(error.localizedDescription.contains(backup.path), "Error must identify the backup")
-            let oldCMake = try String(contentsOf: backup.appendingPathComponent("CMakeLists.txt"), encoding: .utf8)
             let oldProfile = try String(contentsOf: backup.appendingPathComponent("profile/custom.txt"), encoding: .utf8)
             let newCMake = try String(contentsOf: workspace.appendingPathComponent("CMakeLists.txt"), encoding: .utf8)
-            precondition(oldCMake == "old cmake" && oldProfile == "old profile" && newCMake == "cmake")
+            precondition(!fm.fileExists(atPath: backup.appendingPathComponent("CMakeLists.txt").path))
+            precondition(oldProfile == "old profile" && newCMake == "cmake")
             precondition(!fm.fileExists(atPath: workspace.appendingPathComponent("profile").path), "Update should not be automatically reversed")
             precondition(fm.fileExists(atPath: workspace.appendingPathComponent("workshop/sample-data").path))
             precondition(fm.fileExists(atPath: screenshots.appendingPathComponent("shot.png").path))
@@ -88,6 +111,17 @@ final class FailingMoveFileManager: FileManager {
             fatalError("Missing template was accepted")
         } catch let error as WorkspaceInstallError {
             precondition(!error.incomplete && error.backup == nil, "Early failure should not claim a partial update or backup")
+        }
+        let earlyWorkspace = temporary.appendingPathComponent("early-update")
+        try first.install(at: earlyWorkspace)
+        let failingEarly = WorkspaceManager(template: template, content: "second", fileManager: FailingMoveFileManager(failAt: 1))
+        do {
+            try failingEarly.install(at: earlyWorkspace)
+            fatalError("Failed update was accepted")
+        } catch let error as WorkspaceInstallError {
+            precondition(error.incomplete && error.backup == nil, "Replacing a development file must be reported even without a backup")
+            precondition(fm.fileExists(atPath: earlyWorkspace.appendingPathComponent("profile/index.json").path))
+            precondition(!fm.fileExists(atPath: earlyWorkspace.appendingPathComponent("CMakeLists.txt").path))
         }
         let fresh = temporary.appendingPathComponent("partial-new")
         let failingFresh = WorkspaceManager(template: template, content: "first", fileManager: FailingMoveFileManager(failAt: 2))

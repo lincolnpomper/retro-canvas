@@ -30,6 +30,7 @@ struct WorkspaceInstallError: LocalizedError {
 struct WorkspaceManager {
     static let markerName = ".retro-canvas-workspace.json"
     static let managed = ["CMakeLists.txt", "profile", "workshop", "scripts", "src", "third_party", "tools", "tests"]
+    private static let backedUp = Set(["profile", "workshop"])
     private static let logger = Logger(subsystem: "org.retrocanvas.commandcenter", category: "workspace")
     let template: URL
     let content: String
@@ -142,19 +143,25 @@ struct WorkspaceManager {
         try encoder.encode(marker).write(to: stage.appendingPathComponent(Self.markerName), options: .atomic)
         try fm.createDirectory(at: workspace, withIntermediateDirectories: true)
         let backup = workspace.appendingPathComponent(".retro-canvas-backups/\(UUID().uuidString)")
-        var movedOld = false; var movedNew = false
+        var changed = false; var hasBackup = false
         do {
             for name in Self.managed + [Self.markerName] {
                 let target = workspace.appendingPathComponent(name)
                 if fm.fileExists(atPath: target.path) {
-                    try fm.createDirectory(at: backup, withIntermediateDirectories: true)
-                    try fm.moveItem(at: target, to: backup.appendingPathComponent(name)); movedOld = true
+                    if Self.backedUp.contains(name) {
+                        try fm.createDirectory(at: backup, withIntermediateDirectories: true)
+                        try fm.moveItem(at: target, to: backup.appendingPathComponent(name))
+                        hasBackup = true
+                    } else {
+                        try fm.removeItem(at: target)
+                    }
+                    changed = true
                 }
-                try fm.moveItem(at: stage.appendingPathComponent(name), to: target); movedNew = true
+                try fm.moveItem(at: stage.appendingPathComponent(name), to: target); changed = true
             }
             try? fm.removeItem(at: workspace.appendingPathComponent(".retro-canvas-dismissed-update.json"))
         } catch {
-            throw WorkspaceInstallError(underlying: error, incomplete: movedOld || movedNew, backup: movedOld ? backup : nil)
+            throw WorkspaceInstallError(underlying: error, incomplete: changed, backup: hasBackup ? backup : nil)
         }
     }
 }

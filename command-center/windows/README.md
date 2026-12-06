@@ -175,6 +175,11 @@ creating or updating a workspace, verifies the extracted content identifier, and
 removes the temporary files afterwards. Development builds use the checkout
 directly and do not offer workspace updates at startup. Choosing No in the
 installed app suppresses the same offer until the bundled content changes.
+Use Settings > Advanced > Update Workspace to check again without waiting for
+another version. The action updates the active workspace, not an unsaved path
+in Settings. An old profile without platform metadata also offers this action
+in its attention card. Development builds use the checkout directly and cannot
+apply an installed workspace template.
 An existing workspace without a marker is also offered an update. Updating
 replaces `profile` and `workshop`, including edits within those folders, and
 moves their previous contents into a uniquely named folder under

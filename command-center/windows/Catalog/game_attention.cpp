@@ -20,6 +20,10 @@ GameAttention buildGameAttention(
     }
     if (catalogIssue.empty() && !game.layout.empty() && !canTest)
         append(text("requirements.live_testing_is_not_available_for_this_game_yet"));
+    if (catalogIssue.empty() && !game.layout.empty() && game.legacyProfile) {
+        append(text("workspace.profile_incompatible"));
+        result.showWorkspaceUpdate = true;
+    }
     for (const auto& warning : game.warnings) {
         if (warning.at("code") == "missing_file") continue;
         const auto key = "catalog." + warning.at("code").get<std::string>();

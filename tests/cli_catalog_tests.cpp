@@ -38,13 +38,22 @@ int main() {
         require(game.at("layout") == "gba/first/custom.json" && game.at("sample") == "workshop/sample-data/gba/gba-first.json", "Incorrect asset paths.");
         require(game.at("warnings").empty() && game.at("workshop_ready") == true && game.at("windows_game_test") == false &&
                 game.at("macos_game_test") == false, "A Workshop-only game must remain usable without live support.");
+        require(game.at("windows_legacy_profile") == true, "A profile without platform metadata must be marked legacy.");
         require(entries[2].at("id") == "snes-missing" && entries[2].at("layout") == "snes/missing/layout.json" &&
                 entries[2].at("warnings").size() == 4 && entries[2].at("workshop_ready") == false, "Missing assets must not drop a game.");
         require(entries[2].at("missing_files") == Json::array({"profile/snes/missing/layout.json", "profile/snes/missing/components.json", "profile/snes/missing/profile.json"}),
                 "Missing files must be grouped without including other warnings.");
 
-        fs::remove(workspace / "workshop/sample-data/gba/gba-first.json");
+        write("profile/gba/first/profile.json", R"({"id":"gba-first","windows_retroarch_session":{}})");
         auto selected = cli::game_catalog(workspace, "gba-first").at("games");
+        require(selected[0].at("windows_game_test") == true && selected[0].at("windows_legacy_profile") == false,
+                "A Windows session must not be marked legacy because Mac capabilities are absent.");
+        write("profile/gba/first/profile.json", R"({"id":"gba-first","capabilities":{"macos":{"game_test":false}}})");
+        selected = cli::game_catalog(workspace, "gba-first").at("games");
+        require(selected[0].at("windows_game_test") == false && selected[0].at("windows_legacy_profile") == false,
+                "An explicitly described design-only profile must not be marked legacy.");
+        fs::remove(workspace / "workshop/sample-data/gba/gba-first.json");
+        selected = cli::game_catalog(workspace, "gba-first").at("games");
         require(selected.size() == 1 && selected[0].at("workshop_ready") == false && selected[0].at("live_assets_ready") == true,
                 "A missing sample must affect only Workshop.");
         write("workshop/sample-data/gba-first.json", "{}");
@@ -55,7 +64,8 @@ int main() {
         require(selected[0].at("warnings").size() == 1 && selected[0].at("workshop_ready") == true, "Missing metadata must not block Workshop.");
         write("profile/gba/first/profile.json", "{");
         selected = cli::game_catalog(workspace, "gba-first").at("games");
-        require(selected[0].at("warnings")[0].at("code") == "invalid_profile", "Malformed metadata must be reported.");
+        require(selected[0].at("warnings")[0].at("code") == "invalid_profile" && selected[0].at("windows_legacy_profile") == false,
+                "Malformed metadata must be reported without marking the profile legacy.");
 #ifndef _WIN32
         std::ofstream(root / "outside.json") << "{}";
         fs::remove(workspace / "profile/gba/first/custom.json");

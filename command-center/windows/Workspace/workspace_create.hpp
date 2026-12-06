@@ -34,7 +34,8 @@ void createDesignerWorkspace(const std::filesystem::path& source, const std::fil
 bool validDesignerWorkspace(const std::filesystem::path& path);
 std::string workspaceContentId(const std::filesystem::path& source);
 bool workspaceUpdateAvailable(const std::filesystem::path& source, const std::filesystem::path& workspace);
-bool workspaceUpdateAvailableForContent(const std::string& content, const std::filesystem::path& workspace);
+bool workspaceUpdateAvailableForContent(const std::string& content, const std::filesystem::path& workspace,
+                                        bool ignoreDismissed = false);
 void dismissWorkspaceUpdate(const std::string& content, const std::filesystem::path& workspace);
 void updateDesignerWorkspace(const std::filesystem::path& source, const std::filesystem::path& workspace);
 // Restores an interrupted update created by an older version. Returns true if recovered.

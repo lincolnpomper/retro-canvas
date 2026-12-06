@@ -57,6 +57,10 @@ int main() {
         const auto declinedId = workspaceContentId(source);
         dismissWorkspaceUpdate(declinedId, destination);
         if (workspaceUpdateAvailable(source, destination)) throw std::runtime_error("Declined update was offered again.");
+        if (!workspaceUpdateAvailableForContent(declinedId, destination, true))
+            throw std::runtime_error("Manual update did not find the dismissed update.");
+        if (workspaceUpdateAvailableForContent(originalId, destination, true))
+            throw std::runtime_error("Manual update treated the current workspace as outdated.");
         std::ofstream(source / L"profile/game/layout.json") << "newer layout";
         if (!workspaceUpdateAvailable(source, destination)) throw std::runtime_error("A new template was hidden by an older decision.");
         updateDesignerWorkspace(source, destination);

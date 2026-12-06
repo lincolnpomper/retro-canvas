@@ -62,7 +62,7 @@ Json game_catalog(const fs::path &workspace, const std::string &selected) {
         Json game = {{"id", id}, {"title", title_from_id(id)}, {"system", system},
                      {"initials", nullptr}, {"layout", nullptr}, {"sample", nullptr}, {"warnings", Json::array()}, {"missing_files", Json::array()},
                      {"workshop_ready", false}, {"live_assets_ready", false},
-                     {"windows_game_test", false}, {"macos_game_test", false}};
+                     {"windows_game_test", false}, {"macos_game_test", false}, {"windows_legacy_profile", false}};
         auto warn = [&](const char *code, const fs::path &path) {
             game["warnings"].push_back({{"code", code}, {"path", path.generic_u8string()}});
             if (std::string(code) == "missing_file") game["missing_files"].push_back(path.generic_u8string());
@@ -124,6 +124,7 @@ Json game_catalog(const fs::path &workspace, const std::string &selected) {
                 }
                 auto windows = profile.find("windows_retroarch_session");
                 game["windows_game_test"] = windows != profile.end() && windows->is_object();
+                game["windows_legacy_profile"] = capabilities == profile.end() && windows == profile.end();
             }
         }
         entries.push_back(std::move(game));

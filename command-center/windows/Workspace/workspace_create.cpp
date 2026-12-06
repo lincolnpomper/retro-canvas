@@ -174,9 +174,9 @@ bool workspaceUpdateAvailable(const fs::path& source, const fs::path& workspace)
     return workspaceUpdateAvailableForContent(workspaceContentId(source), workspace);
 }
 
-bool workspaceUpdateAvailableForContent(const std::string& id, const fs::path& workspace) {
+bool workspaceUpdateAvailableForContent(const std::string& id, const fs::path& workspace, bool ignoreDismissed) {
     if (!validDesignerWorkspace(workspace)) throw LocalizedError("windows.errors.the_selected_workspace_is_invalid");
-    {
+    if (!ignoreDismissed) {
         std::ifstream dismissed(workspace / L".retro-canvas-dismissed-update.json", std::ios::binary);
         try {
             auto decision = nlohmann::json::parse(dismissed);

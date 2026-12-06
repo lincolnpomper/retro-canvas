@@ -37,6 +37,8 @@ file actions must not use it. `workshop_ready` and `live_assets_ready` describe
 file presence, not correctness. `windows_game_test` and `macos_game_test`
 describe profile metadata, not permission to launch. Layout validation and
 the platform's launch prerequisites are checked separately for the selected game.
+`windows_legacy_profile` identifies a valid profile missing both `capabilities`
+and `windows_retroarch_session`; it does not imply Windows support is available.
 The output of `list --json` is unchanged.
 
 Each game retains its composite ID, `initials`, ROM SHA-1 and interpreter in `profile/<system>/<game>/profile.json`. `capabilities.macos.game_test` must explicitly be true before a Mac live test is offered or launched. For a workspace profile created before `capabilities` existed, the packaged profile may supply the capability only when ID, SHA-1 and interpreter match; the user's profile is not rewritten. Explicit false or invalid capability data is not approval. Adding an interpreter alone does not claim platform validation. Future platforms must define their own capability and tests rather than infer support from the Mac setting. The Workshop can use design-only profiles without this capability.

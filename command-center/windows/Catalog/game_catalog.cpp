@@ -29,7 +29,8 @@ std::vector<Game> parseGameCatalog(const nlohmann::json& report, const fs::path&
         result.push_back({wide(entry.at("id").get<std::string>()), wide(entry.at("title").get<std::string>()),
                           initials, wide(entry.at("system").get<std::string>()), std::move(layout), std::move(sample),
                           warnings, entry.at("missing_files").get<std::vector<std::string>>(), entry.at("workshop_ready").get<bool>(),
-                          entry.at("windows_game_test").get<bool>() && entry.at("live_assets_ready").get<bool>()});
+                          entry.at("windows_game_test").get<bool>() && entry.at("live_assets_ready").get<bool>(),
+                          entry.value("windows_legacy_profile", false)});
     }
     return result;
 }

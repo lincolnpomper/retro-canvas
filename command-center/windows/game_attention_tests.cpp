@@ -12,6 +12,7 @@ int main() {
         const std::map<std::string, std::wstring> strings{
             {"catalog.missing_files", L"Missing"}, {"catalog.known", L"Known: {path}"},
             {"windows.catalog.check_path", L"Check: {path}"},
+            {"workspace.profile_incompatible", L"Old profile"},
             {"requirements.live_testing_is_not_available_for_this_game_yet", L"Unavailable"},
             {"errors.read_settings", L"Settings: {error}"}};
         const LocalizedText text = [&](const char* key) { return strings.at(key); };
@@ -32,6 +33,13 @@ int main() {
         result = buildGameAttention(game, false, L"", text, hasText, wide, checkRuntime, runtimeMessage, displayError);
         check(!result.ready && !result.showSettings && checks == 1 &&
               result.message == L"Missing\nfirst\nsecond\nUnavailable\nKnown: one\nCheck: two", "Catalog warnings differ");
+        game.legacyProfile = true;
+        result = buildGameAttention(game, false, L"", text, hasText, wide, checkRuntime, runtimeMessage, displayError);
+        check(result.showWorkspaceUpdate && result.message.find(L"Old profile") != std::wstring::npos,
+              "Old profile did not offer workspace update.");
+        result = buildGameAttention(game, false, L"Catalog error", text, hasText, wide, checkRuntime, runtimeMessage, displayError);
+        check(!result.showWorkspaceUpdate, "Catalog failure offered a workspace update.");
+        game.legacyProfile = false;
         result = buildGameAttention(game, true, L"Catalog error", text, hasText, wide, checkRuntime, runtimeMessage, displayError);
         check(!result.ready && checks == 1 &&
               result.message == L"Catalog error\nMissing\nfirst\nsecond\nKnown: one\nCheck: two", "Catalog error differs");

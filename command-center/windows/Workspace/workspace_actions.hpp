@@ -23,6 +23,7 @@ struct WorkspaceActions {
     WorkspaceTemplate workspaceTemplate() const;
     void reportFailure(const std::filesystem::path& workspace, const std::exception& error) const;
     void offerUpdate(const std::filesystem::path& workspace) const;
+    bool updateManually(const std::filesystem::path& workspace) const;
     void prepareForSettings(const std::filesystem::path& workspace, const std::filesystem::path& current) const;
     WorkspaceStartupState initialize(std::filesystem::path initialRoot,
         const std::function<std::filesystem::path()>& settingsFile,

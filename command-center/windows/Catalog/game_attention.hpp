@@ -7,6 +7,7 @@
 struct GameAttention {
     std::wstring message;
     bool showSettings = false;
+    bool showWorkspaceUpdate = false;
     bool ready = false;
 };
 

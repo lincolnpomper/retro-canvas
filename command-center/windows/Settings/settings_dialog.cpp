@@ -7,6 +7,7 @@
 #include <vector>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.UI.h>
 #include <winrt/Microsoft.UI.Xaml.Controls.h>
 #include <winrt/Microsoft.UI.Xaml.Controls.Primitives.h>
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
@@ -42,7 +43,8 @@ void browse(const TextBox& box, bool folder) {
 }
 }
 void showSettingsDialog(const Window& window, const nlohmann::json& initial,
-                        const std::function<void(const nlohmann::json&)>& save, const LocalizedText& text) {
+                        const std::function<void(const nlohmann::json&)>& save,
+                        const std::function<void()>& updateWorkspace, const LocalizedText& text) {
     ContentDialog dialog;
     dialog.XamlRoot(window.Content().XamlRoot());
     dialog.Title(box_value(text("ui.settings_2")));
@@ -72,6 +74,16 @@ void showSettingsDialog(const Window& window, const nlohmann::json& initial,
         }
         group.Children().Append(row); content.Children().Append(group);
     }
+    Border separator; separator.Height(1); separator.Opacity(0.35);
+    separator.Background(Media::SolidColorBrush(Windows::UI::Colors::Gray()));
+    content.Children().Append(separator);
+    TextBlock advanced; advanced.Text(text("workspace.advanced")); advanced.FontSize(18);
+    content.Children().Append(advanced);
+    TextBlock advancedDescription; advancedDescription.Text(text("workspace.advanced_description"));
+    advancedDescription.TextWrapping(TextWrapping::Wrap); content.Children().Append(advancedDescription);
+    Button update; update.Content(box_value(text("message.update_workspace")));
+    update.Click([updateWorkspace](auto&&, auto&&) { updateWorkspace(); });
+    content.Children().Append(update);
     ScrollViewer scroller; scroller.MaxHeight(540); scroller.Content(content); dialog.Content(scroller);
     dialog.PrimaryButtonClick([inputs, initial, save, error, text](ContentDialog const&, ContentDialogButtonClickEventArgs const& args) {
         try {

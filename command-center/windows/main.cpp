@@ -97,6 +97,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
     InfoBar gameAttention{nullptr};
     TextBlock gameAttentionMessage{nullptr};
     Button gameAttentionSettings{nullptr};
+    Button gameAttentionWorkspaceUpdate{nullptr};
     std::vector<Game> games; size_t selected = 0; fs::path root, toolRoot, gameSessionPath; HANDLE workshop = nullptr, gameSession = nullptr;
     int workshopScale = 2; std::wstring workshopTitle, startupWarning, gameSessionTitle;
     uint64_t workshopGeneration = 0;
@@ -417,6 +418,9 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         gameAttentionSettings = button(appText("ui.settings"));
         gameAttentionSettings.Click([this](auto&&, auto&&) { showSettings(); });
         attentionActions.Children().Append(gameAttentionSettings);
+        gameAttentionWorkspaceUpdate = button(appText("message.update_workspace"));
+        gameAttentionWorkspaceUpdate.Click([this](auto&&, auto&&) { updateWorkspace(); });
+        attentionActions.Children().Append(gameAttentionWorkspaceUpdate);
         if (!g.layout.empty()) {
             auto recheck = button(appText("ui.recheck"));
             recheck.Click([this](auto&&, auto&&) { showGame(); });
@@ -425,7 +429,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         attentionBody.Children().Append(attentionActions);
         gameAttention.Content(attentionBody);
         content.Children().Append(gameAttention);
-        const bool gameTesting = updateGameAttention(games[selected], g.gameTesting, selectedError);
+        const bool gameTesting = updateGameAttention(g, g.gameTesting, selectedError);
         if (!selectedError.empty() || g.layout.empty()) return;
         const auto card = makeWorkshopCard(g, workshopScale, Resources(), appText,
             [this] { launch(); }, [this](int scale) { workshopScale = scale; });
@@ -602,13 +606,35 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                     const bool changed = root != workspace; startupWarning.clear();
                     if (changed) { root = std::move(workspace); load(); showGames(); showGame(); }
                     else showGame();
-                }, [weak](const char* key) {
+                }, [this] { updateWorkspace(); }, [weak](const char* key) {
                     if (auto self = weak.get()) return self->text(key, wide(key).c_str());
                     return wide(key);
                 });
         } catch (const std::exception& e) {
             auto message = formatLocalized(appText("windows.settings.open_failed"), {{L"error", displayError(e)}});
             MessageBoxW(GetActiveWindow(), message.c_str(), appText("windows.app_name").c_str(), MB_OK | MB_ICONERROR);
+        }
+    }
+    void updateWorkspace() {
+        bool updated = false;
+        try {
+            updated = workspaceActions().updateManually(root);
+        } catch (const std::exception& e) {
+            if (status) status.Text(displayError(e));
+            return;
+        }
+        if (!updated) return;
+        try {
+            refreshGames();
+            if (!catalogError.empty()) {
+                MessageBoxW(GetActiveWindow(), catalogError.c_str(), appText("windows.workspace.update_title").c_str(), MB_OK | MB_ICONWARNING);
+                return;
+            }
+            MessageBoxW(GetActiveWindow(), appText("workspace.update_complete").c_str(),
+                        appText("windows.workspace.update_title").c_str(), MB_OK | MB_ICONINFORMATION);
+        } catch (const std::exception& e) {
+            const auto message = displayError(e);
+            MessageBoxW(GetActiveWindow(), message.c_str(), appText("windows.workspace.update_title").c_str(), MB_OK | MB_ICONERROR);
         }
     }
     bool updateGameAttention(const Game& game, bool canTest, const std::wstring& catalogIssue) {
@@ -624,6 +650,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             }, [this](const RuntimeIssue& issue) { return runtimeMessage(issue); }, displayError);
         gameAttentionMessage.Text(attention.message);
         gameAttentionSettings.Visibility(attention.showSettings ? Visibility::Visible : Visibility::Collapsed);
+        gameAttentionWorkspaceUpdate.Visibility(attention.showWorkspaceUpdate ? Visibility::Visible : Visibility::Collapsed);
         gameAttention.IsOpen(!attention.message.empty());
         return attention.ready;
     }

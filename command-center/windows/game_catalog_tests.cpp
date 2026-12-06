@@ -29,6 +29,9 @@ int main() {
         report["games"][0]["windows_game_test"] = false;
         if (parseGameCatalog(report, workspace)[0].gameTesting)
             throw std::runtime_error("Windows game-test capability was ignored.");
+        report["games"][0]["windows_legacy_profile"] = true;
+        if (!parseGameCatalog(report, workspace)[0].legacyProfile)
+            throw std::runtime_error("Legacy Windows profile was not loaded.");
         report["games"][0]["warnings"] = json::array({{{"code", "missing_file"}, {"path", "profile.json"}}});
         report["games"][0]["missing_files"] = json::array({"profile.json"});
         auto listed = games[0];

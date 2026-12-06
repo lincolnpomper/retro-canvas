@@ -10,6 +10,7 @@ struct Game {
     nlohmann::json warnings;
     std::vector<std::string> missingFiles;
     bool workshopReady, gameTesting;
+    bool legacyProfile = false;
 };
 
 std::vector<Game> parseGameCatalog(const nlohmann::json& report, const std::filesystem::path& workspace);

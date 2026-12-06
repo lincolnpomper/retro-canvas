@@ -127,6 +127,37 @@ void WorkspaceActions::offerUpdate(const fs::path& workspace) const {
     }
 }
 
+bool WorkspaceActions::updateManually(const fs::path& workspace) const {
+    try {
+        if (workspace.empty()) throw LocalizedError("workspace.no_active");
+        if (!packaged) throw LocalizedError("windows.workspace.development_update_unavailable");
+        if (toolsBusy()) throw LocalizedError("windows.errors.close_workshop_and_game_tests_before_updating_the_workspace");
+        const auto content = packagedContentId();
+        if (!workspaceUpdateAvailableForContent(content, workspace, true)) {
+            MessageBoxW(GetActiveWindow(), text("workspace.no_update", L"workspace.no_update").c_str(),
+                        text("windows.workspace.update_title", L"windows.workspace.update_title").c_str(), MB_OK | MB_ICONINFORMATION);
+            return false;
+        }
+        const auto message = format({"windows.workspace.update_prompt", false, {{"path", to_string(hstring(workspace.wstring()))}}});
+        const auto title = text("windows.workspace.update_title", L"windows.workspace.update_title");
+        if (MessageBoxW(GetActiveWindow(), message.c_str(), title.c_str(), MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES) {
+            dismissWorkspaceUpdate(content, workspace);
+            return false;
+        }
+        auto source = workspaceTemplate();
+        updateDesignerWorkspace(source.path(), workspace);
+        const auto decision = workspace / L".retro-canvas-dismissed-update.json";
+        if (!DeleteFileW(decision.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND) {
+            OutputDebugStringW(L"Could not remove the dismissed workspace update marker.\n");
+            MessageBoxW(GetActiveWindow(), text("windows.workspace.marker_cleanup_failed", L"windows.workspace.marker_cleanup_failed").c_str(),
+                        title.c_str(), MB_OK | MB_ICONWARNING);
+        }
+        return true;
+    } catch (const std::exception& error) {
+        fail(workspace, error);
+    }
+}
+
 void WorkspaceActions::prepareForSettings(const fs::path& workspace, const fs::path& current) const {
     if (!workspace.is_absolute()) throw LocalizedError("windows.errors.workspace_must_be_an_absolute_path");
     if (current != workspace && toolsRunning())
