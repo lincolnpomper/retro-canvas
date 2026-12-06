@@ -33,6 +33,7 @@ int main() {
         Json settings={{"retroarch",retroarch.string()},{"test_sessions",sessions.string()},{"screenshots",screenshots.string()}};
         cli::capture_mac(workspace,settings,tools,active);
         { std::ifstream in(root/"capture-args"); std::string args((std::istreambuf_iterator<char>(in)), {});
+          if(args.find("--hidden\n")==std::string::npos) throw std::runtime_error("capture panel must be hidden");
           if(args.find("--session-rom\n"+(active/"gba-first.gba").string()+"\n")==std::string::npos || args.find("--session-pid\n123\n")==std::string::npos)
               throw std::runtime_error("capture panel did not receive session identity"); }
         int top=0,bottom=0,scratch=0;

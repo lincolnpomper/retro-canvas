@@ -46,7 +46,7 @@ int integer(const std::string &text) {
 int main(int argc, char **argv) {
     try {
         int port = 55357, seconds = 0, samples = 0;
-        bool workshop_mode = false, headless = false, explicit_workshop_scale = false;
+        bool workshop_mode = false, headless = false, hidden = false, explicit_workshop_scale = false;
         int game_scale = 1, game_pid = 0, game_width = 256, game_height = 224, session_pid = 0;
         std::filesystem::path profiles = "profile", record, captures, assets = "profile",
                               fixed_layout, validate_path, game_log, sample_file,
@@ -111,6 +111,8 @@ int main(int argc, char **argv) {
                 workshop_mode = true;
             else if (arg == "--headless")
                 headless = true;
+            else if (arg == "--hidden")
+                hidden = true;
             else if (arg == "--help") {
                 std::cout << "retro-canvas [--workshop PROFILE_ID] [--headless] [--port "
                              "N] [--seconds N] [--samples N]\n"
@@ -136,6 +138,8 @@ int main(int argc, char **argv) {
             throw std::invalid_argument("invalid limits");
         std::signal(SIGINT, signal_handler);
         std::signal(SIGTERM, signal_handler);
+        if (hidden && (headless || workshop_mode || captures.empty()))
+            throw std::invalid_argument("hidden rendering requires a live capture directory");
         if (headless && !captures.empty())
             throw std::invalid_argument("capture requires a window");
         if (!validate_path.empty()) {
@@ -247,7 +251,7 @@ int main(int argc, char **argv) {
             std::filesystem::create_directories(captures);
         std::unique_ptr<Panel> panel;
         if (!headless)
-            panel = std::make_unique<Panel>(assets, fixed_layout, game_scale, initial_profile);
+            panel = std::make_unique<Panel>(assets, fixed_layout, game_scale, initial_profile, hidden);
         std::atomic<int> render_scale{game_scale};
         auto scale_polled = std::chrono::steady_clock::now() - std::chrono::seconds(1);
         std::atomic<bool> running{true}, done{false};
