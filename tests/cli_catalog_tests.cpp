@@ -59,6 +59,10 @@ int main() {
         write("workshop/sample-data/gba-first.json", "{}");
         selected = cli::game_catalog(workspace, "gba-first").at("games");
         require(selected[0].at("warnings").empty() && selected[0].at("workshop_ready") == true, "Restoring the sample must clear the warning.");
+        write("sample-data/gba/gba-first.json", "{}");
+        selected = cli::game_catalog(workspace, "gba-first").at("games");
+        require(selected[0].at("sample") == "sample-data/gba/gba-first.json" && selected[0].at("workshop_ready") == true,
+                "The new sample directory must take precedence over a legacy directory.");
         fs::remove(workspace / "profile/gba/first/profile.json");
         selected = cli::game_catalog(workspace, "gba-first").at("games");
         require(selected[0].at("warnings").size() == 1 && selected[0].at("workshop_ready") == true, "Missing metadata must not block Workshop.");

@@ -181,9 +181,12 @@ in Settings. An old profile without platform metadata also offers this action
 in its attention card. Development builds use the checkout directly and cannot
 apply an installed workspace template.
 An existing workspace without a marker is also offered an update. Updating
-replaces `profile` and `workshop`, including edits within those folders, and
+replaces `profile` and `sample-data`, including edits within those folders, and
 moves their previous contents into a uniquely named folder under
-`.retro-canvas-backups`. Layout projects, sessions, screenshots and unrelated
+`.retro-canvas-backups`. Sample data from an older `workshop/sample-data` folder
+is also backed up when updating; other files in `workshop` remain untouched.
+Older workspaces continue to use their old sample data until updated.
+Layout projects, sessions, screenshots and unrelated
 files remain in place. Close Workshop and game tests before updating. If an
 update fails, an alert identifies any backup containing moved files and warns
 when the workspace may be incomplete. Changes are not automatically undone;

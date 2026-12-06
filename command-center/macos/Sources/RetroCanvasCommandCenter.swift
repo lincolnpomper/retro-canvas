@@ -109,10 +109,7 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
         else if kind == .workshop { guard !workshopRunning && !busy else { return } }
         else { guard !busy else { return } }
         let process = Process(); process.executableURL = URL(fileURLWithPath: executable)
-        var resolvedArguments = arguments
-        let bundledScripts = ["scripts/workshop.sh", "scripts/run-game-macos.sh", "scripts/screenshot-retroarch-and-canvas-macos.sh", "scripts/screenshot-rgdsplus.sh"]
-        if let first = arguments.first, bundledScripts.contains(first), let resources = Bundle.main.resourceURL { resolvedArguments[0] = resources.appendingPathComponent("Scripts/\(URL(fileURLWithPath: first).lastPathComponent)").path }
-        process.arguments = resolvedArguments; process.currentDirectoryURL = root
+        process.arguments = arguments; process.currentDirectoryURL = root
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + (env["PATH"] ?? "")
         process.environment = env

@@ -27,7 +27,7 @@ struct WorkspaceWatch::Impl {
     Impl(const std::filesystem::path& root, const std::filesystem::path& game, std::function<void(bool)> cb) : callback(std::move(cb)) {
         std::error_code ec; auto relative = std::filesystem::relative(game, root, ec);
         if (ec || relative.empty() || *relative.begin() == L"..") return;
-        relevant = {normalized(relative), L"profile/shared", L"profile/index.json", L"workshop/sample-data"};
+        relevant = {normalized(relative), L"profile/shared", L"profile/index.json", L"sample-data", L"workshop/sample-data"};
         stop = CreateEventW(nullptr, TRUE, FALSE, nullptr); changed = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         directory = CreateFileW(root.c_str(), FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED, nullptr);
         if (!stop || !changed || directory == INVALID_HANDLE_VALUE) return;

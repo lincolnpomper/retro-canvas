@@ -54,7 +54,8 @@ offering integer window multipliers.
 The command is one-shot and does not write files. `--layout` can point to an
 unsaved draft (for example a temporary copy of the edited JSON); its `profile`
 must match `GAME`, and assets resolve through that profile's indexed package.
-Without `--sample-data`, the profile's file in `workshop/sample-data` is used.
+Without `--sample-data`, the profile's file in `sample-data` is used. Older
+workspaces without that folder continue to use `workshop/sample-data`.
 Invalid layouts, sample data or missing assets return a nonzero exit code and a
 `retro-canvas-cli: ...` diagnostic on standard error; callers must keep the last
 good preview and show the existing `validate` report instead of parsing it.

@@ -27,7 +27,8 @@ guide](../../../assets/COMPONENTS.md).
 ./scripts/workshop.sh snes-super-mario-world --scale 2
 ```
 
-Edit `workshop/sample-data/snes/snes-super-mario-world.json` while the Workshop
+Edit `sample-data/snes/snes-super-mario-world.json` in an installed workspace
+(or `workshop/sample-data/snes/snes-super-mario-world.json` in a checkout) while the Workshop
 is open. Set `item_box` to 0, 1, 2, 3 or 4 to preview the empty box, mushroom,
 flower, star or feather. See the [Workshop guide](../../../docs/WORKSHOP.md)
 for preview and validation behavior.

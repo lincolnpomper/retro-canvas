@@ -123,24 +123,15 @@ assemble_bundle() {
   cp command-center/artwork/*.svg "$app/Contents/Resources/Artwork/"
   while IFS= read -r -d '' file; do
     [ -f "$file" ] || continue
-    mkdir -p "$template/$(dirname "$file")"
-    cp -p "$file" "$template/$file"
-  done < <(git ls-files -z -- CMakeLists.txt profile workshop scripts src third_party tools tests)
-  mkdir -p "$template/src/cli" "$template/src/preview" "$template/tests/fixtures"
-  cp tests/fixtures/memory-catalog.md "$template/tests/fixtures/memory-catalog.md"
-  cp src/cli/*.cpp src/cli/*.hpp "$template/src/cli/"
-  cp src/preview/*.cpp src/preview/*.hpp "$template/src/preview/"
-  cp scripts/internal/settings.py "$template/scripts/internal/settings.py"
-  cp tests/test_shared_settings.py "$template/tests/test_shared_settings.py"
-  cp tests/cli_console_launcher_tests.cpp tests/cli_console_transfer_tests.cpp tests/cli_console_prepare_tests.cpp tests/cli_console_install_tests.cpp tests/cli_console_rom_tests.cpp tests/cli_test_keys_tests.cpp tests/cli_console_check_tests.cpp tests/workshop_reload_tests.cpp tests/cli_placeholders_tests.cpp tests/cli_memory_import_tests.cpp tests/cli_references_tests.cpp tests/cli_format_tests.cpp tests/cli_settings_tests.cpp tests/cli_memory_catalog_tests.cpp tests/cli_validation_tests.cpp tests/layout_preview_tests.cpp tests/cli_scaffold_tests.cpp tests/cli_sessions_tests.cpp tests/cli_capture_mac_tests.cpp tests/cli_capture_console_tests.cpp tests/cli_session_mac_tests.cpp tests/cli_sha1_tests.cpp tests/cli_rom_tests.cpp tests/test_cli_validation_parity.py "$template/tests/"
+    target="${file#workshop/}"
+    mkdir -p "$template/$(dirname "$target")"
+    cp -p "$file" "$template/$target"
+  done < <(git ls-files -z -- profile workshop/sample-data)
   swiftc -O command-center/macos/BuildTools/BuildChecks.swift -o "$output/build-checks"
   "$output/build-checks" template "$template" "$app/Contents/Resources/WorkspaceContentID.txt"
   rm -f "$resources/workspace-template.zip"
   /usr/bin/ditto -c -k "$template" "$resources/workspace-template.zip"
   rm -rf "$template"
-  mkdir -p "$resources/Scripts/internal"
-  cp scripts/workshop.sh scripts/run-game-macos.sh scripts/screenshot-retroarch-and-canvas-macos.sh scripts/screenshot-rgdsplus.sh "$resources/Scripts/"
-  cp scripts/internal/settings.py "$resources/Scripts/internal/"
   local executable binary library name
   for executable in retro-canvas retro-canvas-cli; do
     binary="$app/Contents/Resources/bin/$executable"
@@ -183,6 +174,8 @@ run_swift_tests() {
   mkdir -p "$output"
   swiftc "$sources/Localization.swift" "$sources/Settings/AppSettings.swift" "$sources/Workspace/WorkspaceManager.swift" command-center/macos/tests/WorkspaceManagerTests.swift -o "$output/workspace-tests"
   "$output/workspace-tests"
+  swiftc -parse-as-library "$sources/Localization.swift" "$sources/LayoutValidation.swift" command-center/macos/tests/LayoutValidationTests.swift -o "$output/layout-validation-tests"
+  "$output/layout-validation-tests"
   swiftc -parse-as-library "$sources/Localization.swift" "$sources/Settings/AppSettings.swift" command-center/macos/tests/AppSettingsTests.swift -o "$output/app-settings-tests"
   "$output/app-settings-tests" "$cli"
   swiftc "$sources/Localization.swift" "$sources/Sessions/SessionManagement.swift" command-center/macos/tests/SessionManagementTests.swift -o "$output/session-management-tests"

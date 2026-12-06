@@ -490,7 +490,7 @@ int main(int argc, char **argv) {
             companion::WorkshopOptions options;
             options.profile = next();
             options.assets = workspace / "profile";
-            options.sample_data = workspace / "workshop/sample-data";
+            options.sample_data = companion::workspace_sample_data_directory(workspace);
             while (i < args.size()) {
                 auto option = next();
                 if (option == "--scale") options.scale = number(next(), 1, 6);

@@ -60,8 +60,15 @@ struct GameDetailView: View {
                 }
                 DisclosureGroup(L("ui.developer_tools")) {
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack { Button(L("ui.build_mac")) { model.run(L("ui.build_mac"), "/bin/bash", ["scripts/build-macos.sh"]) }; Button(L("ui.build_app_only")) { model.run(L("message.build_app"), "/bin/bash", ["scripts/build-macos.sh", "--app-only"]) }; Button(L("ui.run_tests")) { model.run(L("message.tests"), "/usr/bin/env", ["ctest", "--test-dir", "build/native", "--output-on-failure"]) }; Button(L("ui.validate_all_layouts")) { if let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli").path, let root = model.root { model.run(L("ui.validate_all_layouts"), executable, ["--workspace", root.path, "validate"]) } } }
-                        HStack { Button(L("ui.build_console")) { model.run(L("ui.build_console"), "/bin/bash", ["scripts/build-rocknix-local.sh"]) }; Button(L("ui.deploy_to_console")) { model.deploySheet = true }; Button(L("ui.list_old_sessions")) { if let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli").path { model.run(L("message.list_sessions"), executable, ["sessions", "list"]) } } }
+                        if let root = model.root, DevelopmentCheckout.containsBuildTools(at: root) {
+                            HStack {
+                                Button(L("ui.build_mac")) { model.run(L("ui.build_mac"), "/bin/bash", ["scripts/build-macos.sh"]) }
+                                Button(L("ui.build_app_only")) { model.run(L("message.build_app"), "/bin/bash", ["scripts/build-macos.sh", "--app-only"]) }
+                                Button(L("ui.run_tests")) { model.run(L("message.tests"), "/usr/bin/env", ["ctest", "--test-dir", "build/native", "--output-on-failure"]) }
+                                Button(L("ui.build_console")) { model.run(L("ui.build_console"), "/bin/bash", ["scripts/build-rocknix-local.sh"]) }
+                            }
+                        }
+                        HStack { Button(L("ui.validate_all_layouts")) { if let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli").path, let root = model.root { model.run(L("ui.validate_all_layouts"), executable, ["--workspace", root.path, "validate"]) } }; Button(L("ui.deploy_to_console")) { model.deploySheet = true }; Button(L("ui.list_old_sessions")) { if let executable = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli").path { model.run(L("message.list_sessions"), executable, ["sessions", "list"]) } } }
                     }.padding(.top, 10).disabled(model.busy)
                 }
                 }

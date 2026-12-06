@@ -30,7 +30,13 @@ void copyTree(const fs::path& source, const fs::path& target) {
         else if (entry.is_regular_file()) fs::copy_file(entry.path(), output);
         else throw LocalizedError("windows.errors.workspace_source_contains_an_unsupported_item");
     }
-}
+    fs::path sampleDirectory(const fs::path& source) {
+        const auto current = source / L"sample-data";
+        if (fs::exists(current)) return current;
+        const auto legacy = source / L"workshop/sample-data";
+        return fs::exists(legacy) ? legacy : current;
+    }
+    }
 }
 bool validDesignerWorkspace(const fs::path& path) {
     std::error_code ec;
@@ -47,7 +53,7 @@ void createDesignerWorkspace(const fs::path& source, const fs::path& destination
         throw LocalizedError("windows.errors.workspace_paths_must_be_absolute_and_name_a_folder");
     const auto parent = destination.parent_path();
     if (!fs::is_directory(parent) || reparse(parent)) throw LocalizedError("windows.errors.the_workspace_parent_must_be_an_existing_regular_folder");
-    if (!fs::is_regular_file(source / L"profile/index.json") || !fs::is_directory(source / L"workshop/sample-data"))
+    if (!fs::is_regular_file(source / L"profile/index.json") || !fs::is_directory(sampleDirectory(source)))
         throw LocalizedError("windows.errors.the_development_workspace_is_missing_required_game_resources");
     const auto sourcePath = fs::weakly_canonical(source).wstring();
     auto parentPath = fs::weakly_canonical(parent).wstring();
@@ -67,7 +73,7 @@ void createDesignerWorkspace(const fs::path& source, const fs::path& destination
     if (stage.empty()) throw LocalizedError("windows.errors.could_not_allocate_a_workspace_staging_folder");
     try {
         copyTree(source / L"profile", stage / L"profile");
-        copyTree(source / L"workshop", stage / L"workshop");
+        copyTree(sampleDirectory(source), stage / L"sample-data");
         for (const auto* name : {L"layout-projects", L"testing", L"screenshots"}) fs::create_directory(stage / name);
         std::ofstream marker(stage / L".retro-canvas-workspace.json", std::ios::binary);
         marker << nlohmann::json({{"type", "retro-canvas-workspace"}, {"version", 1}, {"content", workspaceContentId(stage)}}).dump(2);
@@ -104,21 +110,22 @@ public:
 }
 
 std::string workspaceContentId(const fs::path& source) {
-    std::vector<fs::path> files;
-    for (auto name : {L"profile", L"workshop"}) {
-        const auto dir = source / name;
+    std::vector<std::pair<fs::path, fs::path>> files;
+    for (const auto& entry : {std::make_pair(source / L"profile", fs::path(L"profile")),
+                              std::make_pair(sampleDirectory(source), fs::path(L"sample-data"))}) {
+        const auto& dir = entry.first;
         if (reparse(dir) || !fs::is_directory(dir)) throw LocalizedError("windows.errors.workspace_template_is_invalid");
-        for (const auto& entry : fs::recursive_directory_iterator(dir)) {
-            if (reparse(entry.path())) throw LocalizedError("windows.errors.workspace_template_contains_a_link");
-            if (entry.is_regular_file()) files.push_back(entry.path().lexically_relative(source));
-            else if (!entry.is_directory()) throw LocalizedError("windows.errors.unsupported_workspace_template_item");
+        for (const auto& file : fs::recursive_directory_iterator(dir)) {
+            if (reparse(file.path())) throw LocalizedError("windows.errors.workspace_template_contains_a_link");
+            if (file.is_regular_file()) files.emplace_back(entry.second / file.path().lexically_relative(dir), file.path());
+            else if (!file.is_directory()) throw LocalizedError("windows.errors.unsupported_workspace_template_item");
         }
     }
-    std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.generic_u8string() < b.generic_u8string(); });
+    std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.first.generic_u8string() < b.first.generic_u8string(); });
     WorkspaceHash total;
-    for (const auto& relative : files) {
-        const auto name = relative.generic_u8string(); total.add(name.data(), name.size()); const char zero = 0; total.add(&zero, 1);
-        std::ifstream input(source / relative, std::ios::binary);
+    for (const auto& file : files) {
+        const auto name = file.first.generic_u8string(); total.add(name.data(), name.size()); const char zero = 0; total.add(&zero, 1);
+        std::ifstream input(file.second, std::ios::binary);
         if (!input) throw LocalizedError("windows.errors.cannot_read_workspace_template_file");
         WorkspaceHash part; std::array<char, 65536> buffer{};
         while (input.read(buffer.data(), buffer.size()) || input.gcount()) part.add(buffer.data(), static_cast<size_t>(input.gcount()));
@@ -217,6 +224,7 @@ void dismissWorkspaceUpdate(const std::string& id, const fs::path& workspace) {
 namespace {
 constexpr const wchar_t* journalName = L".retro-canvas-update.json";
 constexpr const wchar_t* managedItems[] = {L"profile", L"workshop", L".retro-canvas-workspace.json"};
+constexpr const wchar_t* updateItems[] = {L"profile", L"sample-data", L".retro-canvas-workspace.json"};
 
 struct UpdateLock {
     HANDLE handle;
@@ -301,7 +309,15 @@ void updateDesignerWorkspace(const fs::path& source, const fs::path& workspace) 
         fs::create_directories(backups);
         backup = backups / stage.filename();
         if (!fs::create_directory(backup)) throw LocalizedError("windows.errors.cannot_create_workspace_backup");
-        for (auto name : managedItems) {
+        const auto oldWorkshop = workspace / L"workshop";
+        const auto legacySamples = oldWorkshop / L"sample-data";
+        if (fs::exists(legacySamples)) {
+            if (reparse(oldWorkshop) || reparse(legacySamples)) throw LocalizedError("windows.errors.managed_workspace_item_is_a_link");
+            fs::create_directory(backup / L"workshop");
+            fs::rename(legacySamples, backup / L"workshop/sample-data");
+            movedOld = true;
+        }
+        for (auto name : updateItems) {
             const auto target = workspace / name;
             if (fs::exists(target)) {
                 if (reparse(target)) throw LocalizedError("windows.errors.managed_workspace_item_is_a_link");

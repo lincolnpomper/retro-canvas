@@ -134,6 +134,8 @@ func package(_ pkg: URL) throws {
     let resources=app.appendingPathComponent("Contents/Resources"), workspace=temp.appendingPathComponent("workspace")
     try fm.createDirectory(at: workspace, withIntermediateDirectories: true)
     try run("/usr/bin/ditto", ["-x", "-k", resources.appendingPathComponent("workspace-template.zip").path, workspace.path], quiet:true)
+    let entries = try Set(fm.contentsOfDirectory(atPath: workspace.path))
+    try require(entries == Set(["profile", "sample-data"]), "Installer workspace template must contain only profile and sample-data.")
     let expected = try String(contentsOf: resources.appendingPathComponent("WorkspaceContentID.txt"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
     let checkedID = temp.appendingPathComponent("checked-id")
     try template(workspace, checkedID, normalize: false)
@@ -148,6 +150,13 @@ func package(_ pkg: URL) throws {
     for game in profiles.keys.sorted() {
         try run(bin.path,["--workshop",game,"--headless","--samples","1"],directory:workspace,quiet:true)
         try run(cli.path,["--workspace",workspace.path,"workshop",game,"--headless","--seconds","1"],directory:workspace,quiet:true)
+        let previewData = try run(cli.path, ["--workspace", workspace.path, "preview", game, "--json"], directory: workspace, quiet: true)
+        guard let preview = try JSONSerialization.jsonObject(with: previewData) as? [String: Any],
+              preview["profile"] as? String == game,
+              let sample = preview["sample_data_file"] as? String,
+              sample.hasPrefix(workspace.appendingPathComponent("sample-data").path + "/") else {
+            throw BuildError(message: "\(game): packaged layout preview did not use workspace sample data.")
+        }
         print("\(game): packaged Workshop and CLI preview OK")
     }
     let data=try run("/usr/sbin/installer",["-showChoicesXML","-pkg",pkg.path,"-target","/"],quiet:true)

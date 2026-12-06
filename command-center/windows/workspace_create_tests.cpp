@@ -43,7 +43,8 @@ int main() {
         if (!badArchiveRejected) throw std::runtime_error("Template with incorrect content id was accepted.");
         if (workspaceUpdateAvailableForContent(originalId, destination) || !workspaceUpdateAvailableForContent(std::string(64, '0'), destination))
             throw std::runtime_error("Packaged workspace identifier was not compared correctly.");
-        if (!fs::is_regular_file(destination / L"profile/game/layout.json") || !fs::is_regular_file(destination / L"workshop/sample-data/game.json"))
+        if (!fs::is_regular_file(destination / L"profile/game/layout.json") || !fs::is_regular_file(destination / L"sample-data/game.json") ||
+            fs::exists(destination / L"workshop"))
             throw std::runtime_error("Workspace resources were not copied.");
         { std::ofstream(destination / L"profile/game/layout.json") << "custom"; }
         if (workspaceUpdateAvailable(source, destination)) throw std::runtime_error("A user layout edit was treated as a template update.");
@@ -52,6 +53,10 @@ int main() {
         std::ifstream in(destination / L"profile/game/layout.json"); std::string value; in >> value; in.close();
         if (!rejected || value != "custom") throw std::runtime_error("Existing workspace was not preserved.");
         std::ofstream(destination / L"layout-projects/keep.txt") << "project";
+        std::ofstream(destination / L"sample-data/game.json") << "custom sample";
+        fs::create_directories(destination / L"workshop/sample-data");
+        std::ofstream(destination / L"workshop/sample-data/legacy.json") << "legacy sample";
+        std::ofstream(destination / L"workshop/keep.txt") << "unrelated";
         std::ofstream(source / L"profile/game/layout.json") << "new layout";
         if (!workspaceUpdateAvailable(source, destination)) throw std::runtime_error("Template update was not detected.");
         const auto declinedId = workspaceContentId(source);
@@ -66,16 +71,22 @@ int main() {
         updateDesignerWorkspace(source, destination);
         if (workspaceUpdateAvailable(source, destination) || !fs::exists(destination / L"layout-projects/keep.txt"))
             throw std::runtime_error("Update did not preserve user files or marker.");
-        bool foundBackup = false;
+        bool foundBackup = false, foundSampleBackup = false, foundLegacyBackup = false;
         for (const auto& entry : fs::directory_iterator(destination / L".retro-canvas-backups")) {
             std::ifstream old(entry.path() / L"profile/game/layout.json"); std::string previous; old >> previous;
             foundBackup |= previous == "custom";
+            std::ifstream sample(entry.path() / L"sample-data/game.json"); std::string sampleValue; std::getline(sample, sampleValue);
+            foundSampleBackup |= sampleValue == "custom sample";
+            std::ifstream legacy(entry.path() / L"workshop/sample-data/legacy.json"); std::string legacyValue; std::getline(legacy, legacyValue);
+            foundLegacyBackup |= legacyValue == "legacy sample";
         }
-        if (!foundBackup) throw std::runtime_error("Update did not back up the previous layout.");
+        if (!foundBackup || !foundSampleBackup || !foundLegacyBackup ||
+            !fs::exists(destination / L"workshop/keep.txt") || fs::exists(destination / L"workshop/sample-data"))
+            throw std::runtime_error("Update did not back up the previous layout and samples or preserve unrelated files.");
         fs::remove(destination / L".retro-canvas-workspace.json");
         if (!workspaceUpdateAvailable(source, destination)) throw std::runtime_error("Unmarked workspace was not offered an update.");
         std::ofstream(destination / L"profile/game/layout.json") << "before failure";
-        HANDLE locked = CreateFileW((destination / L"workshop").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        HANDLE locked = CreateFileW((destination / L"sample-data").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
                                     nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
         if (locked == INVALID_HANDLE_VALUE) throw std::runtime_error("Could not lock test directory.");
         rejected = false; fs::path failedBackup;
@@ -91,7 +102,7 @@ int main() {
         std::string updated; std::getline(newProfile, updated);
         previousProfile.close(); newProfile.close();
         if (!rejected || failedBackup.empty() || previous != "before failure" || updated != "newer layout" ||
-            !fs::exists(destination / L"workshop/sample-data/game.json") ||
+            !fs::exists(destination / L"sample-data/game.json") ||
             fs::exists(destination / L".retro-canvas-update.json"))
             throw std::runtime_error("Failed update did not preserve its backup and partial changes.");
         rejected = false;

@@ -29,8 +29,7 @@ struct WorkspaceInstallError: LocalizedError {
 
 struct WorkspaceManager {
     static let markerName = ".retro-canvas-workspace.json"
-    static let managed = ["CMakeLists.txt", "profile", "workshop", "scripts", "src", "third_party", "tools", "tests"]
-    private static let backedUp = Set(["profile", "workshop"])
+    static let managed = ["profile", "sample-data"]
     private static let logger = Logger(subsystem: "org.retrocanvas.commandcenter", category: "workspace")
     let template: URL
     let content: String
@@ -145,10 +144,16 @@ struct WorkspaceManager {
         let backup = workspace.appendingPathComponent(".retro-canvas-backups/\(UUID().uuidString)")
         var changed = false; var hasBackup = false
         do {
+            let legacySamples = workspace.appendingPathComponent("workshop/sample-data")
+            if fm.fileExists(atPath: legacySamples.path) {
+                try fm.createDirectory(at: backup.appendingPathComponent("workshop"), withIntermediateDirectories: true)
+                try fm.moveItem(at: legacySamples, to: backup.appendingPathComponent("workshop/sample-data"))
+                changed = true; hasBackup = true
+            }
             for name in Self.managed + [Self.markerName] {
                 let target = workspace.appendingPathComponent(name)
                 if fm.fileExists(atPath: target.path) {
-                    if Self.backedUp.contains(name) {
+                    if name != Self.markerName {
                         try fm.createDirectory(at: backup, withIntermediateDirectories: true)
                         try fm.moveItem(at: target, to: backup.appendingPathComponent(name))
                         hasBackup = true

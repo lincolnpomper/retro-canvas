@@ -25,6 +25,9 @@ import Foundation
         let refreshed = try GameCatalog.load(workspace: workspace, gameID: catalog[0].id, executable: cli)
         precondition(refreshed.count == 1 && refreshed[0].warnings.isEmpty && refreshed[0].workshopReady)
         precondition(refreshed[0].sample == "workshop/sample-data/gba/gba-example.json")
+        try write("sample-data/gba/gba-example.json", "{}")
+        let migrated = try GameCatalog.load(workspace: workspace, gameID: catalog[0].id, executable: cli)
+        precondition(migrated[0].sample == "sample-data/gba/gba-example.json" && migrated[0].workshopReady)
 
         let game = refreshed[0]
         let other = Game(id: "gba-other", layout: "gba/other/layout.json")

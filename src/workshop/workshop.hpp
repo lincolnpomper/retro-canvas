@@ -5,7 +5,7 @@
 namespace companion {
 struct WorkshopOptions {
     std::filesystem::path assets = "profile", layout, record, captures;
-    std::filesystem::path sample_data = "workshop/sample-data", sample_file;
+    std::filesystem::path sample_data = "sample-data", sample_file;
     std::string profile;
     int scale = 1, seconds = 0, samples = 0;
     bool headless = false;

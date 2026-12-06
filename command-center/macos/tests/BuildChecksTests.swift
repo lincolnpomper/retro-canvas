@@ -30,6 +30,14 @@ import Foundation
         check(try String(contentsOf: id, encoding: .utf8) != first, "Template hash must detect file changes")
         try Data("{}".utf8).write(to: layout)
         check(try run(["template", workspace.path, id.path]) != 0, "Invalid template must be rejected")
+        let packagedWorkspace = temp.appendingPathComponent("PackagedWorkspace")
+        try fm.createDirectory(at: packagedWorkspace, withIntermediateDirectories: true)
+        let unzip = Process(); unzip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        unzip.arguments = ["-x", "-k", app.appendingPathComponent("Contents/Resources/workspace-template.zip").path, packagedWorkspace.path]
+        try unzip.run(); unzip.waitUntilExit()
+        check(unzip.terminationStatus == 0)
+        check(Set(try fm.contentsOfDirectory(atPath: packagedWorkspace.path)) == Set(["profile", "sample-data"]),
+              "Packaged workspace must not include source or development tools")
         let copy = temp.appendingPathComponent("Invalid.app"); try fm.copyItem(at: app, to: copy)
         let plist = copy.appendingPathComponent("Contents/Info.plist")
         guard var info = try PropertyListSerialization.propertyList(from: Data(contentsOf: plist), format: nil) as? [String: Any] else { fatalError("Invalid Info.plist") }

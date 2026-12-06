@@ -2,6 +2,7 @@
 #include "panel.hpp"
 #include "game_scale.hpp"
 #include "workshop.hpp"
+#include "layout.hpp"
 #ifdef _WIN32
 #include "session_channel_windows.hpp"
 #include "capture_request.hpp"
@@ -49,7 +50,7 @@ int main(int argc, char **argv) {
         int game_scale = 1, game_pid = 0, game_width = 256, game_height = 224, session_pid = 0;
         std::filesystem::path profiles = "profile", record, captures, assets = "profile",
                               fixed_layout, validate_path, game_log, sample_file,
-                              sample_data = "workshop/sample-data", session_rom;
+                              sample_data, session_rom;
         std::string workshop_profile, initial_profile;
         std::vector<std::string> arguments(argv + 1, argv + argc);
 #ifdef _WIN32
@@ -154,7 +155,7 @@ int main(int argc, char **argv) {
             options.record = record;
             options.captures = captures;
             options.sample_file = sample_file;
-            options.sample_data = sample_data;
+            options.sample_data = sample_data.empty() ? workspace_sample_data_directory(".") : sample_data;
             return run_workshop(options, [] { return interrupted != 0; });
         }
         auto loaded = load_profiles(profiles);

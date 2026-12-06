@@ -333,6 +333,13 @@ std::string format_text(const std::string &pattern, const Sample &sample) {
     return result;
 }
 
+std::filesystem::path workspace_sample_data_directory(const std::filesystem::path &workspace) {
+    const auto current = workspace / "sample-data";
+    if (std::filesystem::exists(current)) return current;
+    const auto legacy = workspace / "workshop/sample-data";
+    return std::filesystem::exists(legacy) ? legacy : current;
+}
+
 std::filesystem::path sample_data_path(const std::filesystem::path &directory,
                                        const std::string &profile) {
     if (profile.empty() || !std::all_of(profile.begin(), profile.end(), [](unsigned char c) {

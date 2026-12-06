@@ -18,7 +18,7 @@ in a `layouts-in-progress/` directory outside the checkout, and select one with
 `--layout FILE`. An alternate layout uses its
 `profile` to find the production catalog and PNGs when it has no local catalog.
 Background images can be beside the alternate layout or in the game package.
-Each game has one simulated data file in `workshop/sample-data/<system>/<profile>.json`. Edit its `values` to preview changes; optional `state` and `error` fields can simulate a different session state. The Workshop watches
+Each game has one simulated data file in `sample-data/<system>/<profile>.json` in an installed workspace (or `workshop/sample-data/<system>/<profile>.json` in an older workspace or development checkout). Edit its `values` to preview changes; optional `state` and `error` fields can simulate a different session state. The Workshop watches
 layout, catalog, PNGs and sample data; invalid edits retain the last valid scene.
 For example, edit `values.energy` in the Super Metroid sample file and save;
 the preview updates without restarting. To preview an unavailable game, add

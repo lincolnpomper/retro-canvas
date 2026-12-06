@@ -87,7 +87,7 @@ Json game_catalog(const fs::path &workspace, const std::string &selected) {
         const bool has_layout = check_file(fs::path("profile") / layout);
         const bool has_components = check_file(folder / "components.json");
         const bool has_font = check_file("profile/shared/font.png");
-        const auto sample_root = fs::path("workshop/sample-data");
+        const auto sample_root = companion::workspace_sample_data_directory(root).lexically_relative(root);
         bool has_sample = false;
         if (inside(root, root / sample_root)) {
             try {

@@ -46,6 +46,7 @@ struct Layout {
 Json expand_components(const Json &, const std::filesystem::path &, Layout * = nullptr);
 std::pair<int, int> png_dimensions(const std::filesystem::path &, const std::string &);
 Layout load_layout(const std::filesystem::path &, const std::filesystem::path &assets = {});
+std::filesystem::path workspace_sample_data_directory(const std::filesystem::path &workspace);
 std::filesystem::path sample_data_path(const std::filesystem::path &, const std::string &);
 std::filesystem::path resolve_layout(const std::filesystem::path &assets,
                                      const std::string &profile = "");

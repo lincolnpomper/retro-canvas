@@ -8,7 +8,7 @@ final class WorkspaceChanges {
     private let onChange: () -> Void
     init?(workspace: URL, gameFolder: String, onChange: @escaping () -> Void) {
         let root = workspace.resolvingSymlinksInPath().standardizedFileURL.path
-        relevant = ["profile/\(gameFolder)", "profile/shared", "profile/index.json", "workshop/sample-data", "scripts/validate-layouts.sh", "scripts/internal/validate_layouts.py", "scripts/internal/settings.py"].map { root + "/" + $0 }
+        relevant = ["profile/\(gameFolder)", "profile/shared", "profile/index.json", "sample-data", "workshop/sample-data"].map { root + "/" + $0 }
         self.onChange = onChange
         var context = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
         let callback: FSEventStreamCallback = { _, info, count, paths, flags, _ in

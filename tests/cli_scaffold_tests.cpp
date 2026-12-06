@@ -17,7 +17,7 @@ int main() {
         Json index; std::ifstream(root / "profile/index.json") >> index;
         if (index.at("profiles").at("gba-example-game") != "gba/example-game/layout.json") throw std::runtime_error("index was not updated");
         auto layout = companion::load_layout(root / "profile/gba/example-game/layout.json");
-        companion::validate_sample_data(layout, root / "workshop/sample-data/gba/gba-example-game.json");
+        companion::validate_sample_data(layout, root / "sample-data/gba/gba-example-game.json");
         auto reject = [&](const std::string &game, const std::string &badge) {
             try { cli::scaffold(root, game, "gba", "Another Game", badge); }
             catch (const std::exception &) { return; }

@@ -26,7 +26,7 @@ if ($LASTEXITCODE -ne 0 -or ($uiImports -match 'DLL Name:\s*(MSVCP\d+.*|VCRUNTIM
 }
 Push-Location $repo
 try {
-    $tracked = @(git -c core.quotepath=false ls-files -- profile workshop)
+    $tracked = @(git -c core.quotepath=false ls-files -- profile workshop/sample-data)
     if ($LASTEXITCODE -ne 0 -or $tracked.Count -eq 0) { throw 'Cannot enumerate workspace template files from Git.' }
     foreach ($relative in $tracked) {
         if ($relative.StartsWith('"') -or $relative.Contains('..')) { throw "Unsupported tracked path: $relative" }
@@ -38,7 +38,8 @@ try {
     $bin = Join-Path $Output 'bin'
     New-Item -ItemType Directory -Path $bin,(Join-Path $Output 'Workspace'),(Join-Path $Output 'command-center\localization') | Out-Null
     foreach ($relative in $tracked) {
-        $target = Join-Path (Join-Path $Output 'Workspace') $relative
+        $targetRelative = if ($relative.StartsWith('workshop/')) { $relative.Substring('workshop/'.Length) } else { $relative }
+        $target = Join-Path (Join-Path $Output 'Workspace') $targetRelative
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
         Copy-Item -LiteralPath (Join-Path $TemplateRoot $relative) -Destination $target
     }

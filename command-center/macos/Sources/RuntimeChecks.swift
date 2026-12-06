@@ -23,7 +23,11 @@ struct RuntimeChecks: Equatable {
         func issue(_ id: String, _ message: String) -> RuntimeIssue { RuntimeIssue(id: id, message: message) }
         let gameFolder = workspace.appendingPathComponent("profile/\(game.folder)")
         let layout = workspace.appendingPathComponent("profile/\(game.layout)")
-        let sample = workspace.appendingPathComponent(game.sample ?? "workshop/sample-data/\(game.system.lowercased())/\(game.id).json")
+        let currentSamples = workspace.appendingPathComponent("sample-data")
+        let legacySamples = workspace.appendingPathComponent("workshop/sample-data")
+        let sampleRoot = exists(currentSamples) || !exists(legacySamples) ? currentSamples : legacySamples
+        let sample = game.sample.map { workspace.appendingPathComponent($0) }
+            ?? sampleRoot.appendingPathComponent("\(game.system.lowercased())/\(game.id).json")
         let binary = resources.appendingPathComponent("bin/retro-canvas")
         let cli = resources.appendingPathComponent("bin/retro-canvas-cli")
         if !executable(cli) { checks.workshop.append(issue("workshop-binary", L("requirements.workshop_is_missing_from_the_app_reinstall_the_app"))) }
@@ -71,6 +75,14 @@ struct RuntimeChecks: Equatable {
     }
 }
 
+enum DevelopmentCheckout {
+    static func containsBuildTools(at root: URL, fileManager: FileManager = .default) -> Bool {
+        [".git", "CMakeLists.txt", "scripts/build-macos.sh", "scripts/build-rocknix-local.sh"].allSatisfy {
+            fileManager.fileExists(atPath: root.appendingPathComponent($0).path)
+        }
+    }
+}
+
 struct GameAttention {
     struct Item: Hashable {
         let message: String
@@ -105,7 +117,7 @@ struct GameAttention {
                 default: break
                 }
             }
-            if warning.code == "sample_unavailable" || warning.path == "workshop/sample-data" {
+            if warning.code == "sample_unavailable" || warning.path == "sample-data" || warning.path == "workshop/sample-data" {
                 coveredIssues.insert("sample")
             }
         }
