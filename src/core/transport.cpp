@@ -77,6 +77,27 @@ UdpReader::UdpReader(int port, bool launcher_session) : port_(port) {
 #endif
 }
 
+void UdpReader::request_screenshot() {
+#ifdef _WIN32
+    if (last_exchange_ != std::chrono::steady_clock::time_point{})
+        std::this_thread::sleep_until(last_exchange_ + exchange_interval_);
+#endif
+    Socket sock;
+    sockaddr_in endpoint{};
+    endpoint.sin_family = AF_INET;
+    endpoint.sin_port = htons(static_cast<uint16_t>(port_));
+    endpoint.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    if (connect(sock.fd, reinterpret_cast<sockaddr *>(&endpoint), sizeof(endpoint)) != 0)
+        throw ProtocolError("UDP connect failed for screenshot");
+    constexpr char command[] = "SCREENSHOT";
+    if (send(sock.fd, command, static_cast<int>(sizeof(command) - 1), 0) !=
+        static_cast<int>(sizeof(command) - 1))
+        throw ProtocolError("UDP screenshot request failed");
+#ifdef _WIN32
+    last_exchange_ = std::chrono::steady_clock::now();
+#endif
+}
+
 std::vector<std::string> UdpReader::exchange(const std::vector<std::string> &commands) {
 #ifdef _WIN32
     // The Windows RetroArch build may drop immediately successive requests from

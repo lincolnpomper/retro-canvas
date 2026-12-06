@@ -17,7 +17,9 @@ Platform interfaces and filesystem integrations remain native; common rules
 live in `src/cli`. GameSession contains the native game-test preferences and
 launch integration; the CLI and RetroArch communication remain independent of
 these UI modules. The game-files dialog and catalog presentation are under
-`Catalog`. Capture and Workshop process actions are under each platform's
+`Catalog`, including Windows game-preference controls and attention messages;
+the Windows file pickers and preference persistence remain under `GameSession`.
+Capture and Workshop process actions are under each platform's
 `Runtime` directory; macOS also keeps its deployment actions and capture and
 deployment views there. Windows layout validation execution is under `Workspace`.
 macOS tests remain under `macos/tests/`, and Windows tests

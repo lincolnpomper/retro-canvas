@@ -28,7 +28,7 @@ GameSessionProcess startGameSession(const GameSessionOptions& options,
 }
 
 void monitorGameSession(HANDLE reader, HANDLE monitor,
-                        const std::function<void()>& onStarted,
+                        const std::function<void(const std::filesystem::path&)>& onStarted,
                         const std::function<void(DWORD, bool, const std::string&)>& onFinished) {
     std::string pending, detail; bool startedEvent = false; char chunk[2048]; DWORD count = 0;
     auto processLine = [&](const std::string& line) {
@@ -37,9 +37,16 @@ void monitorGameSession(HANDLE reader, HANDLE monitor,
             if (!event.is_object() || event.value("version", 0) != 1) return;
             auto kind = event.value("event", std::string());
             if (kind == "session_started") {
-                startedEvent = true; onStarted();
+                std::filesystem::path path;
+                if (event.contains("path") && event["path"].is_string())
+                    path = std::filesystem::u8path(event["path"].get<std::string>());
+                if (!path.empty() && !path.is_absolute()) path.clear();
+                startedEvent = true; onStarted(path);
             } else if (kind == "error" && event.contains("detail") && event["detail"].is_string()) detail = event["detail"].get<std::string>();
         } catch (const nlohmann::json::exception&) { }
+        catch (const std::exception& error) {
+            OutputDebugStringA(error.what()); OutputDebugStringA("\n");
+        }
     };
     while (ReadFile(reader, chunk, sizeof(chunk), &count, nullptr) && count) {
         pending.append(chunk, count);

@@ -17,6 +17,13 @@ struct GameToolsControls {
     winrt::Microsoft::UI::Xaml::Controls::Button game{nullptr};
 };
 
+struct GamePreferenceControls {
+    winrt::Microsoft::UI::Xaml::Controls::StackPanel panel{nullptr};
+    winrt::Microsoft::UI::Xaml::Controls::TextBlock summary{nullptr};
+    winrt::Microsoft::UI::Xaml::Controls::Button chooseSave{nullptr}, clearSave{nullptr};
+    winrt::Microsoft::UI::Xaml::Controls::ComboBox scale{nullptr};
+};
+
 WorkshopCardControls makeWorkshopCard(const Game& game, int scale,
     const winrt::Microsoft::UI::Xaml::ResourceDictionary& resources, const LocalizedText& text,
     const std::function<void()>& openWorkshop, const std::function<void(int)>& changeScale);
@@ -24,3 +31,7 @@ WorkshopCardControls makeWorkshopCard(const Game& game, int scale,
 GameToolsControls makeGameTools(bool gameTesting, const winrt::Microsoft::UI::Xaml::ResourceDictionary& resources,
     const LocalizedText& text, const std::function<void()>& openFiles, const std::function<void()>& testGame,
     const std::function<void()>& capture, const std::function<void()>& sessions);
+
+GamePreferenceControls makeGamePreferenceControls(const LocalizedText& text,
+    const std::function<void()>& chooseRom, const std::function<void()>& chooseSave,
+    const std::function<void()>& clearSave, const std::function<void(int)>& changeScale);

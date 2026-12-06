@@ -18,6 +18,7 @@ class Panel {
                          const std::function<void()> &before_commit);
     void draw(const Sample &);
     void capture(const std::filesystem::path &);
+    void capture_snapshot(const std::filesystem::path &);
     void reload();
     void set_scale(int);
 

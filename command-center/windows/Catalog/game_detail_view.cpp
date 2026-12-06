@@ -98,7 +98,7 @@ GameToolsControls makeGameTools(bool gameTesting, const ResourceDictionary& reso
     open.Click([openFiles](auto&&, auto&&) { openFiles(); });
     result.game = makeTile(text("ui.test_with_game"), text("windows.main.uses_a_copy_of_your_game_files"), 1, 0);
     result.game.IsEnabled(gameTesting); result.game.Click([testGame](auto&&, auto&&) { testGame(); });
-    auto captureTile = makeTile(text("message.capture_console_screens"), text("windows.main.save_both_screens_from_the_connected_console"), 0, 1);
+    auto captureTile = makeTile(text("ui.capture_screens"), text("windows.capture.choose_description"), 0, 1);
     captureTile.Click([capture](auto&&, auto&&) { capture(); });
     auto sessionsTile = makeTile(text("windows.main.manage_test_sessions"), text("windows.main.review_and_move_saved_sessions"), 1, 1);
     sessionsTile.Click([sessions](auto&&, auto&&) { sessions(); });
@@ -110,5 +110,24 @@ GameToolsControls makeGameTools(bool gameTesting, const ResourceDictionary& reso
         Grid::SetColumn(t1, compact ? 0 : 1); Grid::SetRow(t1, compact ? 1 : 0);
         Grid::SetRow(t2, compact ? 2 : 1); Grid::SetColumn(t3, compact ? 0 : 1); Grid::SetRow(t3, compact ? 3 : 1);
     });
+    return result;
+}
+
+GamePreferenceControls makeGamePreferenceControls(const LocalizedText& text,
+    const std::function<void()>& chooseRom, const std::function<void()>& chooseSave,
+    const std::function<void()>& clearSave, const std::function<void(int)>& changeScale) {
+    GamePreferenceControls result;
+    result.panel = StackPanel(); result.panel.Spacing(16);
+    result.panel.Children().Append(label(text("windows.main.game_test_files"), 20));
+    result.summary = label(L"", 13); result.panel.Children().Append(result.summary);
+    StackPanel fileActions; fileActions.Spacing(8);
+    auto choose = button(text("ui.choose_rom")); choose.Click([chooseRom](auto&&, auto&&) { chooseRom(); }); fileActions.Children().Append(choose);
+    result.chooseSave = button(text("windows.main.choose_save")); result.chooseSave.Click([chooseSave](auto&&, auto&&) { chooseSave(); }); fileActions.Children().Append(result.chooseSave);
+    result.clearSave = button(text("windows.main.remove_save_selection")); result.clearSave.Click([clearSave](auto&&, auto&&) { clearSave(); }); fileActions.Children().Append(result.clearSave);
+    result.panel.Children().Append(fileActions);
+    result.panel.Children().Append(label(text("ui.game_scale"), 14));
+    result.scale = ComboBox(); for (int i = 1; i <= 6; ++i) result.scale.Items().Append(box_value(std::to_wstring(i) + L"×"));
+    result.scale.SelectionChanged([changeScale](auto&& sender, auto&&) { changeScale(sender.template as<ComboBox>().SelectedIndex() + 1); });
+    result.panel.Children().Append(result.scale);
     return result;
 }

@@ -122,7 +122,11 @@ int main() {
                 {"containers",Json::array({{{"x",20},{"y",20},{"images",Json::array({{{"image","green.png"}}})}}})}};
             write(file,artwork);
             Panel panel(TEST_ASSET_DIR,file);
-            Sample waiting;panel.draw(waiting);panel.capture(capture);
+            Sample waiting;panel.draw(waiting);
+            const auto snapshot = temp / "snapshot.png";
+            panel.capture_snapshot(snapshot);
+            panel.capture(capture);
+            check(pixel(snapshot,4,4)==pixel(capture,4,4), "snapshot preserves the current frame before presentation");
             check(pixel(capture,4,4)==Color({255,0,0,255}) && pixel(capture,5,4)==Color({0,255,0,255}) &&
                   pixel(capture,20,20)==Color({0,255,0,255}),
                   "components render above decorative PNGs; container images render while waiting");

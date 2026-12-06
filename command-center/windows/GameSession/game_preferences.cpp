@@ -4,6 +4,7 @@
 #include "game_preferences.hpp"
 #include "game_preferences_store.hpp"
 #include <stdexcept>
+#include <utility>
 
 namespace fs = std::filesystem;
 using nlohmann::json;
@@ -14,6 +15,34 @@ std::string pathString(const fs::path& path) {
 }
 json readGamePreferences(const fs::path& file) {
     return cli::read_game_preferences(file);
+}
+std::optional<GamePreference> readGamePreference(const fs::path& file, const std::string& gameId) {
+    const auto entries = readGamePreferences(file);
+    if (!entries.contains(gameId)) return std::nullopt;
+    const auto& value = entries.at(gameId); std::optional<fs::path> save;
+    if (value.contains("save") && value.at("save").is_string()) save = fs::u8path(value.at("save").get<std::string>());
+    return GamePreference{fs::u8path(value.at("rom").get<std::string>()), save, value.at("scale").get<int>()};
+}
+void saveGameRomPreference(const fs::path& file, const std::string& gameId, const fs::path& rom) {
+    const auto entries = readGamePreferences(file);
+    std::optional<fs::path> save; int scale = 2;
+    if (entries.contains(gameId)) {
+        const auto& value = entries[gameId]; scale = value.at("scale").get<int>();
+        if (value.contains("save") && value["save"].is_string()) save = fs::u8path(value["save"].get<std::string>());
+    }
+    saveGamePreference(file, gameId, {rom, save, scale});
+}
+void saveGameSavePreference(const fs::path& file, const std::string& gameId,
+                            GamePreference current, std::optional<fs::path> save) {
+    current.save = std::move(save);
+    saveGamePreference(file, gameId, current);
+}
+bool saveGameScalePreference(const fs::path& file, const std::string& gameId, int scale) {
+    auto current = readGamePreference(file, gameId);
+    if (!current || current->scale == scale) return false;
+    current->scale = scale;
+    saveGamePreference(file, gameId, *current);
+    return true;
 }
 void saveGamePreference(const fs::path& file, const std::string& gameId, const GamePreference& value) {
     const auto values = cli::merged_game_preferences(file, gameId,

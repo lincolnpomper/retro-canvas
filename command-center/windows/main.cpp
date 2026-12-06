@@ -4,7 +4,6 @@
 #include <appmodel.h>
 #include <shellapi.h>
 #include <commctrl.h>
-#include <commdlg.h>
 #undef FindText
 #undef GetCurrentTime
 #include <microsoft.ui.xaml.window.h>
@@ -21,11 +20,13 @@
 #include "game_files_dialog.hpp"
 #include "game_navigation.hpp"
 #include "game_detail_view.hpp"
+#include "game_attention.hpp"
 #include "Runtime/console_capture.hpp"
 #include "Runtime/workshop_process.hpp"
 #include "session_actions.hpp"
 #include "workspace_watch.hpp"
 #include "game_preferences.hpp"
+#include "game_file_picker.hpp"
 #include "game_session_actions.hpp"
 #include "layout_validation.hpp"
 #include "layout_validation_actions.hpp"
@@ -35,6 +36,8 @@
 #include <nlohmann/json.hpp>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Storage.h>
+#include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.UI.Text.h>
 #include <winrt/Microsoft.UI.Xaml.h>
 #include <winrt/Microsoft.UI.Xaml.Controls.h>
@@ -94,7 +97,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
     InfoBar gameAttention{nullptr};
     TextBlock gameAttentionMessage{nullptr};
     Button gameAttentionSettings{nullptr};
-    std::vector<Game> games; size_t selected = 0; fs::path root, toolRoot; HANDLE workshop = nullptr, gameSession = nullptr;
+    std::vector<Game> games; size_t selected = 0; fs::path root, toolRoot, gameSessionPath; HANDLE workshop = nullptr, gameSession = nullptr;
     int workshopScale = 2; std::wstring workshopTitle, startupWarning, gameSessionTitle;
     uint64_t workshopGeneration = 0;
     uint64_t validationGeneration = 0;
@@ -130,15 +133,9 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
     }
     void chooseRom() {
         if (games.empty()) return;
-        wchar_t filename[32768]{};
-        OPENFILENAMEW dialog{}; dialog.lStructSize = sizeof(dialog); dialog.hwndOwner = GetActiveWindow();
-        const auto filter = appText("windows.file_filter.rom") + L'\0' + L"*.gba;*.sfc;*.smc" + L'\0' + appText("windows.file_filter.all") + L'\0' + L"*.*" + L'\0';
-        const auto title = appText("windows.file_picker.rom");
-        dialog.lpstrFilter = filter.c_str();
-        dialog.lpstrFile = filename; dialog.nMaxFile = static_cast<DWORD>(std::size(filename));
-        dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR; dialog.lpstrTitle = title.c_str();
-        if (!GetOpenFileNameW(&dialog)) return;
-        const fs::path rom = filename, workspace = root, cli = cliPath();
+        const auto selectedRom = chooseGameFile(GameFileKind::rom, appText);
+        if (!selectedRom) return;
+        const fs::path rom = *selectedRom, workspace = root, cli = cliPath();
         auto gameId = games[selected].id; auto gameTitle = games[selected].title; auto weak = get_weak(); auto dispatcher = window.DispatcherQueue();
         status.Text(appText("message.checking_rom_hash"));
         std::thread([weak, dispatcher, rom, workspace, cli, gameId, gameTitle] {
@@ -165,10 +162,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                     MessageBoxW(GetActiveWindow(), appText("windows.rom.not_verified").c_str(), appText("windows.app_name").c_str(), MB_OK | MB_ICONWARNING); return;
                 }
                 try {
-                    auto file = preferencesFile(); auto existing = readGamePreferences(file); auto id = to_string(gameId);
-                    std::optional<fs::path> save; int scale = 2;
-                    if (existing.contains(id)) { auto const& value = existing[id]; scale = value.at("scale").get<int>(); if (value.contains("save") && value["save"].is_string()) save = fs::u8path(value["save"].get<std::string>()); }
-                    saveGamePreference(file, id, {rom, save, scale});
+                    saveGameRomPreference(preferencesFile(), to_string(gameId), rom);
                     if (!self->games.empty() && self->games[self->selected].id == gameId) { self->refreshGamePreferences(); self->status.Text(formatLocalized(appText("windows.rom.verified_saved"), {{L"game", gameTitle}})); }
                 } catch (const std::exception& e) { auto message = formatLocalized(appText("errors.save_game_settings"), {{L"error", displayError(e)}}); MessageBoxW(GetActiveWindow(), message.c_str(), appText("windows.app_name").c_str(), MB_OK | MB_ICONERROR); }
             });
@@ -176,11 +170,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
     }
     std::optional<GamePreference> currentGamePreference() const {
         if (games.empty()) return std::nullopt;
-        auto entries = readGamePreferences(preferencesFile()); const auto id = to_string(games[selected].id);
-        if (!entries.contains(id)) return std::nullopt;
-        const auto& value = entries.at(id); std::optional<fs::path> save;
-        if (value.contains("save") && value.at("save").is_string()) save = fs::u8path(value.at("save").get<std::string>());
-        return GamePreference{fs::u8path(value.at("rom").get<std::string>()), save, value.at("scale").get<int>()};
+        return readGamePreference(preferencesFile(), to_string(games[selected].id));
     }
     void refreshGamePreferences() {
         if (!preferenceSummary || !gameScale) return;
@@ -199,24 +189,19 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
     void chooseSave() {
         try {
             auto pref = currentGamePreference(); if (!pref) return;
-            wchar_t filename[32768]{}; OPENFILENAMEW dialog{}; dialog.lStructSize = sizeof(dialog); dialog.hwndOwner = GetActiveWindow();
-            const auto filter = appText("windows.file_filter.save") + L'\0' + L"*.srm;*.sav" + L'\0' + appText("windows.file_filter.all") + L'\0' + L"*.*" + L'\0';
-            const auto title = appText("windows.file_picker.save");
-            dialog.lpstrFilter = filter.c_str();
-            dialog.lpstrFile = filename; dialog.nMaxFile = static_cast<DWORD>(std::size(filename));
-            dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR; dialog.lpstrTitle = title.c_str();
-            if (!GetOpenFileNameW(&dialog)) return;
-            pref->save = fs::path(filename); saveGamePreference(preferencesFile(), to_string(games[selected].id), *pref);
+            const auto file = chooseGameFile(GameFileKind::save, appText);
+            if (!file) return;
+            saveGameSavePreference(preferencesFile(), to_string(games[selected].id), *pref, *file);
             refreshGamePreferences(); status.Text(appText("windows.main.save_selected_game_testing_uses_a_copy"));
         } catch (const std::exception& e) { auto message = formatLocalized(appText("errors.save_game_settings"), {{L"error", displayError(e)}}); MessageBoxW(GetActiveWindow(), message.c_str(), appText("windows.app_name").c_str(), MB_OK | MB_ICONERROR); }
     }
     void clearSave() {
-        try { auto pref = currentGamePreference(); if (!pref) return; pref->save.reset(); saveGamePreference(preferencesFile(), to_string(games[selected].id), *pref); refreshGamePreferences(); status.Text(appText("windows.main.save_selection_cleared")); }
+        try { auto pref = currentGamePreference(); if (!pref) return; saveGameSavePreference(preferencesFile(), to_string(games[selected].id), *pref, std::nullopt); refreshGamePreferences(); status.Text(appText("windows.main.save_selection_cleared")); }
         catch (const std::exception& e) { auto message = formatLocalized(appText("errors.save_game_settings"), {{L"error", displayError(e)}}); MessageBoxW(GetActiveWindow(), message.c_str(), appText("windows.app_name").c_str(), MB_OK | MB_ICONERROR); }
     }
     void changeGameScale(int scale) {
-        if (scale < 1 || scale > 6) return;
-        try { auto pref = currentGamePreference(); if (!pref || pref->scale == scale) return; pref->scale = scale; saveGamePreference(preferencesFile(), to_string(games[selected].id), *pref); status.Text(appText("windows.main.game_scale_saved")); }
+        if (scale < 1 || scale > 6 || games.empty()) return;
+        try { if (!saveGameScalePreference(preferencesFile(), to_string(games[selected].id), scale)) return; status.Text(appText("windows.main.game_scale_saved")); }
         catch (const std::exception& e) { auto message = formatLocalized(appText("windows.game_scale.save_failed"), {{L"error", displayError(e)}}); MessageBoxW(GetActiveWindow(), message.c_str(), appText("windows.app_name").c_str(), MB_OK | MB_ICONERROR); refreshGamePreferences(); }
     }
     void launchGame() {
@@ -241,22 +226,30 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             const auto issues = checkGameRuntime(paths);
             if (!issues.empty()) throw std::runtime_error(to_string(hstring(runtimeMessage(issues.front()))));
             const auto process = startGameSession({root, cli, pref->rom, retroarch, cores, sessions, games[selected].id, pref->scale, pref->save}, quoteArg);
-            gameSession = process.process; gameSessionTitle = games[selected].title;
+            gameSession = process.process; gameSessionTitle = games[selected].title; gameSessionPath.clear();
+            const auto generation = ++gameSessionGeneration;
             if (!process.monitor) { status.Text(appText("windows.main.game_test_started_but_its_progress_cannot_be_displayed")); return; }
-            const auto generation = ++gameSessionGeneration; auto weak = get_weak(); auto dispatcher = window.DispatcherQueue();
+            auto weak = get_weak(); auto dispatcher = window.DispatcherQueue();
             status.Text(formatLocalized(appText("windows.game_test.starting"), {{L"game", gameSessionTitle}}));
             std::thread([weak, dispatcher, generation, process] {
                 monitorGameSession(process.reader, process.monitor,
-                    [weak, dispatcher, generation] {
+                    [weak, dispatcher, generation](const fs::path& sessionPath) {
                         try {
-                            if (!dispatcher.TryEnqueue([weak, generation] { if (auto self = weak.get(); self && self->gameSessionGeneration == generation && self->status) self->status.Text(appText("windows.main.game_test_running_close_the_game_or_panel_to_end_it")); }))
+                            if (!dispatcher.TryEnqueue([weak, generation, sessionPath] {
+                                if (auto self = weak.get(); self && self->gameSessionGeneration == generation) {
+                                    self->gameSessionPath = sessionPath;
+                                    if (self->status) self->status.Text(appText("windows.main.game_test_running_close_the_game_or_panel_to_end_it"));
+                                }
+                            }))
                                 OutputDebugStringW(L"Could not dispatch game session start status.\n");
                         } catch (const winrt::hresult_error&) { OutputDebugStringW(L"Could not dispatch game session start status.\n"); }
                     },
                     [weak, dispatcher, generation](DWORD code, bool startedEvent, const std::string& detail) {
                         try {
                             if (!dispatcher.TryEnqueue([weak, generation, code, startedEvent, detail] {
-                                auto self = weak.get(); if (!self || self->gameSessionGeneration != generation || !self->status) return;
+                                auto self = weak.get(); if (!self || self->gameSessionGeneration != generation) return;
+                                self->gameSessionPath.clear();
+                                if (!self->status) return;
                                 if (code == 0 && startedEvent) self->status.Text(appText("windows.main.game_test_completed"));
                                 else self->status.Text(appText("windows.main.game_test_failed") + (detail.empty() ? std::wstring() : L" " + wide(detail)));
                             })) OutputDebugStringW(L"Could not dispatch game session completion status.\n");
@@ -453,21 +446,14 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                     showGameFilesDialog(current, appText);
                 } catch (const std::exception& e) { status.Text(displayError(e)); }
             },
-            [this] { launchGame(); }, [this] { captureConsole(); }, [this, game = g] { showSessions(game); });
+            [this] { launchGame(); }, [this] { showCapture(); }, [this, game = g] { showSessions(game); });
         auto gameTile = tools.game; content.Children().Append(tools.grid);
         status = label(!startupWarning.empty() ? startupWarning : (gameSession && WaitForSingleObject(gameSession, 0) == WAIT_TIMEOUT ? formatLocalized(appText("windows.game_test.running"), {{L"game", gameSessionTitle}}) : (workshop && WaitForSingleObject(workshop, 0) == WAIT_TIMEOUT ? formatLocalized(appText("windows.workshop.running"), {{L"game", workshopTitle}}) : appText("windows.main.development_preview"))), 13); content.Children().Append(status);
-        content.Children().Append(label(appText("windows.main.game_test_files"), 20));
-        preferenceSummary = label(L"", 13); content.Children().Append(preferenceSummary);
-        StackPanel fileActions; fileActions.Spacing(8);
-        auto choose = button(appText("ui.choose_rom")); choose.Click([this](auto&&,auto&&){ chooseRom(); }); fileActions.Children().Append(choose);
-        chooseSaveButton = button(appText("windows.main.choose_save")); chooseSaveButton.Click([this](auto&&,auto&&){ chooseSave(); }); fileActions.Children().Append(chooseSaveButton);
-        clearSaveButton = button(appText("windows.main.remove_save_selection")); clearSaveButton.Click([this](auto&&,auto&&){ clearSave(); }); fileActions.Children().Append(clearSaveButton);
-        content.Children().Append(fileActions);
-        content.Children().Append(label(appText("ui.game_scale"), 14));
-        gameScale = ComboBox(); for (int i = 1; i <= 6; ++i) gameScale.Items().Append(box_value(std::to_wstring(i) + L"×"));
-        gameScale.SelectionChanged([this](auto&& sender, auto&&) { changeGameScale(sender.template as<ComboBox>().SelectedIndex() + 1); });
-        content.Children().Append(gameScale);
-        content.Children().Append(label(appText("windows.main.local_game_captures_are_not_yet_available")));
+        const auto preferences = makeGamePreferenceControls(appText, [this] { chooseRom(); },
+            [this] { chooseSave(); }, [this] { clearSave(); }, [this](int scale) { changeGameScale(scale); });
+        preferenceSummary = preferences.summary; chooseSaveButton = preferences.chooseSave;
+        clearSaveButton = preferences.clearSave; gameScale = preferences.scale;
+        content.Children().Append(preferences.panel);
         refreshGamePreferences();
         auto weak = get_weak(); auto dispatcher = window.DispatcherQueue(); auto currentWatcher = watcherGeneration;
         watcher = std::make_unique<WorkspaceWatch>(root, g.layout.parent_path(), [weak, dispatcher, currentWatcher, run, gameTile](bool ok) {
@@ -496,24 +482,97 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         if (!watcher->available()) { monitorStatus.Text(appText("windows.main.automatic_monitoring_is_unavailable_retry_validation_af")); monitorStatus.Visibility(Visibility::Visible); retryValidation.Visibility(Visibility::Visible); }
         validate();
     }
-    void captureConsole() {
-        if (capturingConsole) { if (status) status.Text(appText("windows.main.console_capture_is_already_running")); return; }
+    fire_and_forget showCapture() {
+        auto weak = get_weak();
+        try {
+            if (capturingConsole) { if (status) status.Text(appText("windows.capture.busy")); co_return; }
+            const bool active = !gameSessionPath.empty() && gameSession &&
+                WaitForSingleObject(gameSession, 0) == WAIT_TIMEOUT;
+            ContentDialog dialog;
+            dialog.XamlRoot(window.Content().XamlRoot());
+            dialog.Title(box_value(appText("windows.capture.choose_title")));
+            dialog.Content(box_value(appText(active ? "windows.capture.choose_description" : "windows.capture.local_unavailable")));
+            dialog.PrimaryButtonText(appText("windows.capture.local_button"));
+            dialog.IsPrimaryButtonEnabled(active);
+            dialog.SecondaryButtonText(appText("windows.capture.console_button"));
+            dialog.CloseButtonText(appText("ui.cancel"));
+            const auto selection = co_await dialog.ShowAsync();
+            if (auto self = weak.get()) {
+                if (selection == ContentDialogResult::Primary) self->captureScreens(true);
+                else if (selection == ContentDialogResult::Secondary) self->captureScreens(false);
+            }
+        } catch (const winrt::hresult_error& error) {
+            OutputDebugStringW(error.message().c_str()); OutputDebugStringW(L"\n");
+        }
+    }
+    static fire_and_forget loadCapturePreview(Image image, fs::path path) {
+        auto weak = make_weak(image);
+        try {
+            auto file = co_await Windows::Storage::StorageFile::GetFileFromPathAsync(path.wstring());
+            auto stream = co_await file.OpenReadAsync();
+            Microsoft::UI::Xaml::Media::Imaging::BitmapImage bitmap;
+            co_await bitmap.SetSourceAsync(stream);
+            if (auto target = weak.get()) target.Source(bitmap);
+        } catch (const winrt::hresult_error& error) {
+            OutputDebugStringW(error.message().c_str()); OutputDebugStringW(L"\n");
+        }
+    }
+    void showCaptureResult(const ConsoleCaptureResult& result) {
+        ContentDialog dialog;
+        dialog.XamlRoot(window.Content().XamlRoot());
+        dialog.Title(box_value(appText("ui.screens_captured")));
+        StackPanel contentPanel; contentPanel.Spacing(12);
+        contentPanel.Children().Append(label(result.folder.wstring(), 12));
+        Grid images; images.ColumnSpacing(12);
+        ColumnDefinition left, right;
+        left.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+        right.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+        images.ColumnDefinitions().Append(left); images.ColumnDefinitions().Append(right);
+        auto addImage = [&](const fs::path& path, const char* heading, int column) {
+            StackPanel tile; tile.Spacing(8);
+            tile.Children().Append(label(appText(heading), 14));
+            Image image; image.MaxHeight(240); image.Stretch(Stretch::Uniform);
+            tile.Children().Append(image); loadCapturePreview(image, path);
+            auto open = button(appText("ui.open_image"));
+            open.Click([path](auto&&, auto&&) { ShellExecuteW(GetActiveWindow(), L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL); });
+            tile.Children().Append(open);
+            Grid::SetColumn(tile, column); images.Children().Append(tile);
+        };
+        addImage(result.top, "ui.top_screen", 0);
+        addImage(result.bottom, "ui.bottom_screen", 1);
+        contentPanel.Children().Append(images);
+        dialog.Content(contentPanel);
+        dialog.PrimaryButtonText(appText("windows.capture.open_folder"));
+        dialog.CloseButtonText(appText("ui.close"));
+        const auto folder = result.folder;
+        dialog.PrimaryButtonClick([folder](auto const&, auto const&) {
+            ShellExecuteW(GetActiveWindow(), L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        });
+        dialog.ShowAsync();
+    }
+    void captureScreens(bool local) {
+        if (capturingConsole) { if (status) status.Text(appText("windows.capture.busy")); return; }
+        if (local && (gameSessionPath.empty() || !gameSession || WaitForSingleObject(gameSession, 0) != WAIT_TIMEOUT)) {
+            if (status) status.Text(appText("windows.capture.local_unavailable")); return;
+        }
         const auto cli=cliPath(), workspace=root;
         if (!fs::is_regular_file(cli)) { if(status) status.Text(appText("windows.main.console_capture_requires_the_retro_canvas_cli")); return; }
+        const auto session = local ? gameSessionPath : fs::path{};
         capturingConsole=true;
-        if(status) status.Text(appText("windows.main.capturing_both_console_screens"));
+        if(status) status.Text(appText(local ? "windows.capture.local_running" : "windows.main.capturing_both_console_screens"));
         auto weak=get_weak(); auto dispatcher=window.DispatcherQueue();
-        std::thread([weak,dispatcher,cli,workspace] {
-            const auto result = captureConsoleScreens(cli, workspace, quoteArg, appText, wide);
-            const auto folder = result.folder; const auto message = result.message;
-            dispatcher.TryEnqueue([weak,folder,message] {
+        std::thread([weak,dispatcher,cli,workspace,session,local] {
+            const auto result = local ? captureLocalScreens(cli, workspace, session, quoteArg, appText, wide)
+                                      : captureConsoleScreens(cli, workspace, quoteArg, appText, wide);
+            if (!dispatcher.TryEnqueue([weak,result,local] {
                 if(auto self=weak.get()) {
                     self->capturingConsole=false;
-                    if(self->status) self->status.Text(folder.empty()?appText("windows.main.console_capture_failed"):appText("windows.main.console_screenshots_saved"));
-                    const auto answer=MessageBoxW(GetActiveWindow(),message.c_str(),appText("windows.capture.title").c_str(),folder.empty()?MB_OK|MB_ICONERROR:MB_YESNO|MB_ICONINFORMATION);
-                    if(!folder.empty() && answer==IDYES) ShellExecuteW(GetActiveWindow(),L"open",folder.c_str(),nullptr,nullptr,SW_SHOWNORMAL);
+                    if(self->status) self->status.Text(appText(result.folder.empty() ? (local ? "windows.capture.local_failed" : "windows.main.console_capture_failed") : (local ? "windows.capture.local_saved" : "windows.main.console_screenshots_saved")));
+                    if (result.folder.empty())
+                        MessageBoxW(GetActiveWindow(),result.message.c_str(),appText(local ? "windows.capture.local_title" : "windows.capture.title").c_str(),MB_OK|MB_ICONERROR);
+                    else self->showCaptureResult(result);
                 }
-            });
+            })) OutputDebugStringW(L"Could not dispatch capture result.\n");
         }).detach();
     }
     void showSessions(const Game& game) {
@@ -553,52 +612,20 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         }
     }
     bool updateGameAttention(const Game& game, bool canTest, const std::wstring& catalogIssue) {
-        std::wstring message;
-        auto append = [&](const std::wstring& line) {
-            if (!message.empty()) message += L"\n";
-            message += line;
-        };
-        if (!catalogIssue.empty()) append(catalogIssue);
-        if (!game.missingFiles.empty()) {
-            auto missing = appText("catalog.missing_files");
-            for (const auto& path : game.missingFiles) missing += L"\n" + wide(path);
-            append(missing);
-        }
-        if (catalogIssue.empty() && !game.layout.empty() && !canTest)
-            append(appText("requirements.live_testing_is_not_available_for_this_game_yet"));
-        for (const auto& warning : game.warnings) {
-            if (warning.at("code") == "missing_file") continue;
-            const auto key = "catalog." + warning.at("code").get<std::string>();
-            auto line = catalog.contains(key) ? appText(key.c_str()) : appText("windows.catalog.check_path");
-            const auto pos = line.find(L"{path}");
-            if (pos != std::wstring::npos) line.replace(pos, 6, wide(warning.at("path").get<std::string>()));
-            append(line);
-        }
-        bool showSettingsAction = false;
-        bool ready = catalogIssue.empty() && canTest;
-        if (ready) {
-            try {
+        const auto attention = buildGameAttention(game, canTest, catalogIssue, appText,
+            [](const std::string& key) { return catalog.contains(key); }, wide,
+            [this, &game] {
                 const auto settings = readAppSettings(settingsFile(), envPath(L"USERPROFILE"));
                 const auto cli = cliPath();
                 const RuntimePaths paths{cli, cli.parent_path() / L"retro-canvas.exe",
                     fs::u8path(settings.at("retroarch").get<std::string>()), fs::u8path(settings.at("retroarch_cores").get<std::string>()),
                     game.layout.parent_path() / L"profile.json", fs::u8path(settings.at("test_sessions").get<std::string>())};
-                const auto issues = checkGameRuntime(paths);
-                for (const auto& issue : issues) { append(runtimeMessage(issue)); showSettingsAction |= issue.settingsAction; }
-                ready = issues.empty();
-            } catch (const std::exception& e) {
-                auto line = appText("errors.read_settings");
-                const auto pos = line.find(L"{error}");
-                if (pos != std::wstring::npos) line.replace(pos, 7, displayError(e));
-                append(line);
-                showSettingsAction = true;
-                ready = false;
-            }
-        }
-        gameAttentionMessage.Text(message);
-        gameAttentionSettings.Visibility(showSettingsAction ? Visibility::Visible : Visibility::Collapsed);
-        gameAttention.IsOpen(!message.empty());
-        return ready;
+                return checkGameRuntime(paths);
+            }, [this](const RuntimeIssue& issue) { return runtimeMessage(issue); }, displayError);
+        gameAttentionMessage.Text(attention.message);
+        gameAttentionSettings.Visibility(attention.showSettings ? Visibility::Visible : Visibility::Collapsed);
+        gameAttention.IsOpen(!attention.message.empty());
+        return attention.ready;
     }
     void showGames() {
         updatingNavigation = true;

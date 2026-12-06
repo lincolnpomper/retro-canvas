@@ -91,6 +91,7 @@ class UdpReader final : public Reader {
     explicit UdpReader(int port, bool launcher_session = false);
     Status status() override;
     Blocks regions(const Regions &) override;
+    void request_screenshot();
     void configure(const Json &) override;
     static Status parse_status(const std::string &);
     static Bytes parse_memory(const std::string &, uint32_t, size_t,

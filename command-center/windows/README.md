@@ -202,8 +202,8 @@ Run `build/native/windows-ui/RetroCanvasCommandCenter.exe` from the development 
 - **Game test:** Choose an extracted ROM, an optional save, and a scale in the
   game's settings. See the [feature matrix](../WINDOWS_PROGRESS.md#comparison-with-macos)
   for supported profiles and limits. The CLI requires `--experimental`, an
-  explicit game ID, and a bounded duration. Sessions retain copies of the game
-  files; they do not play against the original save.
+  explicit game ID. The session runs until the game or panel closes. Sessions
+  retain copies of the game files; they do not play against the original save.
 - **Sessions:** The session manager rechecks identity, profile, and process
   status before requesting the Recycle Bin. Missing or inaccessible PIDs and
   reused PIDs can block an inactive session. If recycling is unavailable,
@@ -211,13 +211,16 @@ Run `build/native/windows-ui/RetroCanvasCommandCenter.exe` from the development 
   an explicit **Delete permanently** action, which requires confirmation and
   uses the same checks. This removes the selected sessions and their copied
   saves without using the Recycle Bin.
-- **Console screenshots:** Select **Capture console screens** to save the upper
-  and lower RG DS Plus screens in the configured screenshots folder. Configure
-  the console host in Settings and set up Windows OpenSSH with a trusted host key
-  and noninteractive authentication first. Capture uses `ssh.exe` in Windows'
-  OpenSSH system directory with batch mode enabled; it never starts a game.
-  The app reports connection or capture errors and offers to open the folder
-  after both PNGs are saved. Local Windows game screenshots remain unavailable.
+- **Screenshots:** Select **Capture screens** to capture an active game test's
+  RetroArch image and panel, or both RG DS Plus screens. The game capture uses
+  the running panel, serializing the screenshot request with its RetroArch
+  reads; it does not open a second panel. The app saves the pair in the configured
+  screenshots folder and displays previews with options to open the images or
+  folder. For console capture, configure the console host in Settings and set
+  up Windows OpenSSH with a trusted host key and noninteractive authentication.
+  Capture uses `ssh.exe` in Windows' OpenSSH system directory with batch mode
+  enabled; neither capture starts a game. Windows build and real game capture
+  validation are still required.
 
 If neither RetroArch path is configured, the preview suggests the first
 `retroarch.exe` with an adjacent `cores` directory it finds in the user's AppData

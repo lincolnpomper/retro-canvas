@@ -152,7 +152,7 @@ int run_windows_session(const fs::path& workspace, const fs::path& tools, const 
         write(session / "retroarch.pid", std::to_string(retro.dwProcessId) + "\n");
         if (!waitForLoopback(retroHandle.h, retro.dwProcessId, o.port)) throw std::runtime_error("RetroArch did not start a localhost-only command interface.");
         auto panelProcess = spawn(job.h, panel, {L"--profile-dir", (workspace / "profile").wstring(), L"--assets-dir", (workspace / "profile").wstring(), L"--port", std::to_wstring(o.port), L"--initial-profile", std::wstring(o.expected.begin(), o.expected.end()), L"--session-rom", romCopy.wstring(), L"--session-pid", std::to_wstring(retro.dwProcessId), L"--game-scale", std::to_wstring(o.scale), L"--record", (session / "companion.jsonl").wstring(), L"--capture-dir", (session / "captures").wstring()}, session / "panel.log"); Handle panelHandle(panelProcess.hProcess);
-        if (o.json_events) std::cout << nlohmann::json{{"version",1},{"event","session_started"},{"path",session.string()}}.dump() << std::endl;
+        if (o.json_events) std::cout << nlohmann::json{{"version",1},{"event","session_started"},{"path",session.u8string()}}.dump() << std::endl;
         else std::cout << "Isolated session: " << session.string() << std::endl;
         HANDLE children[] = {retroHandle.h, panelHandle.h}; DWORD finished = WaitForMultipleObjects(2, children, FALSE, INFINITE);
         if (finished != WAIT_OBJECT_0 && finished != WAIT_OBJECT_0 + 1) throw std::runtime_error("Could not wait for session processes.");

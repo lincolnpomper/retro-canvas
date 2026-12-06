@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <fstream>
 #include <iostream>
 #include <utility>
 
@@ -260,7 +261,7 @@ void Panel::draw(const Sample &sample) {
         }
 }
 
-void Panel::capture(const std::filesystem::path &path) {
+void Panel::capture_snapshot(const std::filesystem::path &path) {
     if (!path.empty()) {
         int width = 0, height = 0;
         SDL_GetRendererOutputSize(renderer_, &width, &height);
@@ -274,12 +275,21 @@ void Panel::capture(const std::filesystem::path &path) {
             SDL_FreeSurface(surface);
             throw std::runtime_error(error);
         }
-        const bool ok = stbi_write_png(path.string().c_str(), width, height, 4, surface->pixels,
-                                       surface->pitch) != 0;
+        std::ofstream output(path, std::ios::binary);
+        auto write = [](void *context, void *data, int size) {
+            static_cast<std::ofstream *>(context)->write(static_cast<const char *>(data), size);
+        };
+        const bool ok = output && stbi_write_png_to_func(write, &output, width, height, 4,
+                                                         surface->pixels, surface->pitch) != 0;
         SDL_FreeSurface(surface);
-        if (!ok)
+        output.close();
+        if (!ok || !output)
             throw std::runtime_error("could not write PNG capture: " + path.string());
     }
+}
+
+void Panel::capture(const std::filesystem::path &path) {
+    capture_snapshot(path);
     SDL_RenderPresent(renderer_);
 }
 } // namespace companion

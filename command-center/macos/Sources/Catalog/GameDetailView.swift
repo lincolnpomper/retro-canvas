@@ -15,8 +15,7 @@ struct GameDetailView: View {
     func gameView(_ game: Game, detailWidth: CGFloat, showsWorkshopArtwork: Bool) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                // Temporarily hidden to reproduce the Workshop layout issue without the attention card.
-                // attentionCard(game)
+                attentionCard(game)
                 if !game.layout.isEmpty && model.catalogCheckError == nil {
                 if let editor = workshop.editor, editor.profile == game.id {
                     WorkshopEditorView(model: editor, availableWidth: max(0, detailWidth - 56), onClose: { workshop.editor = nil }) {

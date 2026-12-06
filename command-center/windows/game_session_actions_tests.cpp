@@ -1,5 +1,6 @@
 #define NOMINMAX
 #include "game_session_actions.hpp"
+#include <nlohmann/json.hpp>
 #include <chrono>
 #include <filesystem>
 #include <iostream>
@@ -47,7 +48,10 @@ static int fakeSession(int argc, wchar_t** argv) {
         return WriteFile(output, value.data(), static_cast<DWORD>(value.size()), &written, nullptr) && written == value.size();
     };
     if (!write("not-json\n{\"version\":2,\"event\":\"session_started\"}\n")) return 14;
-    if (!noStart && (!write("{\"version\":1,\"event\":\"session_") || !write("started\"}\n"))) return 14;
+    const auto session = (workspace / L"test sessions" / L"session-\u00e9").u8string();
+    const std::string sessionUtf8(session.begin(), session.end());
+    if (!noStart && (!write("{\"version\":1,\"event\":\"session_") ||
+        !write("started\",\"path\":" + nlohmann::json(sessionUtf8).dump() + "}\n"))) return 14;
     if (fail && !write("{\"version\":1,\"event\":\"error\",\"detail\":\"fixture failure\"}")) return 14;
     return fail ? 7 : 0;
 }
@@ -67,11 +71,12 @@ int wmain(int argc, wchar_t** argv) {
             options.save = attempt == 1 ? std::optional<fs::path>(workspace / L"save file.srm") : std::nullopt;
             auto process = startGameSession(options, quoteArg);
             check(process.process && process.reader && process.monitor, "Cannot monitor fixture process");
-            int started = 0; DWORD code = 99; bool sawStart = false; std::string detail;
-            monitorGameSession(process.reader, process.monitor, [&] { ++started; },
+            int started = 0; DWORD code = 99; bool sawStart = false; std::string detail; fs::path session;
+            monitorGameSession(process.reader, process.monitor, [&](const fs::path& path) { ++started; session = path; },
                 [&](DWORD result, bool seen, const std::string& error) { code = result; sawStart = seen; detail = error; });
             CloseHandle(process.process);
             check(started == (attempt == 2 ? 0 : 1) && sawStart == (attempt != 2), "Invalid or missing start event");
+            if (attempt != 2) check(session == workspace / L"test sessions" / L"session-\u00e9", "Incorrect Unicode session path");
             check(code == (attempt == 1 ? 7u : 0u), "Unexpected fixture exit code or arguments");
             check(detail == (attempt == 1 ? "fixture failure" : ""), "Incorrect session error detail");
         }

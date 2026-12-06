@@ -45,8 +45,11 @@ static int fakeCli(int argc, wchar_t** argv) {
         return 2;
     }
     if (command == L"capture") {
-        if (argc != 6 || std::wstring(argv[4]) != L"console" || std::wstring(argv[5]) != L"--json") return 13;
         const fs::path workspace = argv[2];
+        const bool console = argc == 6 && std::wstring(argv[4]) == L"console" && std::wstring(argv[5]) == L"--json";
+        const bool local = argc == 8 && std::wstring(argv[4]) == L"windows" && std::wstring(argv[5]) == L"--session" &&
+            fs::path(argv[6]) == workspace / L"session-\u00e9" && std::wstring(argv[7]) == L"--json";
+        if (!console && !local) return 13;
         if (fs::exists(workspace / L"capture-success")) {
             const auto top = workspace / L"screenshot-top.png", bottom = workspace / L"screenshot-bottom.png";
             std::ofstream(top) << "top"; std::ofstream(bottom) << "bottom";
@@ -80,6 +83,9 @@ int wmain(int argc, wchar_t** argv) {
             if (name == "windows.capture.failed_detail") return std::wstring(L"Capture failed");
             if (name == "windows.capture.error") return std::wstring(L"Error: {error}");
             if (name == "windows.capture.saved_prompt") return std::wstring(L"Saved: {top}, {bottom}");
+            if (name == "windows.capture.local_failed_detail") return std::wstring(L"Local capture failed");
+            if (name == "windows.capture.local_error") return std::wstring(L"Local error: {error}");
+            if (name == "windows.capture.local_saved_prompt") return std::wstring(L"Local saved: {top}, {bottom}");
             throw std::runtime_error("Unexpected text key");
         };
         const auto report = runLayoutValidation(executable, workspace, L"gba-demo", quoteArg, text, wide);
@@ -87,9 +93,15 @@ int wmain(int argc, wchar_t** argv) {
         check(runLayoutValidation(workspace / L"missing.exe", workspace, L"gba-demo", quoteArg, text, wide).state == ValidationResult::unavailable, "Missing validator accepted");
         const auto capture = captureConsoleScreens(executable, workspace, quoteArg, text, wide);
         check(capture.folder.empty() && capture.message == L"Error: fixture failure", "Capture error or arguments differ");
+        const auto localError = captureLocalScreens(executable, workspace, workspace / L"session-\u00e9", quoteArg, text, wide);
+        check(localError.folder.empty() && localError.message == L"Local error: fixture failure", "Local capture error or arguments differ");
         std::ofstream(workspace / L"capture-success") << "1";
         const auto success = captureConsoleScreens(executable, workspace, quoteArg, text, wide);
         check(success.folder == workspace && success.message == L"Saved: " + (workspace / L"screenshot-top.png").wstring() + L", " + (workspace / L"screenshot-bottom.png").wstring(), "Capture result paths differ");
+        const auto localSuccess = captureLocalScreens(executable, workspace, workspace / L"session-\u00e9", quoteArg, text, wide);
+        check(localSuccess.folder == workspace && localSuccess.top == workspace / L"screenshot-top.png" &&
+              localSuccess.bottom == workspace / L"screenshot-bottom.png" &&
+              localSuccess.message == L"Local saved: " + (workspace / L"screenshot-top.png").wstring() + L", " + (workspace / L"screenshot-bottom.png").wstring(), "Local capture result paths differ");
         const auto missingCapture = captureConsoleScreens(workspace / L"missing.exe", workspace, quoteArg, text, wide);
         check(missingCapture.folder.empty() && missingCapture.message == L"Capture failed", "Missing capture CLI accepted");
         for (int scale : {2, 3}) {
