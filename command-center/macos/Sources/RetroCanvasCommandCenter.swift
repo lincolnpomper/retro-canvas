@@ -60,6 +60,8 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     var testPreferences = GameTestPreferences()
     @Published var remoteROM = ""
     @Published var remoteSave = ""
+    @Published var deploySettingsError = ""
+    var consoleDeployPreferences = ConsoleDeployPreferences()
     private var active: Process?
     private var activeCapture: Process?
     private var activeWorkshop: Process?

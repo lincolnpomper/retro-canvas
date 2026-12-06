@@ -19,8 +19,32 @@ core workflows remain incomplete.
 | RetroArch | Configurable executable and cores | Configurable paths; the portable development build was tested. When neither path is configured, Windows suggests the first installation found in a limited set of standard and common portable locations. This does not establish compatibility or find custom Steam libraries. The current experimental launcher rejects the installed Steam build; broader Steam compatibility is deferred. |
 | Sessions and captures | Session listing and Trash; Mac and console capture where available | The Windows UI lists sessions and offers the Recycle Bin or explicitly confirmed permanent deletion. Local capture requests a game screenshot through the running panel and saves it with a panel snapshot. This implementation still needs a Windows build and real-session validation. Console capture uses Windows OpenSSH; real-console validation and unavailable-bin behavior remain pending. |
 | Requirements and diagnostics | Prerequisite checks and action-specific feedback | The WinUI game warning reports game-test program, core and session-path issues, offers Settings and Recheck, and disables live testing when required files are missing. A temporary-settings UI check covered a missing core, navigation to Settings and recovery after Recheck. File existence does not prove compatibility, permissions or network availability; those are checked during launch. Capture and console diagnostics remain pending with those features. |
-| Console tools | Mac app can deploy to and capture from the console | Windows Command Center integration is pending; do not infer console support from the Mac implementation. |
+| Console tools | Mac app can deploy to and capture from the console | Windows console capture exists but still needs real-console validation. Console deployment and its per-game preferences are pending. |
 | Distribution | Mac app bundles its runtime and workspace; release signing remains a separate concern | Windows has unsigned development installers in full and lite variants. Full includes the official Windows App SDK runtime installer; Lite requires a compatible installed runtime. Both install per user and share an identity for upgrades. Local installation, variant upgrades and uninstallation passed with the runtime already installed. Runtime installation on a clean machine, release publishing, licensing, signing and clean-machine testing remain pending. |
+
+## Console deployment and preferences pending on Windows
+
+Windows can build the ROCKNIX console binaries, but the Windows app has no
+console deployment dialog, the Windows CLI rejects `console-deploy`, and the
+installer does not yet package the console deployment binaries. Implement and
+validate the complete deployment workflow on Windows, including its interface,
+CLI and transfer integration, required binaries, diagnostics and packaging.
+
+The macOS deploy dialog now saves the console ROM and optional save paths in
+`~/Library/Application Support/Retro Canvas/console-deploy-settings.json`,
+separately for each console host and game. Opening the dialog restores that
+pair's paths or shows empty fields when none were saved; Deploy saves the
+values and Cancel leaves the saved preferences unchanged. Invalid settings
+are reported and not overwritten. Implement equivalent persistent preferences
+in the Windows user's application data directory and test reopening, switching
+games and hosts, optional saves, cancellation, and malformed-file preservation.
+
+Separately, a real RG DS Plus Super Mario World deployment on 2026-12-06
+started the game and displayed the layout, but the Canvas remained without live
+values: the collector reported `session identity is unverified`. The Linux
+console launcher has not been integrated with the collector's launcher-bound
+session identity mechanism. Fix and validate this console runtime issue for
+SNES and GBA independently of the Windows deployment interface.
 
 ## Workshop validation follow-up
 
