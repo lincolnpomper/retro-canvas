@@ -17,7 +17,7 @@ if(NOT EXISTS "${WINAPP_SDK_DIR}/include/winrt/Microsoft.UI.Xaml.h")
   endif()
   find_program(WINAPP_EXECUTABLE NAMES winapp winapp.exe)
   if(NOT WINAPP_EXECUTABLE)
-    message(FATAL_ERROR "WinApp CLI is required to restore Windows SDK dependencies. Install Microsoft.WinAppCli, make winapp available on PATH, and configure again. See command-center/windows/README.md.")
+    message(FATAL_ERROR "WinApp CLI is required to restore Windows SDK dependencies. Install Microsoft.WinAppCli, make winapp available on PATH, and configure again. See docs/WINDOWS.md.")
   endif()
   message(STATUS "Restoring Windows SDK dependencies with WinApp CLI (this may download packages and install the Windows App SDK runtime)")
   execute_process(COMMAND "${WINAPP_EXECUTABLE}" restore "${CMAKE_CURRENT_LIST_DIR}"

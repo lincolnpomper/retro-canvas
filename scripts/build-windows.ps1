@@ -68,7 +68,7 @@ function Invoke-Checked {
 
 try {
     if (-not (Test-Path -LiteralPath (Join-Path $UcrtBin 'g++.exe') -PathType Leaf)) {
-        throw "MSYS2 UCRT64 compiler not found in '$UcrtBin'. Install the dependencies in command-center/windows/README.md or pass -UcrtBin."
+        throw "MSYS2 UCRT64 compiler not found in '$UcrtBin'. Install the dependencies in docs/WINDOWS.md or pass -UcrtBin."
     }
     $rsvg = Join-Path $UcrtBin 'rsvg-convert.exe'
     if (-not (Test-Path -LiteralPath $rsvg -PathType Leaf)) { throw "Artwork converter not found: $rsvg. Install the UCRT64 librsvg package." }

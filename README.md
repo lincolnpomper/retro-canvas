@@ -38,6 +38,20 @@ ctest --test-dir build/native --output-on-failure
 
 To test a game, follow the [Mac session guide](docs/RETROARCH_COMPANION.md).
 
+## Getting started on Windows
+
+Install the required development tools and dependencies using the
+[Windows setup guide](docs/BUILDING.md#set-up-the-toolchains).
+From PowerShell at the repository root, build the app and run its tests:
+
+```powershell
+.\scripts\build-windows.ps1
+```
+
+Launch `build/native/windows-ui/RetroCanvasCommandCenter.exe`. The
+[Windows guide](docs/WINDOWS.md) also explains how to build
+an installer and configure RetroArch for game testing.
+
 ## Games and artwork
 
 Retro Canvas does not distribute ROMs, BIOS files, or game saves in its repository
@@ -52,9 +66,9 @@ artwork and possible future local extraction.
 
 ## Command Center
 
-The native macOS [Retro Canvas Command Center](command-center/README.md) provides
+The native macOS [Retro Canvas Command Center](docs/MACOS.md) provides
 access to the Workshop, layout validation, game testing, and development tools.
-The [Windows Command Center](command-center/windows/README.md) is a working
+The [Windows Command Center](docs/WINDOWS.md) is a working
 C++/WinUI development preview with game browsing, layout validation, and Workshop
 launching.
 
@@ -73,7 +87,7 @@ On macOS 27, Homebrew libraries require macOS 27, so set the minimum version:
 
 That build then runs only on macOS 27.2 or later. Add `--clean` to rebuild
 from scratch, or run `--clean-only` to just delete `build/command-center`. See the
-[Command Center README](command-center/README.md) for all build options.
+[macOS guide](docs/MACOS.md) for all build options.
 
 ## Designing layouts
 
@@ -105,6 +119,11 @@ compatible ROM revision.
 ## Documentation
 
 - [Contributing](CONTRIBUTING.md)
+- [Open issues](https://github.com/lincolnpomper/retro-canvas/issues)
+- [Command Center guide](docs/COMMAND_CENTER.md)
+- [macOS Command Center](docs/MACOS.md)
+- [Windows Command Center](docs/WINDOWS.md)
+- [Building and releasing](docs/BUILDING.md)
 - [Architecture and Mac sessions](docs/RETROARCH_COMPANION.md)
 - [Console deployment](docs/DEPLOY_CONSOLE.md)
 - [Workshop and layout validation](docs/WORKSHOP.md)

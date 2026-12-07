@@ -1,9 +1,80 @@
-# Windows Command Center
+# Building and releasing Retro Canvas
 
-The C++/WinUI development preview can browse workspace games, validate layouts,
-and launch the [Workshop](../../docs/WORKSHOP.md). Use a development checkout;
-there is no release installer. See [Windows progress](../WINDOWS_PROGRESS.md)
-for the feature matrix, verification history, and remaining work.
+Development and packaging reference for macOS and Windows. Run build commands
+from the repository root unless otherwise noted.
+
+## Release candidates
+
+Release candidates are built manually by the **Build release candidate**
+GitHub Actions workflow from `main`. Enter a version such as `0.2.0-rc.1`;
+after both platform builds succeed, the workflow publishes a GitHub pre-release
+with the macOS Apple Silicon package and Windows x64 Lite installer. The macOS
+package is unsigned and not notarized. The Windows Lite installer requires the
+Windows App SDK runtime. Build artifacts are retained for seven days. Both
+installers use the final application version, without the candidate suffix.
+
+After testing a candidate, run **Promote release candidate** from `main` and
+enter its tag, such as `v0.2.0-rc.1`. The workflow verifies its checksums and
+creates the stable `v0.2.0` release at the same commit, using the same files
+without rebuilding. Choose a new candidate if the files need changes.
+
+## Build and install on macOS
+
+Building the installer from a checkout requires an Apple Silicon Mac running macOS 26 or newer, Xcode Command Line Tools, CMake, SDL2, Lua and Docker Desktop with Linux containers, to build the console binaries. The installed app does not require Docker. The build uses Homebrew's standard Apple Silicon location (`/opt/homebrew`). Run:
+
+```sh
+./command-center/macos/build.sh
+open "build/command-center/Retro Canvas Command Center.pkg"
+```
+
+For development, `build.sh` can skip stages (see `build.sh --help`):
+
+```sh
+./command-center/macos/build.sh --tests-only     # native tools + Swift tests; no Docker, app or installer
+./command-center/macos/build.sh --app-only       # app bundle without tests or installer
+./command-center/macos/build.sh --skip-console   # reuse console binaries already in build/rocknix
+./command-center/macos/build.sh --skip-console --app-only # quick app build; no Docker, tests or installer
+```
+
+`--skip-tests` and `--skip-package` skip single stages. Signed builds must run every stage.
+
+`--clean` deletes `build/command-center` (app, installer and native tools) before building; `--clean-only` deletes it and exits. Neither touches `build/rocknix`, whose console binaries need Docker to rebuild.
+
+The console stage builds only the three Linux ARM64 executables bundled for
+deployment; the Linux CLI is optional. Its Docker build reuses an incremental
+named volume isolated by checkout path and build image ID. Temporary containers
+are removed, but the cache volume remains and is not affected by `--clean`.
+Concurrent use of the same cache fails explicitly rather than corrupting it.
+No existing services, ports, Docker settings or host bind mounts are changed.
+To build the console artifacts independently:
+
+```sh
+./scripts/build-rocknix-local.sh --jobs 2
+./scripts/build-rocknix-local.sh --with-cli
+./scripts/build-rocknix-local.sh --no-cache
+```
+
+The default is four jobs; `--jobs 1` reduces resource use further. The container's
+CPU quota matches the job count. `--no-cache` uses a temporary build directory
+without changing the existing cache. Custom build images must provide `flock`
+(util-linux). If Docker Buildx reports permission errors in its local activity
+files, `DOCKER_BUILDKIT=0 ./command-center/macos/build.sh` can use the classic
+builder where supported, without changing permissions or Docker configuration.
+
+The minimum macOS defaults to 26.0. Homebrew libraries take the deployment target of the Mac that built them, so on macOS 27 the checks reject a 26.0 build: pass `--minimum-macos 27.2` there (that build then requires macOS 27.2). Build releases on macOS 26 to support both. When Homebrew's SDL2 is `sdl2-compat`, the build also bundles SDL3 (`brew install sdl3`).
+
+The installer places **Retro Canvas Command Center.app** in `/Applications`, where Spotlight and the Applications view can find it. This initial build targets **Apple Silicon and macOS 26 or later**; Intel Macs and older macOS versions are not supported. The installer checks these requirements. `macos/BuildTools/BuildChecks.swift` checks that every included executable and library is arm64, its minimum macOS version does not exceed the app minimum, and it has no unbundled Homebrew dependencies. The build and its native checks do not require Python. The build also expands the final package and runs all bundled Workshop profiles with simulated data. Only tracked project files are included in the initial workspace.
+
+The ordinary build is for local development: the app has an ad-hoc signature, and the installer is unsigned and not notarized. This is not a release-ready package and may be blocked by Gatekeeper on another Mac. For direct distribution, obtain both **Developer ID Application** and **Developer ID Installer** signing identities, then build with:
+
+```sh
+./command-center/macos/build.sh \
+  --application-identity 'Developer ID Application: NAME (TEAMID)' \
+  --installer-identity 'Developer ID Installer: NAME (TEAMID)'
+```
+
+Submit the resulting `.pkg` to Apple's notary service with `xcrun notarytool`, wait for acceptance, and staple the ticket with `xcrun stapler` before distributing. Signing and notarization require an Apple Developer account and credentials; the build does not submit anything automatically. The signed/notarized flow and installation on another Mac have not yet been verified.
+
 
 ## Set up the toolchains
 
@@ -27,7 +98,7 @@ some of which have Windows path and encoding limitations.
 The first UI configuration runs `winapp restore` if `.winapp` is missing.
 It requires internet access, restores the versions in `winapp.yaml`, and may
 update the NuGet cache and install the required Windows App SDK runtime.
-Run `winapp restore` manually in this directory after changing `winapp.yaml`,
+Run `winapp restore` manually in `command-center/windows` after changing `winapp.yaml`,
 or set `WINAPP_SDK_DIR` to an existing separately managed SDK.
 
 ## Build and test
@@ -204,51 +275,3 @@ inspect the backup before retrying. Failures are recorded as JSON lines in
 failures. Interrupted updates created by older versions are still recovered from
 their existing recovery journal before the workspace is opened.
 
-## Use the preview
-
-Run `build/native/windows-ui/RetroCanvasCommandCenter.exe` from the development checkout.
-
-- **Workspace:** Use Settings to select an existing workspace. To create one,
-  enter a new folder outside the checkout whose parent already exists, then
-  confirm. The preview stages profiles and sample data from the checkout before
-  creating the folder. Close Workshop and any game test before switching.
-  If saving Settings fails after creation, the folder remains available to select.
-- **Workshop:** Select a game and open Workshop to preview its layout. Only one
-  Workshop can run at a time. Open the game files from the app and use its layout
-  validation status to check the selected layout.
-- **Game test:** Choose an extracted ROM, an optional save, and a scale in the
-  game's settings. See the [feature matrix](../WINDOWS_PROGRESS.md#comparison-with-macos)
-  for supported profiles and limits. The CLI requires `--experimental`, an
-  explicit game ID. The session runs until the game or panel closes. Sessions
-  retain copies of the game files; they do not play against the original save.
-- **Sessions:** The session manager rechecks identity, profile, and process
-  status before requesting the Recycle Bin. Missing or inaccessible PIDs and
-  reused PIDs can block an inactive session. If recycling is unavailable,
-  Windows is asked to warn before permanent deletion. The dialog also offers
-  an explicit **Delete permanently** action, which requires confirmation and
-  uses the same checks. This removes the selected sessions and their copied
-  saves without using the Recycle Bin.
-- **Screenshots:** Select **Capture screens** to capture an active game test's
-  RetroArch image and panel, or both RG DS Plus screens. The game capture uses
-  the running panel, serializing the screenshot request with its RetroArch
-  reads; it does not open a second panel. The app saves the pair in the configured
-  screenshots folder and displays previews with options to open the images or
-  folder. For console capture, configure the console host in Settings and set
-  up Windows OpenSSH with a trusted host key and noninteractive authentication.
-  Capture uses `ssh.exe` in Windows' OpenSSH system directory with batch mode
-  enabled; neither capture starts a game. Windows build and real game capture
-  validation are still required.
-
-If neither RetroArch path is configured, the preview suggests the first
-`retroarch.exe` with an adjacent `cores` directory it finds in the user's AppData
-`RetroArch` or `Programs/RetroArch` folders, `Games/RetroArch` or `RetroArch` on
-the system drive, or Steam's default Program Files location. It does not save
-the suggestion automatically or override explicit paths. For a custom Steam
-library or portable install, choose paths manually. Discovery does not establish
-compatibility: the experimental launcher requires a RetroArch build supporting
-`network_cmd_bind_address` and checks that the session UDP endpoint binds to
-`127.0.0.1`. The tested Steam build is not compatible.
-
-The selected game warning identifies missing program and core files, links to
-Settings when appropriate, and offers Recheck. These checks verify paths and file presence, not binary compatibility,
-permissions or network availability; the game launcher checks those at start.

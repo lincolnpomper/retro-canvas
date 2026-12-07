@@ -13,23 +13,16 @@ linking SwiftUI directly to C++.
 | 4. Saved sessions | Reuse the shared read-only session discovery and save detection. Preserve Windows protections against junctions and other reparse points. | Process status, directory identity checks and native Trash or Recycle Bin operations. Recheck before moving. | Implemented; Windows builds and native tests passed; interactive acceptance checks remain. |
 | 5. Workspaces and prerequisites | Share required-resource and workspace-version checks first. Consolidate installation and updates only after defining compatible staging, backup and recovery behavior. | Folder pickers, filesystem operations and change notifications. | Pending. |
 
-## Console runtime distribution and ROCKNIX deployment
+## ROCKNIX deployment
 
-- Provide the Linux ARM64 console executables to ordinary users of both macOS
-  and Windows, either bundled with the Command Center installer or available
-  as versioned GitHub Releases downloads. Decide and implement the distribution
-  approach, including version compatibility and missing-artifact feedback, so
-  users do not have to build the binaries or install Docker or Python.
-- Keep the deployment action explicitly ROCKNIX-specific in both interfaces,
-  even if the distributed Linux ARM64 binaries also support other systems. The
-  existing macOS deploy flow and the pending Windows implementation should use
-  shared deployment logic where practical and retain native UI. Validate the
-  complete installation flow on ROCKNIX from both platforms.
+Windows deployment is tracked in [issue #14](https://github.com/lincolnpomper/retro-canvas/issues/14).
+Console ROM and save discovery is tracked separately in
+[issue #13](https://github.com/lincolnpomper/retro-canvas/issues/13).
 
 ## ROM verification on Windows
 
 Rebuild `retro-canvas-cli.exe` and the WinUI app using the
-[Windows build instructions](../windows/README.md). Run `cli-rom-tests` in
+[Windows build instructions](../../docs/WINDOWS.md). Run `cli-rom-tests` in
 `build/native`, then check the ROM picker in a disposable workspace:
 
 - A matching ROM is accepted even if an unrelated game's `profile.json` is

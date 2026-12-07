@@ -9,8 +9,8 @@ need help getting started, open a GitHub issue to discuss it.
 1. Choose an issue or describe the change you would like to make.
 2. Fork this repository on GitHub and clone your fork. Create a branch for your
    changes.
-3. Follow the [macOS](command-center/README.md) or
-   [Windows](command-center/windows/README.md) guide to set up and build the
+3. Follow the [macOS](docs/MACOS.md) or
+   [Windows](docs/WINDOWS.md) guide to set up and build the
    project. The [development commands](docs/DEVELOPMENT_COMMANDS.md) cover
    additional tools and platforms.
 4. Run the tests relevant to your changes. For example, on macOS, after building:
