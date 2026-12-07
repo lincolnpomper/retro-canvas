@@ -37,13 +37,15 @@ trap 'rm -rf "$assets"; rm -f "$notes"' EXIT
 gh release download "$CANDIDATE_TAG" --dir "$assets" \
   --pattern 'RetroCanvas-macOS-arm64.pkg' \
   --pattern "RetroCanvas-$version-Lite-x64.exe" \
+  --pattern "RetroCanvas-$version-Full-x64.exe" \
   --pattern 'SHA256SUMS.txt'
 (
   cd "$assets"
   test -f RetroCanvas-macOS-arm64.pkg
   test -f "RetroCanvas-$version-Lite-x64.exe"
+  test -f "RetroCanvas-$version-Full-x64.exe"
   test -f SHA256SUMS.txt
-  sha256sum RetroCanvas-macOS-arm64.pkg "RetroCanvas-$version-Lite-x64.exe" > actual-checksums.txt
+  sha256sum RetroCanvas-macOS-arm64.pkg "RetroCanvas-$version-Lite-x64.exe" "RetroCanvas-$version-Full-x64.exe" > actual-checksums.txt
   cmp SHA256SUMS.txt actual-checksums.txt
   rm actual-checksums.txt
 )
@@ -52,9 +54,10 @@ Stable release promoted from $CANDIDATE_TAG. These are the same installers that
 were published with that candidate.
 
 - macOS: Apple Silicon; the installer is unsigned and not notarized.
-- Windows: x64 Lite installer; requires the Windows App SDK runtime.
+- Windows: x64 Full installer includes the Windows App SDK runtime; Lite requires it to be installed separately.
 EOF
 gh release create "$stable_tag" --target "$candidate_sha" \
   --title "Retro Canvas $stable_tag" --notes-file "$notes" \
   "$assets/RetroCanvas-macOS-arm64.pkg" \
-  "$assets/RetroCanvas-$version-Lite-x64.exe" "$assets/SHA256SUMS.txt"
+  "$assets/RetroCanvas-$version-Lite-x64.exe" \
+  "$assets/RetroCanvas-$version-Full-x64.exe" "$assets/SHA256SUMS.txt"

@@ -16,4 +16,4 @@ The Workshop uses simulated values. Live readings are experimental and appear wh
 
 The fixed labels and title are in `layout.json`.
 
-See the [component guide](../../../assets/COMPONENTS.md) and [validation status](validation.md).
+See the [component guide](../../../docs/COMPONENTS.md) and [validation status](validation.md).

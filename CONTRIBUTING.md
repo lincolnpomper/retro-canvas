@@ -32,7 +32,7 @@ Workshop. On macOS, **Edit Layout** provides a visual editor; on Windows, edit
 the layout files and use the Workshop to preview them.
 
 See the [Workshop guide](docs/WORKSHOP.md) for the workflow and the
-[component guide](assets/COMPONENTS.md) for layout and image requirements.
+[component guide](docs/COMPONENTS.md) for layout and image requirements.
 Decorative PNGs live in a game's `images/decorations/` folder; component images
 live in `images/components/`.
 

@@ -3,7 +3,7 @@
 This file lists the components available for Super Mario World.
 
 For layout rules, positioning, backgrounds, and image sizes, see the
-[component guide](../../../assets/COMPONENTS.md).
+[component guide](../../../docs/COMPONENTS.md).
 
 ## Components
 

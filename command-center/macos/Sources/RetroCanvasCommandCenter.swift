@@ -182,8 +182,7 @@ private struct CommandCenterSettingsCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button(L("about.title")) {
-                let build = Bundle.main.object(forInfoDictionaryKey: "RetroCanvasBuild") as? String ?? "Local"
-                let credits = NSMutableAttributedString(string: "\(L("about.build")): \(build)\n\(L("about.credit"))\n")
+                let credits = NSMutableAttributedString(string: "\(L("about.credit"))\n")
                 for (key, url) in [("about.project", "https://github.com/lincolnpomper/retro-canvas"),
                                    ("about.license", "https://github.com/lincolnpomper/retro-canvas/blob/main/LICENSE.md")] {
                     credits.append(NSAttributedString(string: "\(L(key))\n", attributes: [.link: URL(string: url)!]))

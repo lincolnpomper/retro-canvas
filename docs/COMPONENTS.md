@@ -11,7 +11,7 @@ Store component PNGs in `images/components/` and designer-supplied decorative
 PNGs in `images/decorations/`. The native Workshop image selector lists only
 `.png` files directly inside `images/decorations/`, displaying filenames without
 the directory. Runtime paths remain package-relative and older paths still work.
-See the [Workshop guide](../docs/WORKSHOP.md) to preview an existing package,
+See the [Workshop guide](WORKSHOP.md) to preview an existing package,
 work on a draft layout, or start a simulated-only package for a new game.
 
 ## Naming
@@ -161,4 +161,4 @@ example, on a 960×720 screen, a GBA image fits at 4× (960×640), while the
 using a common scale or another presentation strategy. Matching the scales on
 the console has not yet been verified.
 
-See the [Mac session guide](../docs/RETROARCH_COMPANION.md) for live-game scaling.
+See the [Mac session guide](RETROARCH_COMPANION.md) for live-game scaling.

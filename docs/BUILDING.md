@@ -8,10 +8,12 @@ from the repository root unless otherwise noted.
 Release candidates are built manually by the **Build release candidate**
 GitHub Actions workflow from `main`. Enter a version such as `0.2.0-rc.1`;
 after both platform builds succeed, the workflow publishes a GitHub pre-release
-with the macOS Apple Silicon package and Windows x64 Lite installer. The macOS
-package is unsigned and not notarized. The Windows Lite installer requires the
-Windows App SDK runtime. Build artifacts are retained for seven days. Both
-installers use the final application version, without the candidate suffix.
+with the macOS Apple Silicon package and Windows x64 Full and Lite installers.
+The macOS package is unsigned and not notarized. The Windows Full installer
+includes the Windows App SDK runtime; Lite requires it separately. The release
+workflow caches the verified runtime installer between builds when the cache is
+available. Build artifacts are retained for seven days. All installers use the
+final application version, without the candidate suffix.
 The About screen shows the Actions workflow run number and attempt as the build
 number (for example, `3.1`). Both installers from the same run show the same
 number, which remains unchanged when promoted. Local builds show `Local`.
@@ -20,6 +22,8 @@ After testing a candidate, run **Promote release candidate** from `main` and
 enter its tag, such as `v0.2.0-rc.1`. The workflow verifies its checksums and
 creates the stable `v0.2.0` release at the same commit, using the same files
 without rebuilding. Choose a new candidate if the files need changes.
+Candidates built before the Full installer was included cannot be promoted by
+the updated workflow; build a new candidate containing all three installers.
 
 ## Build and install on macOS
 
