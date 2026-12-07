@@ -23,34 +23,42 @@ executable. Different themes created by designers and developers are planned.
 Android support is not implemented yet. The planned experience will require
 compatible Android handhelds with second screen, RetroArch with supported game core.
 
-## Getting started on Mac
+## Getting started
 
-Requirements: Xcode Command Line Tools, CMake, SDL2, and Lua (`brew install cmake sdl2 lua`).
-To play, install RetroArch with mGBA for GBA or Snes9x for SNES and provide your
-own compatible ROM.
+Set up and open the Command Center using the guide for your computer:
 
-```sh
-./scripts/build-macos.sh
-./scripts/validate-layouts.sh
-ctest --test-dir build/native --output-on-failure
-./scripts/workshop.sh snes-super-metroid
-```
+- **macOS:** Follow the [macOS guide](docs/MACOS.md) to build and install the app.
+- **Windows:** Follow the [Windows guide](docs/WINDOWS.md) to build and open the app.
 
-To test a game, follow the [Mac session guide](docs/RETROARCH_COMPANION.md).
+Then choose the path that fits your work:
 
-## Getting started on Windows
+### Designers and artists
 
-Install the required development tools and dependencies using the
-[Windows setup guide](docs/BUILDING.md#set-up-the-toolchains).
-From PowerShell at the repository root, build the app and run its tests:
+Select a game and use Workshop to preview its Canvas with sample data, without
+starting RetroArch. On macOS, **Edit Layout** provides a visual editor. On Windows,
+edit the layout and image files and preview the result in Workshop; a visual
+editor is planned. Start with the [Workshop guide](docs/WORKSHOP.md), the
+[component guide](assets/COMPONENTS.md), and the
+[design and art issues](https://github.com/lincolnpomper/retro-canvas/labels/design%20%2F%20art).
 
-```powershell
-.\scripts\build-windows.ps1
-```
+### Game profile developers
 
-Launch `build/native/windows-ui/RetroCanvasCommandCenter.exe`. The
-[Windows guide](docs/WINDOWS.md) also explains how to build
-an installer and configure RetroArch for game testing.
+Game profiles define layouts, components, and game-specific data; Lua
+interpreters process data where needed. Start with the
+[profile interpreter guide](docs/PROFILE_INTERPRETERS.md), the existing game
+profiles below, and [memory sources](docs/MEMORY_SOURCES.md). Workshop can
+preview layouts with sample data. Live testing also requires RetroArch, a
+compatible core, and your own compatible ROM. The Command Center checks the ROM
+against the selected game profile before launching the game.
+
+### Application developers
+
+The Command Center uses native macOS and Windows interfaces, while the Canvas
+runtime and shared tools use C++. See [Building and releasing](docs/BUILDING.md)
+for platform dependencies and build options, and the
+[shared contracts](command-center/shared/CONTRACTS.md) for app and CLI interfaces.
+The [contribution guide](CONTRIBUTING.md) explains the fork, test, and pull
+request workflow.
 
 ## Games and artwork
 
@@ -71,23 +79,6 @@ access to the Workshop, layout validation, game testing, and development tools.
 The [Windows Command Center](docs/WINDOWS.md) is a working
 C++/WinUI development preview with game browsing, layout validation, and Workshop
 launching.
-
-To build the macOS Command Center without Docker (console deploy disabled),
-run on macOS 26:
-
-```sh
-./command-center/macos/build.sh --skip-console
-```
-
-On macOS 27, Homebrew libraries require macOS 27, so set the minimum version:
-
-```sh
-./command-center/macos/build.sh --skip-console --minimum-macos 27.2
-```
-
-That build then runs only on macOS 27.2 or later. Add `--clean` to rebuild
-from scratch, or run `--clean-only` to just delete `build/command-center`. See the
-[macOS guide](docs/MACOS.md) for all build options.
 
 ## Designing layouts
 

@@ -12,6 +12,9 @@ with the macOS Apple Silicon package and Windows x64 Lite installer. The macOS
 package is unsigned and not notarized. The Windows Lite installer requires the
 Windows App SDK runtime. Build artifacts are retained for seven days. Both
 installers use the final application version, without the candidate suffix.
+The About screen shows the Actions workflow run number and attempt as the build
+number (for example, `3.1`). Both installers from the same run show the same
+number, which remains unchanged when promoted. Local builds show `Local`.
 
 After testing a candidate, run **Promote release candidate** from `main` and
 enter its tag, such as `v0.2.0-rc.1`. The workflow verifies its checksums and
