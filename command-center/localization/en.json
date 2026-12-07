@@ -1,4 +1,10 @@
 {
+  "about.title": "About Retro Canvas",
+  "about.build": "Build",
+  "about.version": "Version",
+  "about.project": "Project on GitHub",
+  "about.license": "License",
+  "about.credit": "A project by lincolnpomper and contributors",
   "windows.app_name": "Retro Canvas",
   "windows.app_title": "Retro Canvas Command Center",
   "windows.file_filter.rom": "ROM files (*.gba;*.sfc;*.smc)",

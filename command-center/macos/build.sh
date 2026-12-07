@@ -73,6 +73,12 @@ if [ "$app_identity" != - ] && { [ "$build_console" = 0 ] || [ "$run_tests" = 0 
 fi
 [[ "$minimum_macos" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || { echo "Invalid macOS version: $minimum_macos" >&2; exit 2; }
 [[ "$app_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid application version: $app_version" >&2; exit 2; }
+build_number=0
+build_label=Local
+if [[ "${GITHUB_RUN_NUMBER:-}" =~ ^[0-9]+$ && "${GITHUB_RUN_ATTEMPT:-}" =~ ^[0-9]+$ ]]; then
+  build_number="${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+  build_label="$build_number"
+fi
 export RETRO_CANVAS_MINIMUM_MACOS="$minimum_macos"
 [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] || { echo 'Build on an Apple Silicon Mac.' >&2; exit 1; }
 
@@ -216,7 +222,8 @@ finish_bundle() {
 <key>CFBundleIconFile</key><string>CommandCenter</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$app_version</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleVersion</key><string>$build_number</string>
+<key>RetroCanvasBuild</key><string>$build_label</string>
 <key>LSMinimumSystemVersion</key><string>$minimum_macos</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSRequiresAquaSystemAppearance</key><false/>

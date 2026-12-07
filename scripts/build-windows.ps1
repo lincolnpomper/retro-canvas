@@ -98,10 +98,12 @@ try {
         # Never let UCRT64 tools override the MSVC compiler or linker in this process.
         $env:PATH = (($originalPath -split ';') | Where-Object { $_ -and ($_ -ne $UcrtBin) -and ($_ -notmatch '(?i)[\\/]msys64[\\/](ucrt64|mingw64|clang64)[\\/]bin[\\/]?$') }) -join ';'
         $artworkOption = ' "-DRSVG_CONVERT:FILEPATH=' + $rsvg + '"'
-        $uiCommand = 'call "' + $vcvars + '" >nul && cmake -S command-center/windows -B build/native/windows-ui -G Ninja -DBUILD_TESTING=ON' + $artworkOption + ' && cmake --build build/native/windows-ui -j ' + $Jobs
+        $uiVersion = if ($Installer) { $Version } else { '0.2.0' }
+        $versionOption = ' "-DRETRO_CANVAS_VERSION=' + $uiVersion + '"'
+        $uiCommand = 'call "' + $vcvars + '" >nul && cmake -S command-center/windows -B build/native/windows-ui -G Ninja -DBUILD_TESTING=ON' + $artworkOption + $versionOption + ' && cmake --build build/native/windows-ui -j ' + $Jobs
         if ($runTests) { $uiCommand += ' && ctest --test-dir build/native/windows-ui --output-on-failure' }
         if ($Package) {
-            $uiCommand += ' && cmake -S command-center/windows -B build/native/windows-package-ui -G Ninja -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded' + $artworkOption + ' && cmake --build build/native/windows-package-ui -j ' + $Jobs
+            $uiCommand += ' && cmake -S command-center/windows -B build/native/windows-package-ui -G Ninja -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded' + $artworkOption + $versionOption + ' && cmake --build build/native/windows-package-ui -j ' + $Jobs
         }
         Invoke-Checked 'cmd.exe' @('/d', '/s', '/c', $uiCommand)
         if ($runTests) {

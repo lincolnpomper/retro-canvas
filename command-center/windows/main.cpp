@@ -1,5 +1,6 @@
 #define NOMINMAX
 #include "localized_error.hpp"
+#include "build_info.hpp"
 #include <windows.h>
 #include <appmodel.h>
 #include <shellapi.h>
@@ -486,6 +487,27 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         if (!watcher->available()) { monitorStatus.Text(appText("windows.main.automatic_monitoring_is_unavailable_retry_validation_af")); monitorStatus.Visibility(Visibility::Visible); retryValidation.Visibility(Visibility::Visible); }
         validate();
     }
+    fire_and_forget showAbout() {
+        try {
+            ContentDialog dialog;
+            dialog.XamlRoot(window.Content().XamlRoot());
+            dialog.Title(box_value(appText("about.title")));
+            StackPanel panel; panel.Spacing(8);
+            panel.Children().Append(label(appText("about.version") + L": " + RETRO_CANVAS_VERSION, 14));
+            panel.Children().Append(label(appText("about.build") + L": " + RETRO_CANVAS_BUILD, 14));
+            panel.Children().Append(label(appText("about.credit"), 14));
+            HyperlinkButton project; project.Content(box_value(appText("about.project")));
+            project.NavigateUri(Windows::Foundation::Uri(L"https://github.com/lincolnpomper/retro-canvas"));
+            panel.Children().Append(project);
+            HyperlinkButton license; license.Content(box_value(appText("about.license")));
+            license.NavigateUri(Windows::Foundation::Uri(L"https://github.com/lincolnpomper/retro-canvas/blob/main/LICENSE.md"));
+            panel.Children().Append(license);
+            dialog.Content(panel); dialog.CloseButtonText(appText("ui.close"));
+            co_await dialog.ShowAsync();
+        } catch (const winrt::hresult_error& error) {
+            OutputDebugStringW(error.message().c_str()); OutputDebugStringW(L"\n");
+        }
+    }
     fire_and_forget showCapture() {
         auto weak = get_weak();
         try {
@@ -732,8 +754,11 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         navigation.FooterMenuItems().Append(systems);
         NavigationViewItem settings; settings.Content(box_value(appText("ui.settings_2"))); settings.Icon(SymbolIcon(Symbol::Setting)); settings.SelectsOnInvoked(false);
         navigation.FooterMenuItems().Append(settings);
-        navigation.ItemInvoked([this, settings, systems](NavigationView const&, NavigationViewItemInvokedEventArgs const& args) {
+        NavigationViewItem about; about.Content(box_value(appText("about.title"))); about.Icon(SymbolIcon(Symbol::Help)); about.SelectsOnInvoked(false);
+        navigation.FooterMenuItems().Append(about);
+        navigation.ItemInvoked([this, settings, systems, about](NavigationView const&, NavigationViewItemInvokedEventArgs const& args) {
             if (args.InvokedItemContainer() == settings) showSettings();
+            else if (args.InvokedItemContainer() == about) showAbout();
             else if (args.InvokedItemContainer() == systems && !navigation.IsPaneOpen()) navigation.IsPaneOpen(true);
         });
         auto pane = ScrollViewer(); content = StackPanel(); content.Padding(Thickness{32,16,32,28}); content.Spacing(16); pane.Content(content); navigation.Content(pane);

@@ -151,8 +151,10 @@ jobs:
             exit 1
           fi
           (cd release-assets && sha256sum RetroCanvas-macOS-arm64.pkg "RetroCanvas-$APP_VERSION-Lite-x64.exe" > SHA256SUMS.txt)
-          cat > release-notes.md <<'EOF'
+          cat > release-notes.md <<EOF
           Release candidate for testing. This is not a stable release.
+
+          Build: ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}
 
           - macOS: Apple Silicon; the installer is unsigned and not notarized.
           - Windows: x64 Lite installer; requires the Windows App SDK runtime.
