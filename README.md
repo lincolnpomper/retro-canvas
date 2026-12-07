@@ -38,7 +38,7 @@ Select a game and use Workshop to preview its Canvas with sample data, without
 starting RetroArch. On macOS, **Edit Layout** provides a visual editor. On Windows,
 edit the layout and image files and preview the result in Workshop; a visual
 editor is planned. Start with the [Workshop guide](docs/WORKSHOP.md), the
-[component guide](assets/COMPONENTS.md), and the
+[component guide](docs/COMPONENTS.md), and the
 [design and art issues](https://github.com/lincolnpomper/retro-canvas/labels/design%20%2F%20art).
 
 ### Game profile developers
@@ -83,7 +83,7 @@ launching.
 ## Designing layouts
 
 Use the [Workshop](docs/WORKSHOP.md) to preview layout edits with simulated game
-data, without a ROM or emulator. The [component guide](assets/COMPONENTS.md)
+data, without a ROM or emulator. The [component guide](docs/COMPONENTS.md)
 defines layout syntax, PNG sizing, and Canvas scaling.
 
 ## Profiles and validation
@@ -118,7 +118,8 @@ compatible ROM revision.
 - [Architecture and Mac sessions](docs/RETROARCH_COMPANION.md)
 - [Console deployment](docs/DEPLOY_CONSOLE.md)
 - [Workshop and layout validation](docs/WORKSHOP.md)
-- [Component guide](assets/COMPONENTS.md)
+- [Designer resources](docs/DESIGNER_RESOURCES.md)
+- [Component guide](docs/COMPONENTS.md)
 - [Artwork and extraction](docs/ART_AND_EXTRACTION.md)
 - Profile validation: see the `validation.md` file beside each JSON profile in `profile/`
 - [Memory sources](docs/MEMORY_SOURCES.md) and [GBA catalog](docs/MEMORY_CATALOG.md)

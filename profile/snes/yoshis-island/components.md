@@ -8,4 +8,4 @@ This is a simulated-only designer scaffold. The values are not connected to game
 | `red_coins.value` | Red coins, simulated 0–20 |
 | `flowers.value` | Flowers, simulated 0–5 |
 
-No game graphics are included. See [the component guide](../../../assets/COMPONENTS.md) and [memory research](../../../docs/MEMORY_SOURCES.md).
+No game graphics are included. See [the component guide](../../../docs/COMPONENTS.md) and [memory research](../../../docs/MEMORY_SOURCES.md).

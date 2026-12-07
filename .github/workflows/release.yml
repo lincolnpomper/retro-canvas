@@ -108,16 +108,23 @@ jobs:
             mingw-w64-ucrt-x86_64-lua
             mingw-w64-ucrt-x86_64-librsvg
       - uses: microsoft/setup-WinAppCli@v0.3
-      - name: Build and test Lite installer
+      - name: Cache Windows App SDK runtime installer
+        uses: actions/cache@v4
+        with:
+          path: build/native/runtime-downloads
+          key: windows-app-runtime-1.8.260317003-x64-1DAF6A5537C0E4785DF85964E42299404E9F7744491C3B84B24B65FB94E49ACF
+      - name: Build and test Windows installers
         shell: pwsh
         env:
           APP_VERSION: ${{ needs.validate.outputs.app_version }}
           UCRT_BIN: ${{ steps.msys.outputs.msys2-location }}\ucrt64\bin
-        run: ./scripts/build-windows.ps1 -Installer -PackageVariant Lite -Version $env:APP_VERSION -UcrtBin $env:UCRT_BIN
+        run: ./scripts/build-windows.ps1 -Installer -PackageVariant All -Version $env:APP_VERSION -UcrtBin $env:UCRT_BIN
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer
-          path: build/native/installers/RetroCanvas-*-Lite-x64.exe
+          path: |
+            build/native/installers/RetroCanvas-*-Lite-x64.exe
+            build/native/installers/RetroCanvas-*-Full-x64.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -145,18 +152,19 @@ jobs:
           tag="v$RELEASE_VERSION"
           test -f release-assets/RetroCanvas-macOS-arm64.pkg
           test -f "release-assets/RetroCanvas-$APP_VERSION-Lite-x64.exe"
+          test -f "release-assets/RetroCanvas-$APP_VERSION-Full-x64.exe"
           refs=$(git ls-remote --tags origin "refs/tags/$tag")
           if [[ -n "$refs" ]]; then
             echo "Tag $tag already exists; choose a new candidate version." >&2
             exit 1
           fi
-          (cd release-assets && sha256sum RetroCanvas-macOS-arm64.pkg "RetroCanvas-$APP_VERSION-Lite-x64.exe" > SHA256SUMS.txt)
+          (cd release-assets && sha256sum RetroCanvas-macOS-arm64.pkg "RetroCanvas-$APP_VERSION-Lite-x64.exe" "RetroCanvas-$APP_VERSION-Full-x64.exe" > SHA256SUMS.txt)
           cat > release-notes.md <<EOF
           Release candidate for testing. This is not a stable release.
 
           Build: ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}
 
           - macOS: Apple Silicon; the installer is unsigned and not notarized.
-          - Windows: x64 Lite installer; requires the Windows App SDK runtime.
+          - Windows: x64 Full installer includes the Windows App SDK runtime; Lite requires it to be installed separately.
           EOF
           gh release create "$tag" --target "$RELEASE_SHA" --title "Retro Canvas $tag" --prerelease --notes-file release-notes.md release-assets/*

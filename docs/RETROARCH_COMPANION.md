@@ -40,7 +40,7 @@ for the reason, compatibility limits, and pending investigation. The companion d
 references and ROM identities are recorded in `profile/`.
 
 States include LIVE (gameplay), MAP, PAUSED, WAITING and DISCONNECTED; invalid or
-stale data is not retained. See the [component guide](../assets/COMPONENTS.md)
+stale data is not retained. See the [component guide](COMPONENTS.md)
 for logical screen dimensions and panel scaling. The Mac launcher requests
 the same scale for the game and panel; SNES games use 4:3 display aspect while
 GBA games retain square-pixel integer scaling. On the macOS Vulkan/MoltenVK

@@ -118,7 +118,7 @@ void scaffold(const fs::path &workspace, const std::string &game, const std::str
     Json layout = {{"$schema", "../../component-layout.schema.json"}, {"profile", id}, {"width", 320}, {"height", 240}, {"background-color", "#090E16"},
                    {"images", Json::array()}, {"components", Json::array()}, {"texts", Json::array({{{"text", title}, {"x", 8}, {"y", 8}, {"color", "#41DCE6"}}})}, {"containers", Json::array()}};
     Json simulated = {{"version", 1}, {"profile", id}, {"title", title}, {"values", {{"placeholder", 0}}}};
-    const std::string readme = "# Component catalog\n\nThis package is a simulated design scaffold; it has no game memory support yet.\n\nThe layout contains a title in `texts`. No dynamic components are available yet.\n\nAdditional game fields require a developer to implement and validate a profile. Use `images` in the layout for decorative PNGs.\n\nSee [the component guide](../../../assets/COMPONENTS.md).\n";
+    const std::string readme = "# Component catalog\n\nThis package is a simulated design scaffold; it has no game memory support yet.\n\nThe layout contains a title in `texts`. No dynamic components are available yet.\n\nAdditional game fields require a developer to implement and validate a profile. Use `images` in the layout for decorative PNGs.\n\nSee [the component guide](../../../docs/COMPONENTS.md).\n";
     bool package_created = false, sample_created = false;
     auto temp_index = assets / (".scaffold-index-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try {

@@ -25,7 +25,7 @@ Select a game to view its layout and available tools. Workshop shows the layout
 with simulated data without starting RetroArch. The macOS app also provides a
 visual layout editor; on Windows, edit the game files and preview them in
 Workshop. The [Workshop guide](WORKSHOP.md) explains the layout and image
-workflow, and the [component guide](../assets/COMPONENTS.md) covers layout
+workflow, and the [component guide](COMPONENTS.md) covers layout
 syntax and sizing.
 
 For a live game test, configure RetroArch and its core, then select a compatible

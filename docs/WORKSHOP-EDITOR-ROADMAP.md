@@ -257,5 +257,5 @@ the extraction is in progress.
 ## Related documentation
 
 - [Current Workshop behavior](WORKSHOP.md)
-- [Component and layout guide](../assets/COMPONENTS.md)
+- [Component and layout guide](COMPONENTS.md)
 - [Shared Command Center contracts](../command-center/shared/CONTRACTS.md)

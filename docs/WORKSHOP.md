@@ -98,7 +98,7 @@ It refuses to overwrite a file changed on disk since the editor opened. Validati
 the saved layout appear above the editor. Closing with unsaved edits asks for confirmation.
 Saving rewrites the file with two-space indentation; key order and number spelling are preserved.
 
-See the [component guide](../assets/COMPONENTS.md) for layout syntax, drawing
+See the [component guide](COMPONENTS.md) for layout syntax, drawing
 order, native image dimensions, the 320×240 screen and scale examples. Game
 catalogs in `profile/<system>/<game>/components.md` list available components.
 

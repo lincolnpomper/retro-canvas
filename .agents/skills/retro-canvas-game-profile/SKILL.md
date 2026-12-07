@@ -13,7 +13,7 @@ not to commit or publish.
 
 ## Research and design
 
-- Inspect `profile/`, `src/core/`, `src/layout/`, `assets/COMPONENTS.md`,
+- Inspect `profile/`, `src/core/`, `src/layout/`, `docs/COMPONENTS.md`,
   `docs/MEMORY_SOURCES.md`, and `docs/WORKSHOP.md` for the current contracts.
   Read the matching `validation.md` next to a profile when present.
   A profile JSON alone does not make an arbitrary game supported: live profiles
