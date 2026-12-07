@@ -13,12 +13,13 @@ using namespace Microsoft::UI::Xaml::Controls;
 using namespace Microsoft::UI::Xaml::Media;
 
 void updateGameNavigationRow(const NavigationViewItem& item, const Game& game,
-                             const ResourceDictionary& resources, const LocalizedText& text) {
+                             const ResourceDictionary& resources, const LocalizedText& text, bool paneOpen) {
     std::wstring description = game.title;
     if (game.warnings.empty()) {
         item.InfoBadge(nullptr);
     } else {
         InfoBadge badge;
+        badge.Visibility(paneOpen ? Visibility::Visible : Visibility::Collapsed);
         badge.Style(resources.Lookup(box_value(L"CautionIconInfoBadgeStyle")).as<Style>());
         FontIconSource warning;
         warning.Glyph(L"\uE7BA");
@@ -58,7 +59,7 @@ void populateGameNavigation(const NavigationView& navigation, const std::vector<
             item.Icon(initials);
             item.Content(name);
             item.Tag(box_value(static_cast<uint32_t>(i)));
-            updateGameNavigationRow(item, games[i], resources, text);
+            updateGameNavigationRow(item, games[i], resources, text, navigation.IsPaneOpen());
             navigation.MenuItems().Append(item); if (i == selected) navigation.SelectedItem(item);
         }
     }

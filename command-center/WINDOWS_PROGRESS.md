@@ -70,6 +70,17 @@ clears the corresponding warning.
 
 The Windows build and native catalog tests passed. The missing-file badge, theme and settings scenarios described above remain to be checked interactively.
 
+On 2026-12-07, an isolated development workspace was used to remove and restore
+Metroid Fusion's `profile.json` while the game was selected. The game remained
+listed, the warning identified the missing file, live testing was disabled and
+Workshop remained available. Restoring the file automatically cleared the warning
+and re-enabled live testing. In the expanded dark sidebar the warning appeared
+beside the game title; in the compact sidebar it overlapped the game initials and
+was subsequently hidden while the pane is collapsed. An isolated build was
+visually checked: the badge disappears when collapsed and returns when expanded,
+while the accessible game name retains its warning. Light and contrast themes
+and the Settings/Recheck scenario were not checked in this run.
+
 ## Priorities
 
 1. Validate Windows workspace updates, interruption recovery and first-run setup on a clean machine.
@@ -83,8 +94,8 @@ The Windows build and native catalog tests passed. The missing-file badge, theme
    The initial distribution target is a Windows 11 `.exe` installer from GitHub
    Releases, bundling the CLI and assets and handling runtime dependencies without
    developer tools or Python. MSIX is not required for this stage.
-5. Improve RetroArch discovery and compatibility, including custom Steam libraries
-   and the installed Steam build, without maintaining separate application cores.
+5. Improve RetroArch compatibility, including the installed Steam build, without
+   maintaining separate application cores.
 
 ## Shared and macOS follow-up
 
@@ -139,8 +150,9 @@ The Windows build and native catalog tests passed. The missing-file badge, theme
   localhost requests alone do not prove the server is restricted to localhost.
 - Windows now suggests installations from a limited set of locations when neither
   RetroArch path is configured. Settings tests cover discovery and preservation;
-  the Windows settings dialog displayed the local portable installation. Discovery
-  of custom Steam libraries, compatibility checks and macOS discovery remain pending.
+  the Windows settings dialog displayed the local portable installation. The current
+  Windows discovery is sufficient; custom Steam library discovery is not planned.
+  Compatibility checks and macOS discovery remain pending.
 - Existing Lua interpreters transform snapshots collected by C++; they do not
   issue memory requests. Runtime read and identity settings follow the existing GBA/SNES rules.
 

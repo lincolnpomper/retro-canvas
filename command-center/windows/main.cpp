@@ -326,7 +326,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             for (const auto& entry : navigation.MenuItems()) {
                 auto item = entry.try_as<NavigationViewItem>();
                 if (item && item.Tag() && unbox_value<uint32_t>(item.Tag()) == selected) {
-                    updateGameNavigationRow(item, listed, Resources(), appText);
+                    updateGameNavigationRow(item, listed, Resources(), appText, navigation.IsPaneOpen());
                     break;
                 }
             }
@@ -736,6 +736,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                 auto item = entry.try_as<NavigationViewItem>();
                 auto name = item ? item.Content().try_as<TextBlock>() : nullptr;
                 if (name) name.Visibility(open ? Visibility::Visible : Visibility::Collapsed);
+                if (item && item.InfoBadge()) item.InfoBadge().Visibility(open ? Visibility::Visible : Visibility::Collapsed);
             }
         };
         navigation.PaneOpened([updatePane](auto&&,auto&&){ updatePane(true); });
@@ -754,7 +755,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         navigation.FooterMenuItems().Append(systems);
         NavigationViewItem settings; settings.Content(box_value(appText("ui.settings_2"))); settings.Icon(SymbolIcon(Symbol::Setting)); settings.SelectsOnInvoked(false);
         navigation.FooterMenuItems().Append(settings);
-        NavigationViewItem about; about.Content(box_value(appText("about.title"))); about.Icon(SymbolIcon(Symbol::Help)); about.SelectsOnInvoked(false);
+        NavigationViewItem about; about.Content(box_value(appText("windows.about.menu"))); about.Icon(SymbolIcon(Symbol::Help)); about.SelectsOnInvoked(false);
         navigation.FooterMenuItems().Append(about);
         navigation.ItemInvoked([this, settings, systems, about](NavigationView const&, NavigationViewItemInvokedEventArgs const& args) {
             if (args.InvokedItemContainer() == settings) showSettings();

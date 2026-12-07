@@ -81,6 +81,7 @@ int wmain(int argc, wchar_t** argv) {
             const std::string name(key);
             if (name == "windows.validation.outside_canvas") return std::wstring(L"Outside: {component}");
             if (name == "windows.capture.failed_detail") return std::wstring(L"Capture failed");
+            if (name == "windows.capture.cli_unavailable") return std::wstring(L"Capture tool unavailable");
             if (name == "windows.capture.error") return std::wstring(L"Error: {error}");
             if (name == "windows.capture.saved_prompt") return std::wstring(L"Saved: {top}, {bottom}");
             if (name == "windows.capture.local_failed_detail") return std::wstring(L"Local capture failed");
@@ -103,7 +104,9 @@ int wmain(int argc, wchar_t** argv) {
               localSuccess.bottom == workspace / L"screenshot-bottom.png" &&
               localSuccess.message == L"Local saved: " + (workspace / L"screenshot-top.png").wstring() + L", " + (workspace / L"screenshot-bottom.png").wstring(), "Local capture result paths differ");
         const auto missingCapture = captureConsoleScreens(workspace / L"missing.exe", workspace, quoteArg, text, wide);
-        check(missingCapture.folder.empty() && missingCapture.message == L"Capture failed", "Missing capture CLI accepted");
+        check(missingCapture.folder.empty() && missingCapture.message == L"Capture tool unavailable", "Missing console capture CLI not reported");
+        const auto missingLocalCapture = captureLocalScreens(workspace / L"missing.exe", workspace, workspace / L"session-\u00e9", quoteArg, text, wide);
+        check(missingLocalCapture.folder.empty() && missingLocalCapture.message == L"Capture tool unavailable", "Missing local capture CLI not reported");
         for (int scale : {2, 3}) {
             const auto process = startWorkshopProcess(executable, workspace, L"gba-demo", scale);
             check(process.process && process.monitor, "Workshop did not start or cannot be monitored");

@@ -7,7 +7,7 @@
 
 void updateGameNavigationRow(const winrt::Microsoft::UI::Xaml::Controls::NavigationViewItem& item,
                              const Game& game, const winrt::Microsoft::UI::Xaml::ResourceDictionary& resources,
-                             const LocalizedText& text);
+                             const LocalizedText& text, bool paneOpen);
 void populateGameNavigation(const winrt::Microsoft::UI::Xaml::Controls::NavigationView& navigation,
                             const std::vector<Game>& games, std::size_t selected, int filter,
                             const winrt::Microsoft::UI::Xaml::ResourceDictionary& resources,

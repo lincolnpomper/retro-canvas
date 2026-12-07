@@ -1,5 +1,6 @@
 {
   "about.title": "About Retro Canvas",
+  "windows.about.menu": "About",
   "about.build": "Build",
   "about.version": "Version",
   "about.project": "Project on GitHub",
@@ -30,6 +31,7 @@
   "windows.workshop.running": "Workshop running: {game}",
   "windows.artwork.accessibility": "Decorative canvas illustration for {game}",
   "windows.capture.failed_detail": "Console capture failed. Check the SSH host, connection and OpenSSH client.",
+  "windows.capture.cli_unavailable": "Capture is unavailable because the Retro Canvas command-line tool is missing or inaccessible. Reinstall or rebuild Retro Canvas and try again.",
   "windows.capture.saved_prompt": "Console screenshots saved:\n\n{top}\n{bottom}\n\nOpen the screenshots folder?",
   "windows.capture.error": "Console capture failed: {error}",
   "windows.capture.title": "Console capture",

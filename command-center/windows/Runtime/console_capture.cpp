@@ -8,6 +8,9 @@ namespace fs = std::filesystem;
 static ConsoleCaptureResult captureScreens(const fs::path& cli, const fs::path& workspace, const fs::path& session,
     std::wstring (*quoteArg)(const std::wstring&), const LocalizedText& text,
     const std::function<std::wstring(const std::string&)>& wide) {
+    std::error_code fileError;
+    if (!fs::is_regular_file(cli, fileError))
+        return {{}, text("windows.capture.cli_unavailable")};
     std::string output; DWORD exitCode = 1;
     SECURITY_ATTRIBUTES security{sizeof(security), nullptr, TRUE}; HANDLE reader = nullptr, writer = nullptr;
     if (CreatePipe(&reader, &writer, &security, 0)) {
