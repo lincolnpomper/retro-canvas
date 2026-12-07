@@ -9,15 +9,19 @@ the Canvas displays information in real time using data read from the game's
 memory. Data collection, profile interpretation, and rendering run in the same
 executable. Different themes created by designers and developers are planned.
 
-**Status: working prototype / macOS development alpha / Windows development
-preview.** The architecture has been chosen and the initial proofs of concept
-are complete. This is not yet ready for distribution: broader game validation,
-final artwork, Windows release packaging, and normal console integration remain.
+**Status: in development.**
 
-On the RG DS Plus, Retro Canvas has displayed real data from a running Super
-Metroid game on the lower screen. The missile and health counters updated in real
-time when missiles were used and damage was taken. Console support is still in
-development and testing.
+## Platforms
+
+| Platform | What you can do |
+| --- | --- |
+| macOS | Design layouts visually, preview them, test games, and deploy to the console. |
+| Windows | Preview layouts, edit their files, and test games. The visual layout editor is planned. |
+| RG DS Plus with Rocknix| Play supported games with live Canvas data on the second screen. |
+| Android handhelds | Planned. |
+
+Android support is not implemented yet. The planned experience will require
+compatible Android handhelds with second screen, RetroArch with supported game core.
 
 ## Getting started on Mac
 
@@ -81,22 +85,26 @@ defines layout syntax, PNG sizing, and Canvas scaling.
 
 Current profiles target **USA releases**. The supported Super Metroid ROM is a
 combined Japan/USA release. Region alone does not establish compatibility: each
-profile identifies a particular ROM revision by hash. Other regions and revisions,
+profile identifies a particular ROM revision by SHA-1, listed in its
+`profile.json` file. Other regions and revisions,
 including PAL releases, are outside the current scope unless explicitly listed.
 
-The repository currently contains profiles for:
+All game profiles are in development:
 
-- Fire Emblem: The Sacred Stones
-- Metroid Fusion
-- Metroid: Zero Mission
-- Super Mario World
-- Super Metroid
-- Yoshi's Island
+- [Fire Emblem: The Sacred Stones](profile/gba/fire-emblem-sacred-stones/)
+- [Metroid Fusion](profile/gba/metroid-fusion/)
+- [Metroid: Zero Mission](profile/gba/metroid-zero-mission/)
+- [Super Mario World](profile/snes/super-mario-world/)
+- [Super Metroid](profile/snes/super-metroid/)
+- [Yoshi's Island](profile/snes/yoshis-island/)
 
-See each game's profile directory for implementation and validation details.
+Each game directory contains a component catalog and observed live behavior in
+`validation.md`. Availability of live testing depends on the platform and the
+compatible ROM revision.
 
 ## Documentation
 
+- [Contributing](CONTRIBUTING.md)
 - [Architecture and Mac sessions](docs/RETROARCH_COMPANION.md)
 - [Console deployment](docs/DEPLOY_CONSOLE.md)
 - [Workshop and layout validation](docs/WORKSHOP.md)

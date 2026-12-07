@@ -11,6 +11,10 @@ void rejects(const std::function<void()>& action) {
     bool caught=false; try { action(); } catch (const ProtocolError&) { caught=true; }
     check(caught,"malformed protocol accepted");
 }
+void rejects_unavailable(const std::function<void()>& action) {
+    bool caught=false; try { action(); } catch (const Unavailable&) { caught=true; }
+    check(caught,"unverified session accepted");
+}
 struct Fixture : Reader {
     Json profile;
     std::map<uint32_t,uint8_t> memory;
@@ -85,8 +89,9 @@ struct Fixture : Reader {
 struct SessionRomFixture : Reader {
     Bytes bytes = Bytes(2048, 0x42);
     std::string name = "core-test,fixture";
+    std::string state = "PLAYING";
     bool fail = false;
-    Status status() override { if (fail) throw ProtocolError("timeout"); return {"PLAYING", name, ""}; }
+    Status status() override { if (fail) throw ProtocolError("timeout"); return {state, name, ""}; }
     Blocks regions(const Regions &ranges) override {
         if (fail) throw ProtocolError("timeout");
         Blocks result;
@@ -161,8 +166,34 @@ int main() {
         rejects([&] { (void)retries.status(); });
         rejects([&] { (void)retries.status(); });
         source.fail = false;
+        check(retries.session_profile().empty(), "transport failure withholds the session profile");
+        rejects_unavailable([&] { retries.confirm_sample(); });
+        (void)retries.status();
+        retries.confirm_sample();
+        check(retries.session_profile() == "test-profile", "repeated transport failures recover after verification");
+        source.fail = true;
+        rejects([&] { (void)retries.status(); });
+        source.fail = false;
+        source.name = "other-core,fixture";
         rejected = false; try { (void)retries.status(); } catch (const Unavailable &) { rejected = true; }
-        check(rejected && retries.session_profile().empty(), "transport failure after first sample requires restart");
+        check(rejected && retries.session_profile().empty(), "changed core cannot recover after transport failure");
+        source.name = "core-test,fixture";
+        rejects_unavailable([&] { (void)retries.status(); });
+        SessionReader memory_retry(source, {"test-profile", "fixture", {"core-test", "alternate-core"}, [&] { return alive; }});
+        (void)memory_retry.status(); memory_retry.confirm_sample(); source.fail = true;
+        rejects([&] { (void)memory_retry.regions({{0x01234000, 1}}); });
+        check(memory_retry.session_profile().empty(), "memory timeout withdraws identity");
+        source.fail = false; source.name = "alternate-core,fixture";
+        rejects_unavailable([&] { (void)memory_retry.status(); });
+        source.name = "core-test,fixture";
+        rejects_unavailable([&] { (void)memory_retry.status(); });
+        SessionReader contentless_retry(source, {"test-profile", "fixture", {"core-test"}, [&] { return alive; }});
+        (void)contentless_retry.status(); contentless_retry.confirm_sample(); source.fail = true;
+        rejects([&] { (void)contentless_retry.status(); });
+        source.fail = false; source.state = "CONTENTLESS";
+        rejects_unavailable([&] { (void)contentless_retry.status(); });
+        source.state = "PLAYING";
+        rejects_unavailable([&] { (void)contentless_retry.status(); });
         source.name = "wrong-core,fixture";
         SessionReader wrong_core(source, {"test-profile", "fixture", {"core-test"}, [&] { return alive; }});
         rejected = false; try { (void)wrong_core.status(); } catch (const Unavailable &) { rejected = true; }
@@ -197,7 +228,7 @@ int main() {
         source.fail = true;
         for (int i=0; i<3; ++i) check(collect(disconnect, profiles).values.empty(), "repeated failures clear values");
         source.fail = false;
-        check(collect(disconnect, profiles).values.empty(), "repeated failures require restart");
+        check(collect(disconnect, profiles).state == "LIVE", "repeated failures recover after session verification");
     }
     for (const auto& profile : profiles) if (profile.at("id")=="gba-fire-emblem-sacred-stones") {
         Fixture f(profile);
@@ -368,6 +399,13 @@ int main() {
     script_rejected("return function() return 'BOGUS', {} end");
     std::filesystem::remove(script_path);
     auto metroid=std::find_if(profiles.begin(),profiles.end(),[](const Json& p){return p.at("id")=="gba-metroid-fusion";});
+    Fixture locked_fusion(*metroid);
+    locked_fusion.set("weaponsStatus", 0x11);
+    auto locked_sample = collect(locked_fusion, profiles);
+    check(locked_sample.state == "LIVE" && locked_sample.values.at("power_bombs") == 10 && locked_sample.values.at("power_bombs_unlocked") == 0, "Fusion retains ammo but marks Power Bombs locked");
+    locked_fusion.set("weaponsStatus", 0x31);
+    auto unlocked_sample = collect(locked_fusion, profiles);
+    check(unlocked_sample.state == "LIVE" && unlocked_sample.values.at("power_bombs_unlocked") == 1, "Fusion marks unlocked Power Bombs available");
     Fixture signed_fixture(*metroid);
     Json fields={{"signed",{{"address","0x02000000"},{"size",2},{"signed",true}}}};
     signed_fixture.memory[0x02000000]=0xff; signed_fixture.memory[0x02000001]=0xff;

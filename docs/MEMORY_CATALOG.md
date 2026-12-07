@@ -1,6 +1,6 @@
 # Memory catalog — US profiles
 
-Data documented in public sources. Fusion was read during gameplay and map screens in RetroArch on Mac. FE8 has an initial selected-unit HP observation; other fields and transitions need validation. Zero Mission gameplay validation is pending.
+Data documented in public sources. Fusion was read during gameplay and map screens in RetroArch on Mac. FE8 has selected-unit HP observations. Zero Mission reached the live state during a Windows gameplay session, with position and game time changing.
 Addresses are on the GBA bus, not RetroAchievements offsets.
 
 ## Fire Emblem The Sacred Stones

@@ -25,9 +25,10 @@ For layout rules, positioning, backgrounds, and image sizes, see the
 
 ## Reserve Item Rules
 
-`reserve.box` is the frame; `reserve.item` chooses the held-item PNG. Position
-them independently, without including the frame in the item image. Add only
-`reserve.item`: it automatically selects the PNG corresponding to the game data.
+`reserve.box` is the frame; `reserve.item` chooses the held-item PNG. Add both
+to display the frame and item, and position them independently without including
+the frame in the item image. `reserve.item` automatically selects the PNG
+corresponding to the game data.
 Individual variants remain supported for older layouts, but are hidden in the editor.
 Session diagnostics are written to the session log instead of the canvas.
 
@@ -37,8 +38,8 @@ intentional overlap is allowed by the layout validator. The `powerup` and
 `item_box` values remain available to the Lua interpreter and renderer; they
 are not listed as visual text components.
 
-The included PNGs are placeholders: the frame is 24×24 pixels and each item is
-16×16 pixels. Edit `item_box` in the Workshop sample data to preview an empty box or any item.
+The frame is 24×24 pixels and each item is 16×16 pixels. Edit `item_box` in
+the Workshop sample data to preview an empty box or any item.
 
 ## Dragon Coins
 

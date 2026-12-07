@@ -39,6 +39,7 @@
       "text": "{power_bombs} / {max_power_bombs}",
       "color": "#EBF0F5",
       "visible": "data",
+      "when": {"field": "power_bombs_unlocked", "equals": 1},
       "description": "ammo / power_bomb / value"
     },
     "ammo.power_bomb.bar": {
@@ -46,6 +47,7 @@
       "field": "power_bombs",
       "maximum": "max_power_bombs",
       "visible": "data",
+      "when": {"field": "power_bombs_unlocked", "equals": 1},
       "file": "images/components/ammo-power-bomb-bar-full.png",
       "empty_file": "images/components/ammo-power-bomb-bar-empty.png",
       "description": "ammo / power_bomb / bar"

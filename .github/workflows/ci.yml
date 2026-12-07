@@ -1,0 +1,76 @@
+name: Build and test
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux shared core and console tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libsdl2-dev liblua5.4-dev python3
+      - name: Configure
+        run: cmake -S . -B build/native -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+      - name: Build
+        run: cmake --build build/native --parallel 4
+      - name: Test
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_RENDER_DRIVER: software
+        run: ctest --test-dir build/native --output-on-failure
+
+  macos:
+    name: macOS - Build and test
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: brew install cmake sdl2 lua
+      - name: Build native tools and tests
+        run: ./scripts/build-macos.sh
+      - name: Test shared core and CLI
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_RENDER_DRIVER: software
+        run: ctest --test-dir build/native --output-on-failure
+      - name: Build and test Command Center
+        run: ./command-center/macos/build.sh --skip-console
+
+  windows:
+    name: Windows - Build and test
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MSYS2 UCRT64 dependencies
+        id: msys
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-sdl2-compat
+            mingw-w64-ucrt-x86_64-lua
+            mingw-w64-ucrt-x86_64-librsvg
+      - name: Install WinApp CLI
+        uses: microsoft/setup-WinAppCli@v0.3
+      - name: Build, test and create Lite installer
+        shell: pwsh
+        run: ./scripts/build-windows.ps1 -Installer -PackageVariant Lite -UcrtBin '${{ steps.msys.outputs['msys2-location'] }}\ucrt64\bin'

@@ -4,6 +4,7 @@ param(
     [switch]$SkipTests,
     [switch]$Package,
     [switch]$Installer,
+    [ValidateSet('All', 'Full', 'Lite')][string]$PackageVariant = 'All',
     [string]$Version = '0.0.0-dev',
     [string]$InnoCompiler = '',
     [switch]$Clean,
@@ -31,13 +32,16 @@ if ($Installer) {
     }
     if (-not $InnoCompiler -or -not (Test-Path -LiteralPath $InnoCompiler -PathType Leaf)) { throw 'Inno Setup compiler not found. Install Inno Setup 6 or 7, or pass -InnoCompiler.' }
     if (-not $Clean) {
-        foreach ($variant in @('Full', 'Lite')) {
+        $installerVariants = if ($PackageVariant -eq 'All') { @('Full', 'Lite') } else { @($PackageVariant) }
+        foreach ($variant in $installerVariants) {
             $target = Join-Path $repo "build\native\installers\RetroCanvas-$Version-$variant-x64.exe"
             if (Test-Path -LiteralPath $target) { throw "Installer already exists: $target" }
         }
     }
     $Package = $true
 }
+if (-not $Package -and $PSBoundParameters.ContainsKey('PackageVariant')) { throw '-PackageVariant requires -Package or -Installer.' }
+$packageVariants = if ($PackageVariant -eq 'All') { @('Full', 'Lite') } else { @($PackageVariant) }
 $runTests = -not $SkipTests
 $UcrtBin = [IO.Path]::GetFullPath($UcrtBin).TrimEnd('\', '/')
 
@@ -78,8 +82,8 @@ try {
     if (-not (Test-Path -LiteralPath $vcvars -PathType Leaf)) { throw "MSVC environment setup not found: $vcvars" }
 
     if ($Package) {
-        foreach ($variant in @('full', 'lite')) {
-            $destination = Join-Path $repo ("build\native\package-" + $variant)
+        foreach ($variant in $packageVariants) {
+            $destination = Join-Path $repo ("build\native\package-" + $variant.ToLowerInvariant())
             if (Test-Path -LiteralPath $destination) { throw "Package destination already exists: $destination. Remove it or use package-windows.ps1 with a new destination." }
         }
     }
@@ -105,11 +109,12 @@ try {
             Invoke-Checked 'ctest' @('--test-dir', 'build/native', '--output-on-failure', '-E', 'python|parity', '-j', "$Jobs")
         }
         if ($Package) {
-            & (Join-Path $PSScriptRoot 'package-windows.ps1') -Variant Full -UcrtBin $UcrtBin
-            & (Join-Path $PSScriptRoot 'package-windows.ps1') -Variant Lite -UcrtBin $UcrtBin
+            foreach ($variant in $packageVariants) {
+                & (Join-Path $PSScriptRoot 'package-windows.ps1') -Variant $variant -UcrtBin $UcrtBin
+            }
         }
         if ($Installer) {
-            & (Join-Path $PSScriptRoot 'build-installer-windows.ps1') -Version $Version -InnoCompiler $InnoCompiler
+            & (Join-Path $PSScriptRoot 'build-installer-windows.ps1') -Version $Version -InnoCompiler $InnoCompiler -Variant $PackageVariant
         }
         Write-Host 'Build complete: build/native/windows-ui/RetroCanvasCommandCenter.exe'
     } finally {

@@ -12,6 +12,8 @@ return function(v, emulator_state)
        v.area < 0 or v.area > 6 then
         return "WAITING", nil
     end
+    -- The game can retain ammunition before the ability is downloaded.
+    v.power_bombs_unlocked = (v.weaponsStatus & 0x20) ~= 0 and 1 or 0
     if emulator_state == "PAUSED" then return "PAUSED", v end
     if map then return "MAP", v end
     return "LIVE", v

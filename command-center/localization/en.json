@@ -216,7 +216,7 @@
   "ui.deploy_to_console": "Deploy to console…",
   "ui.deploy_to_console_2": "Deploy to console",
   "ui.deploy_console_binaries_missing": "This build does not include the console executables, so it cannot deploy. Build the app without --skip-console to enable deployment.",
-  "ui.deploys_a_separate_test_port_for_the_selected_game_the_rom_m": "Deploys a separate test Port for the selected game. The ROM must match its SHA-1; a save is copied into the test session.",
+  "ui.deploys_a_separate_test_port_for_the_selected_game_the_rom_m": "The deployed game will appear in the Ports section of EmulationStation. The ROM must match the selected game's profile. The ROM and optional save must already be on the console.",
   "ui.design_preview_and_validate_this_games_panel": "Design, preview, and validate this game’s panel.",
   "ui.developer_tools": "Developer tools",
   "ui.done": "Done",

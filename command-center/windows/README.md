@@ -147,6 +147,16 @@ and installers are not overwritten. To rebuild everything from scratch, use
 including previous installers and the downloaded runtime cache. Close the app
 before rebuilding it.
 
+To build only the Lite installer, without downloading the runtime installer:
+
+```powershell
+.\scripts\build-windows.ps1 -Installer -PackageVariant Lite
+```
+
+`-PackageVariant` also accepts `Full` or `All` (the default), and works with
+`-Package` when an installer is not needed. The standalone installer script
+accepts the equivalent `-Variant Lite`, `-Variant Full`, or `-Variant All`.
+
 Alternatively, after preparing both package folders, run
 `.\scripts\build-installer-windows.ps1 -Version 0.0.0-dev`. The resulting
 full and lite x64 installers are in `build/native/installers`. Use

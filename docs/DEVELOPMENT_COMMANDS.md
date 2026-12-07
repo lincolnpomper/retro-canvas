@@ -13,6 +13,21 @@ cd /Users/lincoln/Developer/retro-canvas
 
 In live game mode, `run-game-macos.sh` opens **RetroArch and Retro Canvas together**. The ROM must match a supported profile.
 
+## Continuous integration
+
+The GitHub Actions workflow in `.github/workflows/ci.yml` runs on pull requests
+and manual dispatch. It builds and tests the shared code on Linux,
+builds and tests the macOS app and its local installer without console binaries,
+and builds and tests the Windows core and Command Center, validates the Lite
+package, and compiles the Lite installer without downloading the full runtime
+installer. The Windows script excludes the legacy Python tests as documented
+in its build guide.
+
+CI uses simulated data and does not need ROMs or saves. It does not replace
+real RetroArch, physical console, clean-machine installation, signing or
+distribution tests. The Linux network-namespace test may be skipped if the
+runner does not permit namespaces; validate that behavior on the console.
+
 ## Native command-line tools
 
 The C++ CLI is built alongside Retro Canvas. Until the CLI is installed on PATH,
@@ -71,10 +86,10 @@ use the test command under [Screenshots and checks](#screenshots-and-checks).
 | Show all launcher options | `./scripts/run-game-macos.sh --help` |
 
 The Fusion, Zero Mission and Sacred Stones files in `gba-canvas` match their
-profile SHA-1 hashes. This identifies the ROM revision, not the completeness of
-live support: Zero Mission gameplay validation is pending, and Sacred Stones
-has experimental selected-unit readings that need more validation. Fire Emblem (USA,
-Australia) does not have a game profile yet.
+profile SHA-1 hashes. This identifies the ROM revision. Zero Mission has been
+observed in a Windows gameplay session, and Sacred Stones provides experimental
+selected-unit readings. Fire Emblem (USA, Australia) is a different game from
+The Sacred Stones.
 
 ## Workshop — Retro Canvas with simulated data
 
