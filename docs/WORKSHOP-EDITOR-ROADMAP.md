@@ -11,16 +11,12 @@ layout. Decorative PNGs are selected by filename from `images/decorations/`;
 component artwork is organized separately in `images/components/`.
 These changes do not imply that the Windows editor has feature parity.
 
-Remaining practical candidate, recorded for future work only:
-
-1. **Keyboard movement:** move the selected item by one pixel with arrow keys
-   and a documented larger step with Shift+arrows. Respect locked axes and
-   container coordinates; never intercept keys while editing a text or number.
+Keyboard movement is tracked in [issue #16](https://github.com/lincolnpomper/retro-canvas/issues/16),
+and the Windows visual editor in [issue #15](https://github.com/lincolnpomper/retro-canvas/issues/15).
 
 User-resizable columns, click-to-select on the canvas, and dragging remain
 explicitly deferred. Undo/redo is also future work, preferably built on the
 shared C++ editing core rather than duplicated in platform-specific models.
-This candidate is not approved for implementation by this note.
 
 ## Goal
 

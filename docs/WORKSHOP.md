@@ -4,7 +4,7 @@ For proposed shared C++ editing behavior and future visual tools, see the
 [Workshop editor roadmap](WORKSHOP-EDITOR-ROADMAP.md).
 
 The Workshop previews layouts with simulated data. It does not require a ROM
-or RetroArch. Open it from the [Command Center](../command-center/README.md)
+or RetroArch. Open it from the [Command Center](COMMAND_CENTER.md)
 for the selected game, or run these examples from the repository root:
 
 ```sh
