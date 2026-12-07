@@ -19,9 +19,11 @@ The shared collector requires launcher-provided session evidence; it does not
 select a game from RetroArch's optional CRC. On Windows the experimental launcher
 verifies the selected ROM and its session copy, selects the core, and binds the
 profile to the child process and its verified loopback endpoint. The panel also
-checks the session copy and monitors that process and endpoint. An observed
-content/core transition or three consecutive transport failures after the first complete sample
-invalidates the session; restart it to collect again. This is a homebrew trust
+checks the session copy and monitors that process and endpoint. A transport
+failure clears the current sample; the collector retries and only publishes
+new data after rechecking the same process, channel and reported content/core.
+An observed content/core transition or process/channel loss invalidates the
+session; restart it to collect again. This is a homebrew trust
 model, not proof against hostile local processes. Changing game or core in the
 RetroArch menu requires restarting the session, including changes that cannot be
 observed through status. `--initial-profile` alone only selects the initial art.

@@ -77,8 +77,11 @@ python3 scripts/deploy-console.py --host rgdsplus.local --game snes-super-metroi
 
 Each deployed version records launcher output in `current/runs/launcher.log`.
 Once a session starts, `current/runs/latest.txt` points to its directory, where
-`launcher.log`, `retroarch.log`, `companion.log` and `companion.jsonl` provide
-startup, emulator and panel diagnostics. A failed startup may only have the
+`retroarch.log`, `companion.log` and `session-events.jsonl` provide emulator
+and panel diagnostics. The events log records changes in collected state,
+values or errors at most once every five seconds; it is a sampled summary,
+not a trace of every RetroArch response or short-lived transition. Older
+sessions may contain a more detailed `companion.jsonl`. A failed startup may only have the
 launcher log. Sessions also contain an isolated copy of the ROM and any test
 save; they remain on the console, not in this project.
 

@@ -353,6 +353,7 @@
     "mode",
     "area",
     "room",
-    "submode"
+    "submode",
+    "weaponsStatus"
   ]
 }

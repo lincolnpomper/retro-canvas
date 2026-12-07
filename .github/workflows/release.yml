@@ -1,0 +1,160 @@
+name: Build release candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Candidate version, for example 0.2.0-rc.1'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-candidate
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate release request
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      app_version: ${{ steps.check.outputs.app_version }}
+    steps:
+      - id: check
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [[ "$RELEASE_REF" != refs/heads/main ]]; then
+            echo 'Release candidates must be started from main.' >&2
+            exit 1
+          fi
+          if [[ ! "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Use a version such as 0.2.0-rc.1.' >&2
+            exit 1
+          fi
+          echo "version=$RELEASE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "app_version=${RELEASE_VERSION%-rc.*}" >> "$GITHUB_OUTPUT"
+
+  console:
+    name: Build console binaries
+    needs: validate
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Linux ARM64 binaries
+        run: ./scripts/build-rocknix-local.sh --no-cache
+      - uses: actions/upload-artifact@v4
+        with:
+          name: console-binaries
+          path: |
+            build/rocknix/retro-canvas
+            build/rocknix/retro-canvas-console-launcher
+            build/rocknix/retro-canvas-console-installer
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    name: Build macOS installer
+    needs: [validate, console]
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: brew install cmake sdl2 lua
+      - uses: actions/download-artifact@v4
+        with:
+          name: console-binaries
+          path: build/rocknix
+      - name: Build and test installer
+        env:
+          APP_VERSION: ${{ needs.validate.outputs.app_version }}
+        run: |
+          chmod +x build/rocknix/*
+          ./command-center/macos/build.sh --skip-console --version "$APP_VERSION"
+          mkdir -p release-assets
+          cp 'build/command-center/Retro Canvas Command Center.pkg' release-assets/RetroCanvas-macOS-arm64.pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-installer
+          path: release-assets/RetroCanvas-macOS-arm64.pkg
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Build Windows installer
+    needs: validate
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MSYS2 UCRT64 dependencies
+        id: msys
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-sdl2-compat
+            mingw-w64-ucrt-x86_64-lua
+            mingw-w64-ucrt-x86_64-librsvg
+      - uses: microsoft/setup-WinAppCli@v0.3
+      - name: Build and test Lite installer
+        shell: pwsh
+        env:
+          APP_VERSION: ${{ needs.validate.outputs.app_version }}
+          UCRT_BIN: ${{ steps.msys.outputs.msys2-location }}\ucrt64\bin
+        run: ./scripts/build-windows.ps1 -Installer -PackageVariant Lite -Version $env:APP_VERSION -UcrtBin $env:UCRT_BIN
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: build/native/installers/RetroCanvas-*-Lite-x64.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish pre-release
+    needs: [validate, macos, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-installer'
+          path: release-assets
+          merge-multiple: true
+      - name: Create candidate release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          APP_VERSION: ${{ needs.validate.outputs.app_version }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tag="v$RELEASE_VERSION"
+          test -f release-assets/RetroCanvas-macOS-arm64.pkg
+          test -f "release-assets/RetroCanvas-$APP_VERSION-Lite-x64.exe"
+          refs=$(git ls-remote --tags origin "refs/tags/$tag")
+          if [[ -n "$refs" ]]; then
+            echo "Tag $tag already exists; choose a new candidate version." >&2
+            exit 1
+          fi
+          (cd release-assets && sha256sum RetroCanvas-macOS-arm64.pkg "RetroCanvas-$APP_VERSION-Lite-x64.exe" > SHA256SUMS.txt)
+          cat > release-notes.md <<'EOF'
+          Release candidate for testing. This is not a stable release.
+
+          - macOS: Apple Silicon; the installer is unsigned and not notarized.
+          - Windows: x64 Lite installer; requires the Windows App SDK runtime.
+          EOF
+          gh release create "$tag" --target "$RELEASE_SHA" --title "Retro Canvas $tag" --prerelease --notes-file release-notes.md release-assets/*

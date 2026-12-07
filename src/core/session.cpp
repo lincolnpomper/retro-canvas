@@ -22,14 +22,14 @@ Status SessionReader::status() {
     try {
         auto result = source_.status();
         if (result.state != "PLAYING" && result.state != "PAUSED") {
-            if (established_) invalid_ = true;
-            throw Unavailable(established_ ? "content changed; restart the session" : "waiting for session content");
+            if (!identity_.empty()) invalid_ = true;
+            throw Unavailable(invalid_ ? "content changed; restart the session" : "waiting for session content");
         }
         auto comma = result.identity.find(',');
         const auto core = result.identity.substr(0, comma);
         if (comma == std::string::npos || result.identity.substr(comma + 1) != evidence_.basename ||
             std::find(evidence_.core_ids.begin(), evidence_.core_ids.end(), core) == evidence_.core_ids.end() ||
-            (established_ && result.identity != identity_)) {
+            (!identity_.empty() && result.identity != identity_)) {
             invalid_ = true;
             throw Unavailable("content or core changed; restart the session");
         }
@@ -38,10 +38,10 @@ Status SessionReader::status() {
         check_channel();
         return result;
     } catch (const ProtocolError &) {
-        // The socket can bind before the game is ready. Retry only before the
-        // first complete sample; after that tolerate isolated timeouts but
-        // require a restart after repeated failures.
-        if (committed_ && ++consecutive_failures_ >= 3) invalid_ = true;
+        // Discard the current identity until a fresh status and channel check
+        // succeed. Keep the last identity to detect observed changes.
+        established_ = false;
+        committed_ = false;
         throw;
     }
 }
@@ -54,7 +54,6 @@ void SessionReader::confirm_sample() {
     check_channel();
     if (!established_) throw Unavailable("session content is not verified");
     committed_ = true;
-    consecutive_failures_ = 0;
 }
 
 Blocks SessionReader::regions(const Regions &ranges) {
@@ -65,7 +64,8 @@ Blocks SessionReader::regions(const Regions &ranges) {
         check_channel();
         return result;
     } catch (const ProtocolError &) {
-        if (committed_ && ++consecutive_failures_ >= 3) invalid_ = true;
+        established_ = false;
+        committed_ = false;
         throw;
     } catch (...) {
         if (committed_) invalid_ = true;

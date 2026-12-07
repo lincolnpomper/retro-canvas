@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 minimum_macos=26.0
+app_version=0.2.0
 app_identity=-
 installer_identity=
 build_console=1
@@ -25,6 +26,7 @@ Stages (all run by default):
   --app-only            Same as --skip-tests --skip-package.
   --minimum-macos VER   Minimum macOS version (default 26.0). Homebrew libraries built
                         on a newer macOS require a matching value, e.g. 27.2.
+  --version VER         Application and installer version (default 0.2.0).
 
 Cleaning (never touches build/rocknix, which needs Docker to rebuild):
   --clean               Delete build/command-center before building.
@@ -48,6 +50,7 @@ while [ "$#" -gt 0 ]; do
     --tests-only) build_console=0; build_app=0; build_package=0; run_tests=1; shift;;
     --app-only) run_tests=0; build_package=0; shift;;
     --minimum-macos) [ "$#" -ge 2 ] || { echo 'Missing macOS version' >&2; exit 2; }; minimum_macos="$2"; shift 2;;
+    --version) [ "$#" -ge 2 ] || { echo 'Missing application version' >&2; exit 2; }; app_version="$2"; shift 2;;
     --clean) clean=1; shift;;
     --clean-only) clean=1; clean_only=1; shift;;
     -h|--help) usage; exit 0;;
@@ -69,6 +72,7 @@ if [ "$app_identity" != - ] && { [ "$build_console" = 0 ] || [ "$run_tests" = 0 
   echo 'Signed builds must run every stage.' >&2; exit 2
 fi
 [[ "$minimum_macos" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || { echo "Invalid macOS version: $minimum_macos" >&2; exit 2; }
+[[ "$app_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid application version: $app_version" >&2; exit 2; }
 export RETRO_CANVAS_MINIMUM_MACOS="$minimum_macos"
 [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] || { echo 'Build on an Apple Silicon Mac.' >&2; exit 1; }
 
@@ -211,7 +215,7 @@ finish_bundle() {
 <key>CFBundleDisplayName</key><string>Retro Canvas Command Center</string>
 <key>CFBundleIconFile</key><string>CommandCenter</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleShortVersionString</key><string>$app_version</string>
 <key>CFBundleVersion</key><string>2</string>
 <key>LSMinimumSystemVersion</key><string>$minimum_macos</string>
 <key>NSHighResolutionCapable</key><true/>
@@ -236,7 +240,7 @@ build_installer() {
 <key>arch</key><array><string>arm64</string></array>
 </dict></plist>
 PLIST
-  local product_args=(--product "$requirements" --component "$app" /Applications --identifier org.retrocanvas.commandcenter --version 0.2.0)
+  local product_args=(--product "$requirements" --component "$app" /Applications --identifier org.retrocanvas.commandcenter --version "$app_version")
   if [ -n "$installer_identity" ]; then product_args+=(--sign "$installer_identity" --timestamp); fi
   productbuild "${product_args[@]}" "$output/Retro Canvas Command Center.pkg"
   "$output/build-checks" package "$output/Retro Canvas Command Center.pkg"

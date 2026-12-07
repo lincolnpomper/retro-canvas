@@ -4,7 +4,8 @@ param(
     [string]$InnoCompiler = '',
     [string]$Output = '',
     [string]$FullPackage = '',
-    [string]$LitePackage = ''
+    [string]$LitePackage = '',
+    [ValidateSet('All', 'Full', 'Lite')][string]$Variant = 'All'
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -25,14 +26,15 @@ if ($Version -notmatch '^\d+\.\d+\.\d+(?:[-.][0-9A-Za-z.-]+)?$') { throw 'Versio
 $probe = Join-Path $native 'windows-package-ui\retro-canvas-runtime-probe.exe'
 if (-not (Test-Path -LiteralPath $probe -PathType Leaf)) { throw 'Runtime probe not found. Build the release package configuration first.' }
 New-Item -ItemType Directory -Force -Path $Output | Out-Null
-foreach ($variant in @('Full', 'Lite')) {
+$variants = if ($Variant -eq 'All') { @('Full', 'Lite') } else { @($Variant) }
+foreach ($variant in $variants) {
     $package = if ($variant -eq 'Full') { $FullPackage } else { $LitePackage }
     if (-not (Test-Path -LiteralPath (Join-Path $package 'retro-canvas-package.json') -PathType Leaf)) { throw "Package not found: $package" }
     $target = Join-Path $Output "RetroCanvas-$Version-$variant-x64.exe"
     if (Test-Path -LiteralPath $target) { throw "Installer already exists: $target" }
     & (Join-Path $PSScriptRoot 'test-windows-package.ps1') -PackageRoot $package
 }
-foreach ($variant in @('Full', 'Lite')) {
+foreach ($variant in $variants) {
     $package = if ($variant -eq 'Full') { $FullPackage } else { $LitePackage }
     & $InnoCompiler "/DPackageDir=$package" "/DProbePath=$probe" "/DVariant=$variant" "/DAppVersion=$Version" "/O$Output" (Join-Path $repo 'command-center\windows\installer.iss')
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed for $variant ($LASTEXITCODE)." }

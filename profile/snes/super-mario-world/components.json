@@ -41,7 +41,7 @@
       "type": "image",
       "file": "images/components/reserve-box.png",
       "visible": "data",
-      "description": "24x24 placeholder frame; transparent interior, independent of held item. Replace with designer PNG."
+      "description": "24x24 frame with a transparent interior, independent of the held item."
     },
     "reserve.item": {
       "type": "state_image",

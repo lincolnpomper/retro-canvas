@@ -3,13 +3,17 @@
 #include "game_scale.hpp"
 #include "workshop.hpp"
 #include "layout.hpp"
+#include "session_events.hpp"
 #ifdef _WIN32
 #include "session_channel_windows.hpp"
 #include "capture_request.hpp"
 #include "windows_arguments.hpp"
 #endif
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(_WIN32) || defined(__APPLE__) || defined(__linux__)
 #include "../cli/sha1.hpp"
+#endif
+#ifdef __linux__
+#include "session_channel_linux.hpp"
 #endif
 #ifdef __APPLE__
 #include <libproc.h>
@@ -49,7 +53,7 @@ int main(int argc, char **argv) {
         bool workshop_mode = false, headless = false, hidden = false, explicit_workshop_scale = false;
         int game_scale = 1, game_pid = 0, game_width = 256, game_height = 224, session_pid = 0;
         std::filesystem::path profiles = "profile", record, captures, assets = "profile",
-                              fixed_layout, validate_path, game_log, sample_file,
+                              fixed_layout, validate_path, game_log, sample_file, event_log,
                               sample_data, session_rom;
         std::string workshop_profile, initial_profile;
         std::vector<std::string> arguments(argv + 1, argv + argc);
@@ -92,6 +96,8 @@ int main(int argc, char **argv) {
                 profiles = std::filesystem::u8path(next());
             else if (arg == "--record")
                 record = std::filesystem::u8path(next());
+            else if (arg == "--event-log")
+                event_log = std::filesystem::u8path(next());
             else if (arg == "--capture-dir")
                 captures = std::filesystem::u8path(next());
             else if (arg == "--assets-dir")
@@ -163,7 +169,7 @@ int main(int argc, char **argv) {
             return run_workshop(options, [] { return interrupted != 0; });
         }
         auto loaded = load_profiles(profiles);
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(_WIN32) || defined(__APPLE__) || defined(__linux__)
         SessionEvidence evidence;
 #ifdef _WIN32
         std::shared_ptr<WindowsSessionChannel> session_channel;
@@ -195,7 +201,7 @@ int main(int argc, char **argv) {
 #ifdef _WIN32
             session_channel = std::make_shared<WindowsSessionChannel>(static_cast<unsigned long>(session_pid), port);
             evidence.channel_alive = [session_channel] { return session_channel->alive(); };
-#else
+#elif defined(__APPLE__)
             struct proc_bsdinfo info{};
             if (proc_pidinfo(session_pid, PROC_PIDTBSDINFO, 0, &info, sizeof(info)) != sizeof(info))
                 throw std::runtime_error("cannot inspect session process");
@@ -205,6 +211,9 @@ int main(int argc, char **argv) {
                 return proc_pidinfo(session_pid, PROC_PIDTBSDINFO, 0, &current, sizeof(current)) == sizeof(current) &&
                        current.pbi_start_tvsec == start_sec && current.pbi_start_tvusec == start_usec && current.pbi_status != SZOMB;
             };
+#else
+            auto channel = std::make_shared<LinuxSessionChannel>(session_pid, port);
+            evidence.channel_alive = [channel] { return channel->alive(); };
 #endif
         }
 #else
@@ -238,6 +247,12 @@ int main(int argc, char **argv) {
             if (!log)
                 throw std::runtime_error("cannot open record");
         }
+        std::ofstream event_stream;
+        if (!event_log.empty()) {
+            if (std::filesystem::exists(event_log)) throw std::runtime_error("event log already exists");
+            event_stream.open(event_log);
+            if (!event_stream) throw std::runtime_error("cannot open event log");
+        }
         if (!captures.empty())
             std::filesystem::create_directories(captures);
         std::unique_ptr<Panel> panel;
@@ -255,7 +270,7 @@ int main(int argc, char **argv) {
         std::thread worker([&] {
             try {
                 UdpReader reader(port, !session_rom.empty());
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(_WIN32) || defined(__APPLE__) || defined(__linux__)
                 std::unique_ptr<SessionReader> session_reader;
                 if (!evidence.profile.empty())
                     session_reader = std::make_unique<SessionReader>(reader, std::move(evidence));
@@ -264,6 +279,7 @@ int main(int argc, char **argv) {
                 Reader &active_reader = reader;
 #endif
                 TransitionRetainer retainer;
+                SessionEvents events;
                 unsigned count = 0;
                 while (running && !interrupted) {
                     auto began = std::chrono::steady_clock::now();
@@ -278,6 +294,13 @@ int main(int argc, char **argv) {
 #endif
                     auto now = std::chrono::steady_clock::now();
                     sample = retainer.apply(std::move(sample), now);
+                    if (event_stream.is_open()) {
+                        if (auto event = events.update(sample, now)) {
+                            (*event)["elapsed_ms"] = std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();
+                            event_stream << event->dump() << '\n'; event_stream.flush();
+                            if (!event_stream) throw std::runtime_error("event log write failed");
+                        }
+                    }
                     auto json = sample.json();
                     json["elapsed_ms"] =
                         std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();

@@ -68,7 +68,7 @@ class MemoryMapping {
     uint32_t base_;
 };
 
-// Invalidates the session after repeated transport failures or an observed transition.
+// Revalidates after transport failures and invalidates observed session changes.
 class SessionReader final : public Reader {
   public:
     SessionReader(Reader &, SessionEvidence);
@@ -81,7 +81,6 @@ class SessionReader final : public Reader {
     Reader &source_;
     SessionEvidence evidence_;
     bool established_ = false, committed_ = false, invalid_ = false;
-    unsigned consecutive_failures_ = 0;
     std::string identity_;
     void check_channel();
 };

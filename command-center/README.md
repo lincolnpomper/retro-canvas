@@ -1,5 +1,18 @@
 # Retro Canvas Command Center
 
+Release candidates are built manually by the **Build release candidate**
+GitHub Actions workflow from `main`. Enter a version such as `0.2.0-rc.1`;
+after both platform builds succeed, the workflow publishes a GitHub pre-release
+with the macOS Apple Silicon package and Windows x64 Lite installer. The macOS
+package is unsigned and not notarized. The Windows Lite installer requires the
+Windows App SDK runtime. Build artifacts are retained for seven days. Both
+installers use the final application version, without the candidate suffix.
+
+After testing a candidate, run **Promote release candidate** from `main` and
+enter its tag, such as `v0.2.0-rc.1`. The workflow verifies its checksums and
+creates the stable `v0.2.0` release at the same commit, using the same files
+without rebuilding. Choose a new candidate if the files need changes.
+
 The original interactive design reference can be opened locally from [`prototype/`](prototype/README.md). It is separate from the native app.
 
 This guide covers the macOS app. For Windows, see the

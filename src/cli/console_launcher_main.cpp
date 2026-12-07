@@ -17,6 +17,13 @@
 #include <fcntl.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <sched.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <net/if.h>
+#ifndef RETRO_CONSOLE_TESTING
+#include "../app/session_channel_linux.hpp"
+#endif
 #endif
 namespace fs=std::filesystem;
 using companion::Json;
@@ -71,17 +78,31 @@ void run(const fs::path &config){
  auto outputs=sway({"-t","get_outputs"});for(const auto *name:{"DSI-1","DSI-2"}){bool ok=false;for(const auto &o:outputs)if(o.value("name",std::string())==name && o.value("active",false)&&o.contains("current_mode")&&o["current_mode"].value("width",0)==1024&&o["current_mode"].value("height",0)==768)ok=true;if(!ok)throw std::runtime_error("Console display is unavailable or has an unexpected resolution.");}
  auto runs=root/"runs";fs::create_directories(runs);std::string pattern=(runs/"live-XXXXXXXX").string();std::vector<char> temp(pattern.begin(),pattern.end());temp.push_back('\0');auto *created=mkdtemp(temp.data());if(!created)throw std::runtime_error("Cannot create isolated session.");fs::path session(created);fs::create_directory(session/"captures");
  auto source_rom_hash=cli::sha256_file(rom), source_save_hash=save.empty()?std::string():cli::sha256_file(save);
- cli::copy_console_rom(rom,sha,session/(std::string("game.")+ext));if(!save.empty())fs::copy_file(save,session/"game.srm");
+ auto sessionRom=session/(game+"."+ext);cli::copy_console_rom(rom,sha,sessionRom);if(!save.empty())fs::copy_file(save,session/(game+".srm"));
  write_file(session/"retroarch.cfg",retroarch_config(session,game.rfind("gba-",0)==0));write_file(runs/"latest.txt",session.string()+"\n");write_file(session/"profile.json",profile.dump(2)+"\n");
  std::cout<<"Session: "<<session<<std::endl;
  int mode=fullscreen(sway({"-t","get_tree"}));bool changed=false;Child panel,game_process;
  try{
   if(mode){sway_action("[app_id=\"emulationstation\"] fullscreen disable");changed=true;}
   sway_action("focus output DSI-1");setenv("SDL_VIDEODRIVER","wayland",1);setenv("SDL_VIDEO_WAYLAND_WMCLASS","lowerdeck",1);
-  panel.pid=spawn({(root/"bin/retro-canvas").string(),"--port","55367","--initial-profile",game,"--game-scale","3","--record",(session/"companion.jsonl").string(),"--capture-dir",(session/"captures").string()},session/"companion.log",root);
+#ifndef RETRO_CONSOLE_TESTING
+  if(unshare(CLONE_NEWNET)!=0)throw std::runtime_error("Cannot isolate the session network.");
+  int network=socket(AF_INET,SOCK_DGRAM,0);if(network<0)throw std::runtime_error("Cannot open session network.");
+  struct ifreq loop{};std::snprintf(loop.ifr_name,sizeof(loop.ifr_name),"lo");
+  if(ioctl(network,SIOCGIFFLAGS,&loop)!=0){close(network);throw std::runtime_error("Cannot inspect session loopback.");}
+  loop.ifr_flags|=IFF_UP;
+  if(ioctl(network,SIOCSIFFLAGS,&loop)!=0){close(network);throw std::runtime_error("Cannot enable session loopback.");}close(network);
+#endif
+  game_process.pid=spawn({system_path("/usr/bin/retroarch").string(),"--verbose","-c",(session/"retroarch.cfg").string(),"-L",core.string(),sessionRom.string()},session/"retroarch.log",root);write_file(session/"retroarch.pid",std::to_string(game_process.pid)+"\n");write_file(session/"port.txt","55367\n");
+#ifndef RETRO_CONSOLE_TESTING
+  companion::LinuxSessionChannel channel(game_process.pid,55367);bool ready=false;
+  for(int i=0;i<300 && !stopped;++i){if(!game_process.running())throw std::runtime_error("RetroArch exited before its command interface opened.");if(channel.alive()){ready=true;break;}std::this_thread::sleep_for(std::chrono::milliseconds(50));}
+  if(!ready)throw std::runtime_error("RetroArch command interface did not open in the isolated session.");
+#endif
+  panel.pid=spawn({(root/"bin/retro-canvas").string(),"--port","55367","--initial-profile",game,"--session-rom",sessionRom.string(),"--session-pid",std::to_string(game_process.pid),"--game-scale","3","--event-log",(session/"session-events.jsonl").string(),"--capture-dir",(session/"captures").string()},session/"companion.log",root);
   write_file(lease.path,std::to_string(panel.pid)+"\n");write_file(session/"companion.pid",std::to_string(panel.pid)+"\n");
   bool placed=false;for(int i=0;i<300 && !stopped;++i){if(!panel.running())throw std::runtime_error("Panel exited before opening a window.");if(has_pid(sway({"-t","get_tree"}),panel.pid)){sway_action("[pid=\""+std::to_string(panel.pid)+"\"] floating enable, border none, move container to output DSI-1, fullscreen enable");placed=true;break;}std::this_thread::sleep_for(std::chrono::milliseconds(50));}if(!placed)throw std::runtime_error("Timed out waiting for panel window.");
-  sway_action("focus output DSI-2");game_process.pid=spawn({system_path("/usr/bin/retroarch").string(),"--verbose","-c",(session/"retroarch.cfg").string(),"-L",core.string(),(session/(std::string("game.")+ext)).string()},session/"retroarch.log",root);write_file(session/"retroarch.pid",std::to_string(game_process.pid)+"\n");write_file(session/"port.txt","55367\n");
+  sway_action("focus output DSI-2");
   placed=false;while(!stopped && game_process.running()){if(!panel.running())throw std::runtime_error("Panel exited while game was running.");if(!placed){auto tree=sway({"-t","get_tree"});if(has_pid(tree,panel.pid)&&has_pid(tree,game_process.pid)){sway_action("[pid=\""+std::to_string(game_process.pid)+"\"] floating enable, border none, move container to output DSI-2, fullscreen enable, focus");placed=true;}}std::this_thread::sleep_for(std::chrono::milliseconds(200));}
   if(!stopped && (!WIFEXITED(game_process.status)||WEXITSTATUS(game_process.status)!=0))throw std::runtime_error("RetroArch failed; see "+(session/"retroarch.log").string());
  }catch(...){game_process.stop();panel.stop();if(changed){try{sway_action(mode==2?"[app_id=\"emulationstation\"] fullscreen enable global":"[app_id=\"emulationstation\"] fullscreen enable");sway_action("[app_id=\"emulationstation\"] focus");}catch(...){}}throw;}

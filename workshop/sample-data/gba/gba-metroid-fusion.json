@@ -9,6 +9,7 @@
     "max_missiles": 70,
     "power_bombs": 10,
     "max_power_bombs": 10,
+    "power_bombs_unlocked": 1,
     "area": 4,
     "room": 1,
     "hours": 1,

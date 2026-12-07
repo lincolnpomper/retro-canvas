@@ -2,15 +2,10 @@
 
 Profile: [profile.json](profile.json). ROM SHA-1: `c25b145e37456171ada4b0d440bf88a19f4d509f` (unheadered).
 
-- Read-only mGBA access returned a null active-unit pointer during startup and
-  a pointer to EWRAM after an allied unit was selected. Ephraim's observed HP
-  bytes were 56/56, matching the game display. Level and the other base stats
-  have not yet been independently compared with the game's status screen.
-- The active pointer can persist after selection ends. The experimental
-  interpreter requires the unit's hidden/action state bit and rejects invalid
-  pointers, identities and values; lifecycle behavior across menus, transitions,
-  enemy turns and battle animations needs further validation. Base stats may
-  differ from the game's totals when temporary bonuses apply.
-- HP changes, selection of multiple units, game pause, disconnection, and stale
-  or changed data during reads still need gameplay verification. The Workshop
-  uses simulated data. Experience 255 is rendered as `--`.
+- Read-only mGBA access identified the active allied unit; Ephraim's observed
+  HP was 56/56, matching the game display. A Windows session displayed Seth at
+  13/30 HP and updated when another unit was selected.
+- The interpreter checks the active unit's state, pointer, identity and values.
+  Base stats may differ from the game's totals when temporary bonuses apply.
+  Experience 255 is displayed as `--`.
+- The Workshop previews the layout with simulated data.

@@ -46,6 +46,20 @@ int main() {
             check(!sample.values.empty() && sample.title.find("SIMULATED")!=std::string::npos,"workshop labeling and values");
         }
         {
+            auto layout = load_layout(resolve_layout(TEST_ASSET_DIR, "gba-metroid-fusion"));
+            auto sample = load_sample_data(sample_data_path(TEST_SAMPLE_DIR, "gba-metroid-fusion"));
+            int checked = 0;
+            for (const auto &element : layout.elements) {
+                if (element.condition_field != "power_bombs_unlocked") continue;
+                sample.values["power_bombs_unlocked"] = 0;
+                check(!visible(element, sample), "locked Fusion power bomb component must be hidden");
+                sample.values["power_bombs_unlocked"] = 1;
+                check(visible(element, sample), "unlocked Fusion power bomb component must be visible");
+                ++checked;
+            }
+            check(checked == 2, "Fusion power bomb value and bar must require the ability");
+        }
+        {
             auto data=temp/"sample.json";
             write(data, Json{{"version",1},{"profile","test"},{"title","Test"},{"values",{{"energy",5},{"area_name","CRATERIA"}}},{"state","DISCONNECTED"}});
             auto disconnected=load_sample_data(data);
