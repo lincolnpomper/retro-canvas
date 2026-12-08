@@ -13,9 +13,20 @@ namespace cli {
 int run_process(const std::vector<std::string> &arguments) {
     if(arguments.empty() || arguments.front().empty())throw std::runtime_error("Missing executable.");
 #ifdef _WIN32
-    std::vector<std::wstring> values; for(const auto &arg:arguments)values.push_back(std::filesystem::u8path(arg).wstring());
+    auto quote=[](const std::wstring &value){
+        std::wstring out=L"\""; size_t slashes=0;
+        for(wchar_t c:value){
+            if(c==L'\\'){++slashes;continue;}
+            if(c==L'\"'){out.append(slashes*2+1,L'\\');out+=c;}
+            else{out.append(slashes,L'\\');out+=c;}
+            slashes=0;
+        }
+        out.append(slashes*2,L'\\');return out+L'\"';
+    };
+    std::vector<std::wstring> values; for(const auto &arg:arguments)values.push_back(quote(std::filesystem::u8path(arg).wstring()));
     std::vector<const wchar_t*> argv; for(const auto &arg:values)argv.push_back(arg.c_str()); argv.push_back(nullptr);
-    auto result=_wspawnvp(_P_WAIT,argv[0],argv.data());
+    auto program=std::filesystem::u8path(arguments.front()).wstring();
+    auto result=_wspawnvp(_P_WAIT,program.c_str(),argv.data());
     if(result<0)throw std::runtime_error("Cannot start "+arguments.front());
     return static_cast<int>(result);
 #else

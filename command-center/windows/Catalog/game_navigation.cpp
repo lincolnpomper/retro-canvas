@@ -13,15 +13,20 @@ using namespace Microsoft::UI::Xaml::Controls;
 using namespace Microsoft::UI::Xaml::Media;
 
 void updateGameNavigationRow(const NavigationViewItem& item, const Game& game,
-                             const ResourceDictionary& resources, const LocalizedText& text) {
+                             const ResourceDictionary& resources, const LocalizedText& text, bool paneOpen) {
     std::wstring description = game.title;
     if (game.warnings.empty()) {
         item.InfoBadge(nullptr);
     } else {
         InfoBadge badge;
         badge.Style(resources.Lookup(box_value(L"CautionIconInfoBadgeStyle")).as<Style>());
+        badge.Background(resources.Lookup(box_value(L"SystemFillColorCautionBackgroundBrush")).as<Brush>());
+        badge.Foreground(resources.Lookup(box_value(L"SystemFillColorCautionBrush")).as<Brush>());
+        badge.MinWidth(28); badge.MinHeight(24); badge.Padding(Thickness{5,4,5,4});
+        badge.Visibility(paneOpen ? Visibility::Visible : Visibility::Collapsed);
         FontIconSource warning;
         warning.Glyph(L"\uE7BA");
+        warning.FontSize(12);
         badge.IconSource(warning);
         item.InfoBadge(badge);
         description += L" - " + text("catalog.warning_title");
@@ -58,7 +63,7 @@ void populateGameNavigation(const NavigationView& navigation, const std::vector<
             item.Icon(initials);
             item.Content(name);
             item.Tag(box_value(static_cast<uint32_t>(i)));
-            updateGameNavigationRow(item, games[i], resources, text);
+            updateGameNavigationRow(item, games[i], resources, text, navigation.IsPaneOpen());
             navigation.MenuItems().Append(item); if (i == selected) navigation.SelectedItem(item);
         }
     }

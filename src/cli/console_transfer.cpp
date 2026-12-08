@@ -23,9 +23,9 @@ void transfer_console(const fs::path &prepared,const fs::path &installer,const s
     if(command("mkdir -- "+remote)!=0)throw std::runtime_error("Could not create a new console staging directory.");
     std::exception_ptr failure;
     try{
-        if(runner({"scp","-q","-r",payload.string(),host+":"+remote+"/payload"})!=0)throw std::runtime_error("Could not transfer deployment payload.");
-        if(runner({"scp","-q",request_file.string(),host+":"+remote+"/request.json"})!=0)throw std::runtime_error("Could not transfer deployment request.");
-        if(runner({"scp","-q",fs::absolute(installer).string(),host+":"+remote+"/installer"})!=0)throw std::runtime_error("Could not transfer native installer.");
+        if(runner({"scp","-q","-o","BatchMode=yes","-o","ConnectTimeout=10","-r",payload.u8string(),host+":"+remote+"/payload"})!=0)throw std::runtime_error("Could not transfer deployment payload.");
+        if(runner({"scp","-q","-o","BatchMode=yes","-o","ConnectTimeout=10",request_file.u8string(),host+":"+remote+"/request.json"})!=0)throw std::runtime_error("Could not transfer deployment request.");
+        if(runner({"scp","-q","-o","BatchMode=yes","-o","ConnectTimeout=10",fs::absolute(installer).u8string(),host+":"+remote+"/installer"})!=0)throw std::runtime_error("Could not transfer native installer.");
         if(command("chmod 700 -- "+remote+"/installer && "+remote+"/installer "+remote)!=0)throw std::runtime_error("Console installation failed.");
     }catch(...){failure=std::current_exception();}
     int cleanup=1;

@@ -19,15 +19,33 @@ core workflows remain incomplete.
 | RetroArch | Configurable executable and cores | Configurable paths; the portable development build was tested. When neither path is configured, Windows suggests the first installation found in a limited set of standard and common portable locations. This does not establish compatibility or find custom Steam libraries. The current experimental launcher rejects the installed Steam build; broader Steam compatibility is deferred. |
 | Sessions and captures | Session listing and Trash; Mac and console capture where available | The Windows UI lists sessions and offers the Recycle Bin or explicitly confirmed permanent deletion. Local capture requests a game screenshot through the running panel and saves it with a panel snapshot. This implementation still needs a Windows build and real-session validation. Console capture uses Windows OpenSSH; real-console validation and unavailable-bin behavior remain pending. |
 | Requirements and diagnostics | Prerequisite checks and action-specific feedback | The WinUI game warning reports game-test program, core and session-path issues, offers Settings and Recheck, and disables live testing when required files are missing. A temporary-settings UI check covered a missing core, navigation to Settings and recovery after Recheck. File existence does not prove compatibility, permissions or network availability; those are checked during launch. Capture and console diagnostics remain pending with those features. |
-| Console tools | Mac app can deploy to and capture from the console | Windows console capture exists but still needs real-console validation. Console deployment and its per-game preferences are pending. |
+| Console tools | Mac app can deploy to and capture from the console | Windows supports console deployment and per-game, per-host preferences. A Windows CLI deployment and subsequent game launch were confirmed on the console; UI deployment and installed-package validation remain pending. Console capture also needs real-console validation. |
 | Distribution | Mac app bundles its runtime and workspace; release signing remains a separate concern | Windows has unsigned development installers in full and lite variants. Full includes the official Windows App SDK runtime installer; Lite requires a compatible installed runtime. Both install per user and share an identity for upgrades. Local installation, variant upgrades and uninstallation passed with the runtime already installed. Runtime installation on a clean machine, release publishing, licensing, signing and clean-machine testing remain pending. |
 
 ## Console deployment on Windows
 
-Windows console deployment and per-game, per-console preferences are tracked in
-[issue #14](https://github.com/lincolnpomper/retro-canvas/issues/14).
+The Windows development UI now exposes console deployment and saves ROM and save
+paths per host and game. The CLI prepares and transfers the same payload used by
+macOS. On 2026-12-07, Windows reached an RG DS Plus over SSH and transferred a
+payload; the installer rejected an intentionally nonexistent ROM and the remote
+staging directory was removed. After rebuilding the ARM64 binaries, the Windows
+CLI installed Super Mario World with an existing ROM and save on the RG DS Plus;
+the source ROM and save checksums remained unchanged and the managed Port was
+executable. On 2026-12-08, the user confirmed that Super Mario World launched and
+worked on the console. Deployment initiated from the Windows UI, the installed
+Windows package and clean-machine SSH setup still need end-to-end verification.
+After a release containing Windows deployment is published, download its Windows
+installer from GitHub Releases and test it on a clean Windows installation.
+Confirm the package contains all three Linux ARM64 console binaries and perform
+deployment from the installed app without Docker or developer tools, using a
+properly configured SSH connection. Record the release version and results.
 
 ## Workshop validation follow-up
+
+The Windows Command Center also offers **Validate all layouts** under Developer
+tools. It runs the shared CLI for the current workspace and presents the results
+without blocking the UI. The success flow was checked in a disposable workspace;
+the process tests cover reported failures and a missing CLI.
 
 The WinUI Workshop card now shows an expandable warning with the CLI's
 individual layout issues, or a validation-unavailable notice. Clean and
@@ -70,6 +88,17 @@ clears the corresponding warning.
 
 The Windows build and native catalog tests passed. The missing-file badge, theme and settings scenarios described above remain to be checked interactively.
 
+On 2026-12-07, an isolated development workspace was used to remove and restore
+Metroid Fusion's `profile.json` while the game was selected. The game remained
+listed, the warning identified the missing file, live testing was disabled and
+Workshop remained available. Restoring the file automatically cleared the warning
+and re-enabled live testing. In the expanded dark sidebar the warning appeared
+beside the game title; in the compact sidebar it overlapped the game initials and
+was subsequently hidden while the pane is collapsed. An isolated build was
+visually checked: the badge disappears when collapsed and returns when expanded,
+while the accessible game name retains its warning. Light and contrast themes
+and the Settings/Recheck scenario were not checked in this run.
+
 ## Priorities
 
 1. Validate Windows workspace updates, interruption recovery and first-run setup on a clean machine.
@@ -83,8 +112,8 @@ The Windows build and native catalog tests passed. The missing-file badge, theme
    The initial distribution target is a Windows 11 `.exe` installer from GitHub
    Releases, bundling the CLI and assets and handling runtime dependencies without
    developer tools or Python. MSIX is not required for this stage.
-5. Improve RetroArch discovery and compatibility, including custom Steam libraries
-   and the installed Steam build, without maintaining separate application cores.
+5. Improve RetroArch compatibility, including the installed Steam build, without
+   maintaining separate application cores.
 
 ## Shared and macOS follow-up
 
@@ -139,8 +168,9 @@ The Windows build and native catalog tests passed. The missing-file badge, theme
   localhost requests alone do not prove the server is restricted to localhost.
 - Windows now suggests installations from a limited set of locations when neither
   RetroArch path is configured. Settings tests cover discovery and preservation;
-  the Windows settings dialog displayed the local portable installation. Discovery
-  of custom Steam libraries, compatibility checks and macOS discovery remain pending.
+  the Windows settings dialog displayed the local portable installation. The current
+  Windows discovery is sufficient; custom Steam library discovery is not planned.
+  Compatibility checks and macOS discovery remain pending.
 - Existing Lua interpreters transform snapshots collected by C++; they do not
   issue memory requests. Runtime read and identity settings follow the existing GBA/SNES rules.
 

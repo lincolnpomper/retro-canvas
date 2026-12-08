@@ -89,11 +89,15 @@ jobs:
 
   windows:
     name: Build Windows installer
-    needs: validate
+    needs: [validate, console]
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: console-binaries
+          path: build/rocknix
       - name: Install MSYS2 UCRT64 dependencies
         id: msys
         uses: msys2/setup-msys2@v2

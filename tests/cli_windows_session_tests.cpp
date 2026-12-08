@@ -1,5 +1,6 @@
 #include "session_windows.hpp"
 #include "windows_session_profile.hpp"
+#include "companion.hpp"
 #include <nlohmann/json.hpp>
 #include <chrono>
 #include <filesystem>
@@ -13,8 +14,12 @@ int main() {
     try {
         auto folder = root / "profile/gba/fire-emblem-sacred-stones"; fs::create_directories(folder);
         std::ofstream(folder / "layout.json") << "{}"; std::ofstream(folder / "script.lua") << "return {}";
-        std::ofstream(folder / "profile.json") << json{{"id","gba-fire-emblem-sacred-stones"},{"title","Test"},{"sha1","a9993e364706816aba3e25717850c26c9cd0d89d"},{"interpreter","script.lua"}};
+        std::ofstream(folder / "profile.json") << json{{"id","gba-fire-emblem-sacred-stones"},{"title","Test"},{"code","BE8E"},{"fields",{{"health",1}}},{"sha1","a9993e364706816aba3e25717850c26c9cd0d89d"},{"interpreter","script.lua"}};
         std::ofstream(root / "profile/index.json") << json{{"version",1},{"default","gba/fire-emblem-sacred-stones/layout.json"},{"profiles",{{"gba-fire-emblem-sacred-stones","gba/fire-emblem-sacred-stones/layout.json"}}}};
+        std::ofstream(root / "profile/gba/profile.json") << json{{"id","unrelated"},{"interpreter","missing.lua"}};
+        auto selectedProfiles = companion::load_profiles(folder);
+        if (selectedProfiles.size() != 1 || selectedProfiles.front().at("id") != "gba-fire-emblem-sacred-stones")
+            throw std::runtime_error("Unrelated invalid profiles affected the selected game.");
         auto rom = root / "test.gba"; { std::ofstream out(rom, std::ios::binary); out << "wrong"; }
         cli::WindowsSessionOptions options; options.rom = rom; options.expected = "gba-fire-emblem-sacred-stones"; options.experimental = true;
         options.retroarch = root / "missing.exe"; options.cores = root / "cores"; options.sessions = root / "sessions";
