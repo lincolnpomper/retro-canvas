@@ -2,7 +2,7 @@
 
 ## Native deployment
 
-The macOS Command Center bundles the Linux ARM64 renderer, installer and launcher, so deploying from the app needs SSH access but not Python or Docker. In Developer tools, choose **Deploy to console**, enter the ROM's absolute path on the console and optionally the absolute path of a save on the console. The ROM SHA-1 must match the selected profile; the source save is copied into each isolated session. A local save upload is not yet supported by this native flow.
+The macOS Command Center bundles the Linux ARM64 renderer, installer and launcher. Windows packages can include the same binaries from `build/rocknix` (release builds include them). Deployment needs SSH key authentication but not Python or Docker on the installed machine. Select **Deploy to console**, enter the ROM's absolute path on the console and optionally the absolute path of a save on the console. On Windows, specify the SSH user in the host if needed, for example `root@rgdsplus.local`. The ROM SHA-1 must match the selected profile; the source save is copied into each isolated session. A local save upload is not yet supported by this native flow.
 
 For command-line use, first build the native host CLI and run `./scripts/build-rocknix-local.sh`, then run:
 

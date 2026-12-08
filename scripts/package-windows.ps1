@@ -57,6 +57,15 @@ try {
     Copy-Item -LiteralPath (Join-Path $ui 'artwork') -Destination $Output -Recurse
     Copy-Item -LiteralPath (Join-Path $repo 'command-center\localization\en.json') -Destination (Join-Path $Output 'command-center\localization\en.json')
     Copy-Item -LiteralPath (Join-Path $native 'retro-canvas-cli.exe'),(Join-Path $native 'retro-canvas.exe') -Destination $bin
+    $consoleBinaries = @('retro-canvas', 'retro-canvas-console-launcher', 'retro-canvas-console-installer')
+    $consoleBuild = Join-Path $repo 'build\rocknix'
+    $availableConsoleBinaries = @($consoleBinaries | Where-Object { Test-Path -LiteralPath (Join-Path $consoleBuild $_) -PathType Leaf })
+    if ($availableConsoleBinaries.Count -ne 0 -and $availableConsoleBinaries.Count -ne $consoleBinaries.Count) { throw 'The ROCKNIX build is incomplete. Build all console executables before packaging.' }
+    if ($availableConsoleBinaries.Count -eq $consoleBinaries.Count) {
+        $consoleDestination = Join-Path $Output 'console'
+        New-Item -ItemType Directory -Path $consoleDestination | Out-Null
+        foreach ($name in $consoleBinaries) { Copy-Item -LiteralPath (Join-Path $consoleBuild $name) -Destination $consoleDestination }
+    }
     # Follow PE imports for the UCRT binaries. SDL2-compat loads SDL3 dynamically.
     $pending = [Collections.Generic.Queue[string]]::new()
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)

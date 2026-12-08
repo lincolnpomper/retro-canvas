@@ -31,6 +31,7 @@
 #include "game_session_actions.hpp"
 #include "layout_validation.hpp"
 #include "layout_validation_actions.hpp"
+#include "Workspace/all_layout_validation.hpp"
 #include "app_settings.hpp"
 #include "settings_actions.hpp"
 #include "workspace_actions.hpp"
@@ -94,7 +95,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
     Microsoft::UI::Xaml::Markup::IXamlType GetXamlType(hstring const& name) { return metadata.GetXamlType(name); }
     com_array<Microsoft::UI::Xaml::Markup::XmlnsDefinition> GetXmlnsDefinitions() { return metadata.GetXmlnsDefinitions(); }
 
-    Window window{nullptr}; NavigationView navigation{nullptr}; StackPanel content{nullptr}; TextBlock status{nullptr}, validation{nullptr}, monitorStatus{nullptr}, preferenceSummary{nullptr}; ComboBox filter{nullptr}, gameScale{nullptr}; Button chooseSaveButton{nullptr}, clearSaveButton{nullptr}, retryValidation{nullptr}; Expander validationWarning{nullptr};
+    Window window{nullptr}; NavigationView navigation{nullptr}; StackPanel content{nullptr}; TextBlock status{nullptr}, validation{nullptr}, monitorStatus{nullptr}, preferenceSummary{nullptr}, gameTileSummary{nullptr}; ComboBox filter{nullptr}, gameScale{nullptr}; Button chooseSaveButton{nullptr}, clearSaveButton{nullptr}, retryValidation{nullptr}; Expander validationWarning{nullptr};
     InfoBar gameAttention{nullptr};
     TextBlock gameAttentionMessage{nullptr};
     Button gameAttentionSettings{nullptr};
@@ -105,7 +106,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
     uint64_t validationGeneration = 0;
     uint64_t watcherGeneration = 0;
     uint64_t gameSessionGeneration = 0;
-    bool updatingNavigation = false; bool packaged = false; bool capturingConsole = false;
+    bool updatingNavigation = false; bool packaged = false; bool capturingConsole = false; bool deployingConsole = false; bool validatingAllLayouts = false;
     std::unique_ptr<WorkspaceWatch> watcher;
     ~App() { if (workshop) CloseHandle(workshop); if (gameSession) CloseHandle(gameSession); }
 
@@ -175,17 +176,20 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         return readGamePreference(preferencesFile(), to_string(games[selected].id));
     }
     void refreshGamePreferences() {
-        if (!preferenceSummary || !gameScale) return;
         try {
             const auto pref = currentGamePreference();
+            if (gameTileSummary) gameTileSummary.Text(pref ? formatLocalized(appText("ui.saved_rom_scale"), {{L"name", pref->rom.filename().wstring()}, {L"scale", std::to_wstring(pref->scale)}}) : appText("ui.choose_rom_save"));
+            if (!preferenceSummary || !gameScale) return;
             gameScale.IsEnabled(pref.has_value()); chooseSaveButton.IsEnabled(pref.has_value());
             clearSaveButton.IsEnabled(pref && pref->save.has_value());
+            clearSaveButton.Visibility(pref && pref->save.has_value() ? Visibility::Visible : Visibility::Collapsed);
             if (!pref) { preferenceSummary.Text(appText("windows.main.no_rom_selected_choose_a_rom_to_configure_this_game")); gameScale.SelectedIndex(-1); return; }
             preferenceSummary.Text(formatLocalized(appText("windows.game_preferences.summary"), {{L"rom", pref->rom.wstring()}, {L"save", pref->save ? pref->save->wstring() : appText("windows.main.none")}}));
             if (gameScale.SelectedIndex() != pref->scale - 1) gameScale.SelectedIndex(pref->scale - 1);
         } catch (const std::exception& e) {
-            preferenceSummary.Text(formatLocalized(appText("errors.read_game_settings"), {{L"error", displayError(e)}}));
-            gameScale.IsEnabled(false); chooseSaveButton.IsEnabled(false); clearSaveButton.IsEnabled(false);
+            if (gameTileSummary) gameTileSummary.Text(formatLocalized(appText("errors.read_game_settings"), {{L"error", displayError(e)}}));
+            if (preferenceSummary) preferenceSummary.Text(formatLocalized(appText("errors.read_game_settings"), {{L"error", displayError(e)}}));
+            if (gameScale) gameScale.IsEnabled(false); if (chooseSaveButton) chooseSaveButton.IsEnabled(false); if (clearSaveButton) clearSaveButton.IsEnabled(false);
         }
     }
     void chooseSave() {
@@ -451,14 +455,28 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                     showGameFilesDialog(current, appText);
                 } catch (const std::exception& e) { status.Text(displayError(e)); }
             },
-            [this] { launchGame(); }, [this] { showCapture(); }, [this, game = g] { showSessions(game); });
-        auto gameTile = tools.game; content.Children().Append(tools.grid);
+            [this] { try { if (!currentGamePreference()) showGamePreferences(); else launchGame(); } catch (const std::exception& e) { status.Text(displayError(e)); } },
+            [this] { showCapture(); }, [this, game = g] { showSessions(game); }, [this] { showGamePreferences(); });
+        auto gameTile = tools.game; gameTileSummary = tools.gameSummary; content.Children().Append(tools.grid);
+        Expander developerTools; developerTools.Header(box_value(appText("ui.developer_tools")));
+        auto validateAll = button(appText("ui.validate_all_layouts"));
+        validateAll.HorizontalAlignment(HorizontalAlignment::Left);
+        validateAll.Click([this](auto&&, auto&&) { validateAllLayouts(); });
+        auto deployButton = button(appText("ui.deploy_to_console"));
+        deployButton.HorizontalAlignment(HorizontalAlignment::Left);
+        deployButton.Click([this](auto&&, auto&&) { showDeploy(); });
+        Grid developerActions; developerActions.ColumnSpacing(8); developerActions.RowSpacing(8);
+        ColumnDefinition validateColumn, deployColumn;
+        validateColumn.Width(GridLengthHelper::Auto()); deployColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+        developerActions.ColumnDefinitions().Append(validateColumn); developerActions.ColumnDefinitions().Append(deployColumn);
+        developerActions.RowDefinitions().Append(RowDefinition()); developerActions.RowDefinitions().Append(RowDefinition());
+        developerActions.Children().Append(validateAll); Grid::SetColumn(deployButton, 1); developerActions.Children().Append(deployButton);
+        auto weakDeploy = make_weak(deployButton); developerActions.SizeChanged([weakDeploy](auto&&, SizeChangedEventArgs const& args) {
+            if (auto deploy = weakDeploy.get()) { bool compact = args.NewSize().Width < 390; Grid::SetColumn(deploy, compact ? 0 : 1); Grid::SetRow(deploy, compact ? 1 : 0); }
+        });
+        developerTools.HorizontalAlignment(HorizontalAlignment::Stretch); developerTools.HorizontalContentAlignment(HorizontalAlignment::Stretch);
+        developerTools.Content(developerActions); content.Children().Append(developerTools);
         status = label(!startupWarning.empty() ? startupWarning : (gameSession && WaitForSingleObject(gameSession, 0) == WAIT_TIMEOUT ? formatLocalized(appText("windows.game_test.running"), {{L"game", gameSessionTitle}}) : (workshop && WaitForSingleObject(workshop, 0) == WAIT_TIMEOUT ? formatLocalized(appText("windows.workshop.running"), {{L"game", workshopTitle}}) : appText("windows.main.development_preview"))), 13); content.Children().Append(status);
-        const auto preferences = makeGamePreferenceControls(appText, [this] { chooseRom(); },
-            [this] { chooseSave(); }, [this] { clearSave(); }, [this](int scale) { changeGameScale(scale); });
-        preferenceSummary = preferences.summary; chooseSaveButton = preferences.chooseSave;
-        clearSaveButton = preferences.clearSave; gameScale = preferences.scale;
-        content.Children().Append(preferences.panel);
         refreshGamePreferences();
         auto weak = get_weak(); auto dispatcher = window.DispatcherQueue(); auto currentWatcher = watcherGeneration;
         watcher = std::make_unique<WorkspaceWatch>(root, g.layout.parent_path(), [weak, dispatcher, currentWatcher, run, gameTile](bool ok) {
@@ -487,6 +505,20 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         if (!watcher->available()) { monitorStatus.Text(appText("windows.main.automatic_monitoring_is_unavailable_retry_validation_af")); monitorStatus.Visibility(Visibility::Visible); retryValidation.Visibility(Visibility::Visible); }
         validate();
     }
+    fire_and_forget showGamePreferences() {
+        try {
+            ContentDialog dialog; dialog.XamlRoot(window.Content().XamlRoot()); dialog.Title(box_value(appText("windows.game_preferences.settings")));
+            const auto preferences = makeGamePreferenceControls(appText, [this] { chooseRom(); },
+                [this] { chooseSave(); }, [this] { clearSave(); }, [this](int scale) { changeGameScale(scale); });
+            preferenceSummary = preferences.summary; chooseSaveButton = preferences.chooseSave;
+            clearSaveButton = preferences.clearSave; gameScale = preferences.scale;
+            refreshGamePreferences();
+            dialog.Content(preferences.panel); dialog.CloseButtonText(appText("ui.close"));
+            co_await dialog.ShowAsync();
+        } catch (const winrt::hresult_error& error) { OutputDebugStringW(error.message().c_str()); }
+        preferenceSummary = nullptr; chooseSaveButton = nullptr; clearSaveButton = nullptr; gameScale = nullptr;
+        refreshGamePreferences();
+    }
     fire_and_forget showAbout() {
         try {
             ContentDialog dialog;
@@ -507,6 +539,114 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         } catch (const winrt::hresult_error& error) {
             OutputDebugStringW(error.message().c_str()); OutputDebugStringW(L"\n");
         }
+    }
+    fire_and_forget showAllValidationResult(std::wstring message) {
+        try {
+            ContentDialog dialog; dialog.XamlRoot(window.Content().XamlRoot());
+            dialog.Title(box_value(appText("ui.validate_all_layouts")));
+            auto body = label(message); body.IsTextSelectionEnabled(true);
+            ScrollViewer scroll; scroll.MaxHeight(420); scroll.Content(body);
+            dialog.Content(scroll); dialog.CloseButtonText(appText("ui.close"));
+            co_await dialog.ShowAsync();
+        } catch (const winrt::hresult_error& error) { OutputDebugStringW(error.message().c_str()); }
+    }
+    void validateAllLayouts() {
+        if (validatingAllLayouts || root.empty()) return;
+        validatingAllLayouts = true;
+        if (status) status.Text(appText("windows.validation.all_running"));
+        auto weak = get_weak(); auto dispatcher = window.DispatcherQueue(); auto cli = cliPath(), workspace = root;
+        std::thread([weak, dispatcher, cli, workspace] {
+            auto result = runAllLayoutValidation(cli, workspace, quoteArg);
+            dispatcher.TryEnqueue([weak, workspace, result = std::move(result)] {
+                if (auto self = weak.get()) {
+                    self->validatingAllLayouts = false;
+                    const bool hasReport = result.output.rfind("PASS ", 0) == 0 || result.output.rfind("FAIL ", 0) == 0 || result.output.rfind("ERROR ", 0) == 0;
+                    auto message = appText(!result.started || result.exitCode > 2 || !hasReport ? "windows.validation.all_unavailable" :
+                        (result.exitCode == 0 ? "windows.validation.all_success" : "windows.validation.all_issues"));
+                    message += L"\n" + workspace.wstring();
+                    if (!result.output.empty()) {
+                        try {
+                            auto details = wide(filterAllLayoutValidationOutput(result.output));
+                            auto prefix = workspace.wstring() + L"\\";
+                            for (size_t at = 0; (at = details.find(prefix, at)) != std::wstring::npos;) details.erase(at, prefix.size());
+                            message += L"\n\n" + details;
+                        }
+                        catch (...) { OutputDebugStringW(L"Unable to decode layout validation output.\n"); }
+                    }
+                    if (self->status) self->status.Text(appText(!result.started || result.exitCode > 2 || !hasReport ? "windows.validation.all_unavailable" : (result.exitCode == 0 ? "windows.validation.all_success" : "windows.validation.all_issues")));
+                    self->showAllValidationResult(message);
+                }
+            });
+        }).detach();
+    }
+    fire_and_forget showDeploy() {
+        auto weak = get_weak();
+        try {
+            if (games.empty()) co_return;
+            if (deployingConsole) { if (status) status.Text(appText("windows.deploy.busy")); co_return; }
+            auto game = games[selected];
+            const auto settings = readAppSettings(settingsFile(), envPath(L"USERPROFILE"));
+            auto host = wide(settings.at("console_host").get<std::string>());
+            const auto binaries = packaged ? toolRoot / L"console" : toolRoot / L"build/rocknix";
+            const auto renderer = binaries / L"retro-canvas", launcher = binaries / L"retro-canvas-console-launcher", installer = binaries / L"retro-canvas-console-installer";
+            const bool available = fs::is_regular_file(renderer) && fs::is_regular_file(launcher) && fs::is_regular_file(installer) && fs::is_regular_file(cliPath());
+            auto prefFile = envPath(L"APPDATA") / L"Retro Canvas/console-deploy-settings.json";
+            nlohmann::json preferences = nlohmann::json::object();
+            if (fs::exists(prefFile)) { std::ifstream input(prefFile); preferences = nlohmann::json::parse(input); if (!preferences.is_object()) throw std::runtime_error("Invalid console deployment settings."); }
+            if (preferences.contains("_last_host") && preferences["_last_host"].is_string()) host = wide(preferences["_last_host"].get<std::string>());
+            const auto hostKey = to_string(hstring(host)), gameKey = to_string(game.id);
+            std::wstring previousRom, previousSave;
+            if (preferences.contains(hostKey) && preferences[hostKey].contains(gameKey)) {
+                const auto& saved = preferences[hostKey][gameKey];
+                previousRom = wide(saved.at("rom").get<std::string>()); previousSave = wide(saved.at("save").get<std::string>());
+            }
+            ContentDialog dialog; dialog.XamlRoot(window.Content().XamlRoot()); dialog.Title(box_value(appText("ui.deploy_to_console_2")));
+            StackPanel panel; panel.Spacing(10); panel.Children().Append(label(appText("ui.deploys_a_separate_test_port_for_the_selected_game_the_rom_m")));
+            if (!available) panel.Children().Append(label(appText("windows.deploy.binaries_missing")));
+            TextBox hostInput; hostInput.Header(box_value(appText("windows.deploy.console_host"))); hostInput.Text(host); panel.Children().Append(hostInput);
+            TextBox romInput; romInput.Header(box_value(appText("ui.rom_path_on_console"))); romInput.Text(previousRom); panel.Children().Append(romInput);
+            TextBox saveInput; saveInput.Header(box_value(appText("ui.save_path_on_console_optional"))); saveInput.Text(previousSave); panel.Children().Append(saveInput);
+            dialog.Content(panel); dialog.PrimaryButtonText(appText("ui.deploy")); dialog.CloseButtonText(appText("ui.cancel")); dialog.IsPrimaryButtonEnabled(available);
+            if (co_await dialog.ShowAsync() != ContentDialogResult::Primary) co_return;
+            auto self = weak.get(); if (!self) co_return;
+            auto hostValue = std::wstring(hostInput.Text()), romValue = std::wstring(romInput.Text()), saveValue = std::wstring(saveInput.Text());
+            if (hostValue.empty() || romValue.empty()) throw std::runtime_error("Console host and ROM path are required.");
+            preferences[to_string(hstring(hostValue))][gameKey] = {{"rom", to_string(hstring(romValue))}, {"save", to_string(hstring(saveValue))}};
+            preferences["_last_host"] = to_string(hstring(hostValue));
+            fs::create_directories(prefFile.parent_path());
+            auto temp = prefFile; temp += L".tmp-" + std::to_wstring(GetCurrentProcessId()) + L"-" + std::to_wstring(GetTickCount64());
+            { std::ofstream output(temp, std::ios::binary); output << preferences.dump(2) << '\n'; if (!output) throw std::runtime_error("Cannot save console deployment settings."); }
+            if (!MoveFileExW(temp.c_str(), prefFile.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) { DeleteFileW(temp.c_str()); throw std::runtime_error("Cannot save console deployment settings."); }
+            auto cli = self->cliPath(), workspace = self->root; auto dispatcher = self->window.DispatcherQueue();
+            self->deployingConsole = true;
+            if (self->status) self->status.Text(appText("windows.deploy.running"));
+            std::thread([weak, dispatcher, cli, workspace, game, hostValue, romValue, saveValue, renderer, launcher, installer] {
+                auto command = quoteArg(cli.wstring()) + L" --workspace " + quoteArg(workspace.wstring()) + L" console-deploy --host " + quoteArg(hostValue) + L" --game " + quoteArg(game.id) + L" --rom " + quoteArg(romValue) + L" --renderer " + quoteArg(renderer.wstring()) + L" --launcher " + quoteArg(launcher.wstring()) + L" --installer " + quoteArg(installer.wstring());
+                if (!saveValue.empty()) command += L" --save " + quoteArg(saveValue);
+                STARTUPINFOW si{}; si.cb = sizeof(si); PROCESS_INFORMATION pi{}; DWORD code = 1;
+                SECURITY_ATTRIBUTES security{sizeof(security), nullptr, TRUE}; HANDLE reader = nullptr, writer = nullptr; std::string output;
+                if (CreatePipe(&reader, &writer, &security, 0)) {
+                    SetHandleInformation(reader, HANDLE_FLAG_INHERIT, 0);
+                    si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = writer; si.hStdError = writer; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+                    const bool started = CreateProcessW(cli.c_str(), command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, workspace.c_str(), &si, &pi) != FALSE;
+                    CloseHandle(writer);
+                    if (started) {
+                        CloseHandle(pi.hThread); char buffer[4096]; DWORD count = 0;
+                        while (ReadFile(reader, buffer, sizeof(buffer), &count, nullptr) && count) if (output.size() < 65536) output.append(buffer, count);
+                        WaitForSingleObject(pi.hProcess, INFINITE); GetExitCodeProcess(pi.hProcess, &code); CloseHandle(pi.hProcess);
+                    }
+                    CloseHandle(reader);
+                }
+                dispatcher.TryEnqueue([weak, code, output] { if (auto app = weak.get()) {
+                    app->deployingConsole = false;
+                    auto message = appText(code == 0 ? "windows.deploy.success" : "windows.deploy.failed");
+                    if (code != 0 && !output.empty()) { try { message += L"\n\n" + wide(output); } catch (...) {} }
+                    if (app->status) app->status.Text(message);
+                    MessageBoxW(GetActiveWindow(), message.c_str(), appText("ui.deploy_to_console_2").c_str(), MB_OK | (code == 0 ? MB_ICONINFORMATION : MB_ICONERROR));
+                }});
+            }).detach();
+        } catch (const std::exception& e) { auto message = displayError(e); MessageBoxW(GetActiveWindow(), message.c_str(), appText("ui.deploy_to_console_2").c_str(), MB_OK | MB_ICONERROR); }
+        catch (const winrt::hresult_error& error) { OutputDebugStringW(error.message().c_str()); }
     }
     fire_and_forget showCapture() {
         auto weak = get_weak();

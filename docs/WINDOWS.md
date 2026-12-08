@@ -49,4 +49,8 @@ Select a game and open Workshop to preview its layout with sample data. Use
 **Test with game** starts RetroArch and the Canvas using a compatible ROM and an
 optional save. See the [Workshop guide](WORKSHOP.md) and
 [Windows feature matrix](../command-center/WINDOWS_PROGRESS.md#comparison-with-macos)
-for details. Console deployment from the Windows app is not yet implemented.
+for details. To deploy to a console, choose **Deploy to console**, enter its SSH
+host and the absolute console paths to the ROM and optional save. The Windows
+computer must already trust the console's SSH host key and authenticate without
+a password. Development builds require the three `build/rocknix` executables;
+release packages include them. See [console deployment](DEPLOY_CONSOLE.md).

@@ -15,6 +15,7 @@ struct WorkshopCardControls {
 struct GameToolsControls {
     winrt::Microsoft::UI::Xaml::Controls::Grid grid{nullptr};
     winrt::Microsoft::UI::Xaml::Controls::Button game{nullptr};
+    winrt::Microsoft::UI::Xaml::Controls::TextBlock gameSummary{nullptr};
 };
 
 struct GamePreferenceControls {
@@ -30,7 +31,8 @@ WorkshopCardControls makeWorkshopCard(const Game& game, int scale,
 
 GameToolsControls makeGameTools(bool gameTesting, const winrt::Microsoft::UI::Xaml::ResourceDictionary& resources,
     const LocalizedText& text, const std::function<void()>& openFiles, const std::function<void()>& testGame,
-    const std::function<void()>& capture, const std::function<void()>& sessions);
+    const std::function<void()>& capture, const std::function<void()>& sessions,
+    const std::function<void()>& gameSettings);
 
 GamePreferenceControls makeGamePreferenceControls(const LocalizedText& text,
     const std::function<void()>& chooseRom, const std::function<void()>& chooseSave,

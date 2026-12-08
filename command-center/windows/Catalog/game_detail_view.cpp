@@ -84,25 +84,40 @@ WorkshopCardControls makeWorkshopCard(const Game& game, int scale, const Resourc
 
 GameToolsControls makeGameTools(bool gameTesting, const ResourceDictionary& resources, const LocalizedText& text,
     const std::function<void()>& openFiles, const std::function<void()>& testGame,
-    const std::function<void()>& capture, const std::function<void()>& sessions) {
+    const std::function<void()>& capture, const std::function<void()>& sessions, const std::function<void()>& gameSettings) {
     GameToolsControls result; result.grid = Grid(); result.grid.ColumnSpacing(12); result.grid.RowSpacing(12);
     ColumnDefinition firstColumn, secondColumn; firstColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); secondColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); result.grid.ColumnDefinitions().Append(firstColumn); result.grid.ColumnDefinitions().Append(secondColumn);
     for (int i = 0; i < 4; ++i) result.grid.RowDefinitions().Append(RowDefinition());
-    auto makeTile = [&](const std::wstring& heading, const std::wstring& detail, int column, int row) {
+    auto makeTile = [&](const std::wstring& heading, const std::wstring& detail, int column, int row, Border* frameOut = nullptr) {
         StackPanel body; body.Spacing(4); auto name = label(heading, 16); name.FontWeight(Windows::UI::Text::FontWeights::SemiBold()); body.Children().Append(name); body.Children().Append(label(detail, 12));
         Button tile; tile.Style(resources.Lookup(box_value(L"SubtleButtonStyle")).as<Style>()); tile.Content(body); tile.HorizontalAlignment(HorizontalAlignment::Stretch); tile.HorizontalContentAlignment(HorizontalAlignment::Left); tile.Padding(Thickness{16,14,16,14}); tile.CornerRadius(CornerRadius{8,8,8,8});
         Automation::AutomationProperties::SetName(tile, heading + L". " + detail);
-        auto frame = cardSurface(); frame.Child(tile); Grid::SetColumn(frame, column); Grid::SetRow(frame, row); result.grid.Children().Append(frame); return tile;
+        auto frame = cardSurface(); frame.Child(tile); Grid::SetColumn(frame, column); Grid::SetRow(frame, row); result.grid.Children().Append(frame); if (frameOut) *frameOut = frame; return tile;
     };
     auto open = makeTile(text("windows.main.open_files"), text("windows.main.layout_components_images_and_sample_data"), 0, 0);
     open.Click([openFiles](auto&&, auto&&) { openFiles(); });
-    result.game = makeTile(text("ui.test_with_game"), text("windows.main.uses_a_copy_of_your_game_files"), 1, 0);
+    Border gameFrame{nullptr};
+    result.game = makeTile(text("ui.test_with_game"), text("windows.main.uses_a_copy_of_your_game_files"), 1, 0, &gameFrame);
     result.game.IsEnabled(gameTesting); result.game.Click([testGame](auto&&, auto&&) { testGame(); });
+    result.gameSummary = result.game.Content().as<StackPanel>().Children().GetAt(1).as<TextBlock>();
+    result.gameSummary.TextWrapping(TextWrapping::NoWrap); result.gameSummary.TextTrimming(TextTrimming::CharacterEllipsis);
+    gameFrame.Child(nullptr);
+    Grid gameRow; ColumnDefinition gameColumn, settingsColumn;
+    gameColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); settingsColumn.Width(GridLengthHelper::Auto());
+    gameRow.ColumnDefinitions().Append(gameColumn); gameRow.ColumnDefinitions().Append(settingsColumn);
+    gameRow.Children().Append(result.game);
+    Button gameSettingsButton; gameSettingsButton.Content(SymbolIcon(Symbol::Setting));
+    gameSettingsButton.Style(resources.Lookup(box_value(L"SubtleButtonStyle")).as<Style>());
+    gameSettingsButton.Margin(Thickness{0,0,8,0}); gameSettingsButton.VerticalAlignment(VerticalAlignment::Center);
+    Automation::AutomationProperties::SetName(gameSettingsButton, text("windows.game_preferences.settings"));
+    ToolTipService::SetToolTip(gameSettingsButton, box_value(text("windows.game_preferences.settings")));
+    gameSettingsButton.Click([gameSettings](auto&&, auto&&) { gameSettings(); });
+    Grid::SetColumn(gameSettingsButton, 1); gameRow.Children().Append(gameSettingsButton); gameFrame.Child(gameRow);
     auto captureTile = makeTile(text("ui.capture_screens"), text("windows.capture.choose_description"), 0, 1);
     captureTile.Click([capture](auto&&, auto&&) { capture(); });
     auto sessionsTile = makeTile(text("windows.main.manage_test_sessions"), text("windows.main.review_and_move_saved_sessions"), 1, 1);
     sessionsTile.Click([sessions](auto&&, auto&&) { sessions(); });
-    auto a = make_weak(open.Parent().as<Border>()), b = make_weak(result.game.Parent().as<Border>()), c = make_weak(captureTile.Parent().as<Border>()), d = make_weak(sessionsTile.Parent().as<Border>()); auto second = make_weak(secondColumn);
+    auto a = make_weak(open.Parent().as<Border>()), b = make_weak(gameFrame), c = make_weak(captureTile.Parent().as<Border>()), d = make_weak(sessionsTile.Parent().as<Border>()); auto second = make_weak(secondColumn);
     result.grid.SizeChanged([a,b,c,d,second](auto&&, SizeChangedEventArgs const& e) {
         auto t0=a.get(), t1=b.get(), t2=c.get(), t3=d.get(); auto column = second.get(); if (!t0 || !t1 || !t2 || !t3 || !column) return;
         bool compact = e.NewSize().Width < 600;
@@ -118,12 +133,13 @@ GamePreferenceControls makeGamePreferenceControls(const LocalizedText& text,
     const std::function<void()>& clearSave, const std::function<void(int)>& changeScale) {
     GamePreferenceControls result;
     result.panel = StackPanel(); result.panel.Spacing(16);
-    result.panel.Children().Append(label(text("windows.main.game_test_files"), 20));
     result.summary = label(L"", 13); result.panel.Children().Append(result.summary);
     StackPanel fileActions; fileActions.Spacing(8);
     auto choose = button(text("ui.choose_rom")); choose.Click([chooseRom](auto&&, auto&&) { chooseRom(); }); fileActions.Children().Append(choose);
-    result.chooseSave = button(text("windows.main.choose_save")); result.chooseSave.Click([chooseSave](auto&&, auto&&) { chooseSave(); }); fileActions.Children().Append(result.chooseSave);
-    result.clearSave = button(text("windows.main.remove_save_selection")); result.clearSave.Click([clearSave](auto&&, auto&&) { clearSave(); }); fileActions.Children().Append(result.clearSave);
+    StackPanel saveActions; saveActions.Orientation(Orientation::Horizontal); saveActions.Spacing(8);
+    result.chooseSave = button(text("windows.main.choose_save")); result.chooseSave.Click([chooseSave](auto&&, auto&&) { chooseSave(); }); saveActions.Children().Append(result.chooseSave);
+    result.clearSave = button(text("windows.main.remove_save_selection")); result.clearSave.Click([clearSave](auto&&, auto&&) { clearSave(); }); saveActions.Children().Append(result.clearSave);
+    fileActions.Children().Append(saveActions);
     result.panel.Children().Append(fileActions);
     result.panel.Children().Append(label(text("ui.game_scale"), 14));
     result.scale = ComboBox(); for (int i = 1; i <= 6; ++i) result.scale.Items().Append(box_value(std::to_wstring(i) + L"×"));

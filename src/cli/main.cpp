@@ -24,12 +24,10 @@
 #ifdef _WIN32
 #include "windows_arguments.hpp"
 #endif
-#ifndef _WIN32
 #include "console_prepare.hpp"
 #include "console_transfer.hpp"
 #include "process.hpp"
 #include <random>
-#endif
 #include <cmath>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
@@ -204,15 +202,12 @@ int main(int argc, char **argv) {
             }
             cli::send_test_keys(pid,hold,keys);
         } else if (command == "console-deploy") {
-#ifdef _WIN32
-            throw std::runtime_error("Console deployment is not yet available on Windows.");
-#else
             std::string game,host,rom,save;
             fs::path renderer=workspace/"build/rocknix/retro-canvas",launcher=workspace/"build/rocknix/retro-canvas-console-launcher",installer=workspace/"build/rocknix/retro-canvas-console-installer";
             while(i<args.size()){
                 auto option=next();
                 if(option=="--game")game=next();else if(option=="--host")host=next();else if(option=="--rom")rom=next();else if(option=="--save")save=next();
-                else if(option=="--renderer")renderer=fs::absolute(next());else if(option=="--launcher")launcher=fs::absolute(next());else if(option=="--installer")installer=fs::absolute(next());
+                else if(option=="--renderer")renderer=fs::absolute(fs::u8path(next()));else if(option=="--launcher")launcher=fs::absolute(fs::u8path(next()));else if(option=="--installer")installer=fs::absolute(fs::u8path(next()));
                 else throw std::runtime_error("Unknown console-deploy option: "+option);
             }
             if(game.empty() || host.empty() || rom.empty())throw std::runtime_error("Console host, game and ROM are required.");
@@ -223,7 +218,6 @@ int main(int argc, char **argv) {
             cli::prepare_console(workspace,game,renderer,launcher,prepared,version,rom,core,save);cleanup.owned=true;
             cli::transfer_console(prepared,installer,host,[](const auto &arguments){return cli::run_process(arguments);});
             std::cout<<"Console deployment completed.\n";
-#endif
         } else if (command == "console-check") {
             std::string game; fs::path binary; bool json = false;
             while (i < args.size()) {

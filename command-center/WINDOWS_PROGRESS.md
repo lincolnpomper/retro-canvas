@@ -19,15 +19,33 @@ core workflows remain incomplete.
 | RetroArch | Configurable executable and cores | Configurable paths; the portable development build was tested. When neither path is configured, Windows suggests the first installation found in a limited set of standard and common portable locations. This does not establish compatibility or find custom Steam libraries. The current experimental launcher rejects the installed Steam build; broader Steam compatibility is deferred. |
 | Sessions and captures | Session listing and Trash; Mac and console capture where available | The Windows UI lists sessions and offers the Recycle Bin or explicitly confirmed permanent deletion. Local capture requests a game screenshot through the running panel and saves it with a panel snapshot. This implementation still needs a Windows build and real-session validation. Console capture uses Windows OpenSSH; real-console validation and unavailable-bin behavior remain pending. |
 | Requirements and diagnostics | Prerequisite checks and action-specific feedback | The WinUI game warning reports game-test program, core and session-path issues, offers Settings and Recheck, and disables live testing when required files are missing. A temporary-settings UI check covered a missing core, navigation to Settings and recovery after Recheck. File existence does not prove compatibility, permissions or network availability; those are checked during launch. Capture and console diagnostics remain pending with those features. |
-| Console tools | Mac app can deploy to and capture from the console | Windows console capture exists but still needs real-console validation. Console deployment and its per-game preferences are pending. |
+| Console tools | Mac app can deploy to and capture from the console | Windows supports console deployment and per-game, per-host preferences. A Windows CLI deployment and subsequent game launch were confirmed on the console; UI deployment and installed-package validation remain pending. Console capture also needs real-console validation. |
 | Distribution | Mac app bundles its runtime and workspace; release signing remains a separate concern | Windows has unsigned development installers in full and lite variants. Full includes the official Windows App SDK runtime installer; Lite requires a compatible installed runtime. Both install per user and share an identity for upgrades. Local installation, variant upgrades and uninstallation passed with the runtime already installed. Runtime installation on a clean machine, release publishing, licensing, signing and clean-machine testing remain pending. |
 
 ## Console deployment on Windows
 
-Windows console deployment and per-game, per-console preferences are tracked in
-[issue #14](https://github.com/lincolnpomper/retro-canvas/issues/14).
+The Windows development UI now exposes console deployment and saves ROM and save
+paths per host and game. The CLI prepares and transfers the same payload used by
+macOS. On 2026-12-07, Windows reached an RG DS Plus over SSH and transferred a
+payload; the installer rejected an intentionally nonexistent ROM and the remote
+staging directory was removed. After rebuilding the ARM64 binaries, the Windows
+CLI installed Super Mario World with an existing ROM and save on the RG DS Plus;
+the source ROM and save checksums remained unchanged and the managed Port was
+executable. On 2026-12-08, the user confirmed that Super Mario World launched and
+worked on the console. Deployment initiated from the Windows UI, the installed
+Windows package and clean-machine SSH setup still need end-to-end verification.
+After a release containing Windows deployment is published, download its Windows
+installer from GitHub Releases and test it on a clean Windows installation.
+Confirm the package contains all three Linux ARM64 console binaries and perform
+deployment from the installed app without Docker or developer tools, using a
+properly configured SSH connection. Record the release version and results.
 
 ## Workshop validation follow-up
+
+The Windows Command Center also offers **Validate all layouts** under Developer
+tools. It runs the shared CLI for the current workspace and presents the results
+without blocking the UI. The success flow was checked in a disposable workspace;
+the process tests cover reported failures and a missing CLI.
 
 The WinUI Workshop card now shows an expandable warning with the CLI's
 individual layout issues, or a validation-unavailable notice. Clean and
