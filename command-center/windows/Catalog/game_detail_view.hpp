@@ -27,7 +27,8 @@ struct GamePreferenceControls {
 
 WorkshopCardControls makeWorkshopCard(const Game& game, int scale,
     const winrt::Microsoft::UI::Xaml::ResourceDictionary& resources, const LocalizedText& text,
-    const std::function<void()>& openWorkshop, const std::function<void(int)>& changeScale);
+    const std::function<void()>& openWorkshop, const std::function<void()>& editLayout,
+    const std::function<void(int)>& changeScale);
 
 GameToolsControls makeGameTools(bool gameTesting, const winrt::Microsoft::UI::Xaml::ResourceDictionary& resources,
     const LocalizedText& text, const std::function<void()>& openFiles, const std::function<void()>& testGame,

@@ -81,6 +81,11 @@ if [[ "${GITHUB_RUN_NUMBER:-}" =~ ^[0-9]+$ && "${GITHUB_RUN_ATTEMPT:-}" =~ ^[0-9
 fi
 export RETRO_CANVAS_MINIMUM_MACOS="$minimum_macos"
 [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] || { echo 'Build on an Apple Silicon Mac.' >&2; exit 1; }
+if command -v pwsh >/dev/null 2>&1; then
+  pwsh -NoProfile -File scripts/check-localization.ps1 || echo 'warning: Localization check could not run.' >&2
+else
+  echo 'warning: Localization check skipped (PowerShell pwsh is not installed).' >&2
+fi
 
 app="$output/Retro Canvas Command Center.app"
 native_build="$output/native-arm64-macos-$minimum_macos"
