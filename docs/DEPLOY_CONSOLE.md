@@ -4,6 +4,90 @@
 
 The macOS Command Center bundles the Linux ARM64 renderer, installer and launcher. Windows packages can include the same binaries from `build/rocknix` (release builds include them). Deployment needs SSH key authentication but not Python or Docker on the installed machine. Select **Deploy to console**, enter the ROM's absolute path on the console and optionally the absolute path of a save on the console. On Windows, specify the SSH user in the host if needed, for example `root@rgdsplus.local`. The ROM SHA-1 must match the selected profile; the source save is copied into each isolated session. A local save upload is not yet supported by this native flow.
 
+## Set up SSH access
+
+Do this once on each computer that will deploy to the console. Enable SSH on
+the console, connect both devices to the same network, and find the console's
+IP address. The examples below use `root@CONSOLE_IP`: replace `CONSOLE_IP` with
+that address in every command and use the same host in Command Center. If you
+use a different SSH user or a configured SSH alias, use it instead. You need the
+console's SSH password for the initial setup.
+
+1. Open Terminal on macOS or PowerShell on Windows. Connect once:
+
+   ```sh
+   ssh root@CONSOLE_IP
+   ```
+
+   On the first connection, verify the displayed host-key fingerprint with the
+   console before accepting it. Enter the console password, then type `exit` to
+   return to your computer. This records the trusted host key.
+
+2. Create an SSH key if you do not already have a suitable one. Check for
+   `~/.ssh/id_ed25519` first; do not overwrite an existing key. On Windows the
+   same path is under your user profile. If the file does not exist, run:
+
+   ```sh
+   ssh-keygen -t ed25519
+   ```
+
+   Accept the default path and choose a passphrase. The private key stays on
+   your computer; only the `.pub` file is copied to the console.
+
+3. Add your public key to the console. You will be asked for its SSH password.
+   On macOS, in Terminal:
+
+   ```sh
+   ssh-copy-id -i ~/.ssh/id_ed25519.pub root@CONSOLE_IP
+   ```
+
+   On Windows, in PowerShell (with the Windows OpenSSH Client installed):
+
+   ```powershell
+   Get-Content "$env:USERPROFILE\.ssh\id_ed25519.pub" | ssh root@CONSOLE_IP 'umask 077; mkdir -p ~/.ssh; cat >> ~/.ssh/authorized_keys'
+   ```
+
+4. Make the private key available to the SSH agent so Command Center can
+   connect without prompting. On macOS, store the passphrase in Keychain:
+
+   ```sh
+   ssh-add --apple-use-keychain ~/.ssh/id_ed25519
+   ```
+
+   Add the following to `~/.ssh/config` so macOS can retrieve it on future
+   connections (create the file if needed):
+
+   ```sshconfig
+   Host CONSOLE_IP
+       User root
+       IdentityFile ~/.ssh/id_ed25519
+       AddKeysToAgent yes
+       UseKeychain yes
+   ```
+
+   On Windows, enable and start the **OpenSSH Authentication Agent** service
+   from an administrator PowerShell, then add the key in your usual user
+   PowerShell and enter its passphrase:
+
+   ```powershell
+   # Administrator PowerShell
+   Set-Service ssh-agent -StartupType Automatic
+   Start-Service ssh-agent
+   # Your usual user PowerShell
+   ssh-add "$env:USERPROFILE\.ssh\id_ed25519"
+   ```
+
+5. Verify the exact host you will enter in Command Center. This must succeed
+   without asking for a password or passphrase:
+
+   ```sh
+   ssh -o BatchMode=yes root@CONSOLE_IP true
+   ```
+
+   A successful command normally prints nothing. If it fails, check the host,
+   trusted host key, agent and public key. The deploy process runs SSH and SCP
+   in batch mode and cannot answer authentication prompts.
+
 For command-line use, first build the native host CLI and run `./scripts/build-rocknix-local.sh`, then run:
 
 ```sh
@@ -100,7 +184,3 @@ the console until manually cleaned up. The installer checks the payload,
 ROM, core and layout before activation, retains the previous version and refuses
 to overwrite an unrelated Port. It leaves normal launchers and frontend settings
 untouched. Exit-control behavior still needs physical verification.
-
-On 2026-11-22, Mac-to-console deployment, three Port launch smoke tests, and a
-real Super Metroid session were observed. The three smoke tests are not full
-gameplay validation. No release has been made.
