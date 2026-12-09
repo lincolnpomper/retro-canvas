@@ -37,6 +37,31 @@ if(NOT EXISTS "${WINAPP_SDK_DIR}/include/winrt/Microsoft.UI.Xaml.h")
   endif()
 endif()
 add_executable(RetroCanvasCommandCenter WIN32 main.cpp runtime_diagnostics.cpp Runtime/console_capture.cpp Runtime/workshop_process.cpp Catalog/game_catalog.cpp Catalog/game_files_dialog.cpp Catalog/game_navigation.cpp Catalog/game_detail_view.cpp Catalog/game_attention.cpp Sessions/session_list.cpp Sessions/session_recycle.cpp Sessions/session_dialog.cpp Sessions/session_actions.cpp Workspace/workspace_watch.cpp Workspace/workspace_create.cpp Workspace/workspace_startup.cpp Workspace/workspace_actions.cpp Workspace/workspace_activation.cpp Workspace/layout_validation_actions.cpp GameSession/game_preferences.cpp GameSession/game_file_picker.cpp GameSession/game_session_actions.cpp Settings/app_settings.cpp Settings/settings_dialog.cpp Settings/settings_actions.cpp app.manifest)
+target_sources(RetroCanvasCommandCenter PRIVATE
+  ../../src/workshop/editor/editor_types.hpp
+  Workshop/Editor/workshop_editor_host.hpp
+  Workshop/Editor/workshop_editor_controller.hpp
+  Workshop/Editor/workshop_editor_controller.cpp
+  Workshop/Editor/workshop_editor_model.hpp
+  Workshop/Editor/workshop_image_catalog.hpp
+  Workshop/Editor/workshop_editor_view.hpp
+  Workshop/Editor/workshop_editor_view.cpp
+  Workshop/Editor/workshop_save.hpp
+  Workshop/Editor/workshop_save.cpp
+  Workshop/Editor/workshop_layout_list.hpp
+  Workshop/Editor/workshop_layout_list.cpp
+  Workshop/Editor/workshop_inspector.hpp
+  Workshop/Editor/workshop_inspector.cpp
+  Workshop/Editor/workshop_canvas_panel.hpp
+  Workshop/Editor/workshop_canvas_panel.cpp
+  Workshop/Preview/workshop_preview.hpp
+  Workshop/Preview/workshop_preview_scale.hpp
+  Workshop/Preview/workshop_preview_loader.cpp
+  Workshop/Preview/workshop_preview_renderer.cpp
+  Workshop/Preview/workshop_selection_frame.cpp
+  Workshop/Preview/workshop_preview_png.cpp)
+add_library(workshop-editor-document STATIC ../../src/workshop/editor/layout_document.cpp ../../src/workshop/editor/layout_items.cpp ../../src/workshop/editor/layout_draft.cpp)
+target_include_directories(workshop-editor-document PUBLIC ../../src/workshop/editor PRIVATE ../../third_party)
 add_library(command-center-game-preferences STATIC ../../src/cli/game_preferences_store.cpp)
 target_include_directories(command-center-game-preferences PUBLIC ../../src/cli ../../third_party)
 add_library(command-center-app-settings STATIC ../../src/cli/settings.cpp)
@@ -59,7 +84,7 @@ add_custom_target(command-center-artwork ALL DEPENDS ${ARTWORK_OUTPUTS})
 add_dependencies(RetroCanvasCommandCenter command-center-artwork)
 target_include_directories(RetroCanvasCommandCenter PRIVATE "${WINAPP_SDK_DIR}/include" "${CMAKE_CURRENT_LIST_DIR}/../../third_party" "${CMAKE_CURRENT_LIST_DIR}/Catalog" "${CMAKE_CURRENT_LIST_DIR}/Sessions" "${CMAKE_CURRENT_LIST_DIR}/Workspace" "${CMAKE_CURRENT_LIST_DIR}/Settings" "${CMAKE_CURRENT_LIST_DIR}/GameSession")
 target_link_directories(RetroCanvasCommandCenter PRIVATE "${WINAPP_SDK_DIR}/lib/x64")
-target_link_libraries(RetroCanvasCommandCenter PRIVATE command-center-game-preferences command-center-app-settings command-center-sessions WindowsApp.lib OneCoreUap.lib Microsoft.WindowsAppRuntime.Bootstrap.lib shell32 ole32 comctl32 comdlg32 bcrypt)
+target_link_libraries(RetroCanvasCommandCenter PRIVATE workshop-editor-document command-center-game-preferences command-center-app-settings command-center-sessions WindowsApp.lib OneCoreUap.lib Microsoft.WindowsAppRuntime.Bootstrap.lib shell32 ole32 comctl32 comdlg32 bcrypt)
 add_executable(retro-canvas-runtime-probe runtime_probe.cpp)
 add_executable(workspace-content-id Workspace/workspace_content_id.cpp Workspace/workspace_create.cpp)
 target_include_directories(workspace-content-id PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../third_party")
@@ -70,6 +95,11 @@ target_compile_options(RetroCanvasCommandCenter PRIVATE /bigobj /utf-8)
 add_custom_command(TARGET RetroCanvasCommandCenter POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_directory "${WINAPP_SDK_DIR}/bin/x64" "$<TARGET_FILE_DIR:RetroCanvasCommandCenter>")
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(workshop-save-tests workshop_save_tests.cpp Workshop/Editor/workshop_save.cpp)
+  add_test(NAME workshop-save-tests COMMAND workshop-save-tests)
+  add_executable(workshop-preview-tests workshop_preview_tests.cpp Workshop/Preview/workshop_preview_loader.cpp Workshop/Preview/workshop_preview_renderer.cpp Workshop/Preview/workshop_selection_frame.cpp Workshop/Preview/workshop_preview_png.cpp)
+  target_include_directories(workshop-preview-tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../third_party")
+  add_test(NAME workshop-preview-tests COMMAND workshop-preview-tests)
   add_executable(all-layout-validation-tests all_layout_validation_tests.cpp)
   add_test(NAME all-layout-validation-tests COMMAND all-layout-validation-tests)
   add_executable(localization-tests localization_tests.cpp)

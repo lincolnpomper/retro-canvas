@@ -16,6 +16,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $originalPath = $env:PATH
+$originalCodePage = $null
 if ($env:OS -ne 'Windows_NT') { throw 'Build on Windows with the x64 MSVC and MSYS2 UCRT64 toolchains.' }
 if ($Test -and $SkipTests) { throw 'Use either -Test or -SkipTests, not both. Tests run by default.' }
 if ($CleanOnly -and ($Test -or $SkipTests -or $Package -or $Installer)) { throw '-CleanOnly cannot be combined with build stages.' }
@@ -89,6 +90,7 @@ try {
     }
     Push-Location $repo
     try {
+        & (Join-Path $PSScriptRoot 'check-localization.ps1')
         Write-Host 'Building the core, CLI and panel with MSYS2 UCRT64...'
         $env:PATH = "$UcrtBin;$originalPath"
         Invoke-Checked 'cmake' @('-S', '.', '-B', 'build/native', '-G', 'Ninja', '-DBUILD_TESTING=ON', '-DCMAKE_BUILD_TYPE=Release')
@@ -100,7 +102,13 @@ try {
         $artworkOption = ' "-DRSVG_CONVERT:FILEPATH=' + $rsvg + '"'
         $uiVersion = if ($Installer) { $Version } else { '0.2.0' }
         $versionOption = ' "-DRETRO_CANVAS_VERSION=' + $uiVersion + '"'
-        $uiCommand = 'call "' + $vcvars + '" >nul && cmake -S command-center/windows -B build/native/windows-ui -G Ninja -DBUILD_TESTING=ON' + $artworkOption + $versionOption + ' && cmake --build build/native/windows-ui -j ' + $Jobs
+        # Ninja must read MSVC's localized /showIncludes output in the same
+        # encoding as CMake's dependency prefix. Otherwise header dependencies
+        # can be lost and incremental builds may link incompatible objects.
+        $codePageOutput = & chcp.com
+        if ($codePageOutput -match '(\d+)') { $originalCodePage = $Matches[1] }
+        if (-not $originalCodePage) { throw 'Could not determine the current console code page.' }
+        $uiCommand = 'chcp 65001 >nul && call "' + $vcvars + '" >nul && cmake -S command-center/windows -B build/native/windows-ui -G Ninja -DBUILD_TESTING=ON' + $artworkOption + $versionOption + ' && cmake --build build/native/windows-ui -j ' + $Jobs
         if ($runTests) { $uiCommand += ' && ctest --test-dir build/native/windows-ui --output-on-failure' }
         if ($Package) {
             $uiCommand += ' && cmake -S command-center/windows -B build/native/windows-package-ui -G Ninja -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded' + $artworkOption + $versionOption + ' && cmake --build build/native/windows-package-ui -j ' + $Jobs
@@ -124,4 +132,5 @@ try {
     }
 } finally {
     $env:PATH = $originalPath
+    if ($originalCodePage) { & chcp.com $originalCodePage | Out-Null }
 }

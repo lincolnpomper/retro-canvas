@@ -15,6 +15,7 @@
 #include <vector>
 #include <algorithm>
 #include <thread>
+#include <chrono>
 #include <utility>
 #include "runtime_diagnostics.hpp"
 #include "game_catalog.hpp"
@@ -32,6 +33,8 @@
 #include "layout_validation.hpp"
 #include "layout_validation_actions.hpp"
 #include "Workspace/all_layout_validation.hpp"
+#include "Workshop/Editor/workshop_editor_controller.hpp"
+#include "Workshop/Editor/workshop_editor_view.hpp"
 #include "app_settings.hpp"
 #include "settings_actions.hpp"
 #include "workspace_actions.hpp"
@@ -97,6 +100,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
 
     Window window{nullptr}; NavigationView navigation{nullptr}; StackPanel content{nullptr}; TextBlock status{nullptr}, validation{nullptr}, monitorStatus{nullptr}, preferenceSummary{nullptr}, gameTileSummary{nullptr}; ComboBox filter{nullptr}, gameScale{nullptr}; Button chooseSaveButton{nullptr}, clearSaveButton{nullptr}, retryValidation{nullptr}; Expander validationWarning{nullptr};
     InfoBar gameAttention{nullptr};
+    Button sidebarRefresh{nullptr};
     TextBlock gameAttentionMessage{nullptr};
     Button gameAttentionSettings{nullptr};
     Button gameAttentionWorkspaceUpdate{nullptr};
@@ -107,6 +111,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
     uint64_t watcherGeneration = 0;
     uint64_t gameSessionGeneration = 0;
     bool updatingNavigation = false; bool packaged = false; bool capturingConsole = false; bool deployingConsole = false; bool validatingAllLayouts = false;
+    std::shared_ptr<retro_canvas::windows::workshop::EditorController> workshopEditor;
     std::unique_ptr<WorkspaceWatch> watcher;
     ~App() { if (workshop) CloseHandle(workshop); if (gameSession) CloseHandle(gameSession); }
 
@@ -368,17 +373,30 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                 const DWORD code = waitForWorkshopProcess(monitor);
                 dispatcher.TryEnqueue([weak, generation, code] {
                     if (auto self = weak.get(); self && self->workshopGeneration == generation && self->status)
-                        self->status.Text(code == 0 ? appText("windows.main.workshop_closed") : appText("windows.main.workshop_failed_check_the_cli_and_its_dependencies"));
+                        self->status.Text(formatLocalized(appText(code == 0 ? "status.finished" : "status.failed"),
+                            {{L"title", appText("message.workshop")}, {L"code", std::to_wstring(code)}}));
                 });
             }).detach();
-        }
+        } else status.Text(appText("windows.workshop.monitor_unavailable"));
     }
     void refreshGames() {
+        if (workshopEditor->editor) return;
         const auto id = games.empty() ? std::wstring{} : games[selected].id;
         load();
         auto game = std::find_if(games.begin(), games.end(), [&](const Game& item) { return item.id == id; });
         if (game != games.end()) selected = static_cast<size_t>(game - games.begin());
         showGames(); showGame();
+    }
+    void openWorkshopEditor() {
+        if (games.empty()) return;
+        try {
+            const auto current = readSelectedCatalog();
+            if (current.layout.empty() || current.layout != games[selected].layout)
+                throw LocalizedError("windows.errors.the_indexed_layout_changed_refresh_games_to_continue");
+            workshopEditor->open(current, root);
+        } catch (const std::exception& error) {
+            if (status) status.Text(formatLocalized(appText("workshop.load_failed"), {{L"error", displayError(error)}}));
+        }
     }
     void showGame() {
         ++validationGeneration;
@@ -386,6 +404,9 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         watcher.reset();
         content.Children().Clear();
         if (games.empty()) {
+            workshopEditor->clearEditorPreview();
+            workshopEditor->editor.reset();
+            updateSidebarLock();
             const std::wstring emptyMessage = root.empty() ? (packaged ? appText("windows.main.no_workspace_selected_open_settings_to_create_or_select") : appText("windows.main.no_workspace_found_this_development_build_needs_the_ret"))
                                                            : appText("windows.main.no_games_are_registered_in_this_workspace");
             content.Children().Append(label(!catalogError.empty() ? catalogError : (!startupWarning.empty() ? startupWarning : emptyMessage), 18));
@@ -393,6 +414,10 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             return;
         }
         auto g = games[selected];
+        if (workshopEditor->editor && (workshopEditor->editor->context.profile != to_string(g.id) ||
+            workshopEditor->editor->context.workspace != root || workshopEditor->editor->context.layout != g.layout))
+            { workshopEditor->clearEditorPreview(); workshopEditor->editor.reset(); }
+        updateSidebarLock();
         std::wstring selectedError;
         if (!g.layout.empty()) {
             try {
@@ -405,11 +430,20 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             }
         }
         Grid heading; heading.ColumnSpacing(16); ColumnDefinition titleColumn, systemColumn;
-        titleColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); systemColumn.Width(GridLengthHelper::Auto());
+        titleColumn.Width(GridLengthHelper::Auto()); systemColumn.Width(GridLengthHelper::Auto());
         heading.ColumnDefinitions().Append(titleColumn); heading.ColumnDefinitions().Append(systemColumn);
         auto title = label(g.title, 32); title.FontWeight(Windows::UI::Text::FontWeights::SemiBold()); heading.Children().Append(title);
-        auto system = label(g.system, 14); system.VerticalAlignment(VerticalAlignment::Center); Grid::SetColumn(system, 1); heading.Children().Append(system); content.Children().Append(heading);
-        content.Children().Append(label(appText("ui.design_preview_and_validate_this_games_panel"), 16));
+        auto system = label(g.system, 16); system.VerticalAlignment(VerticalAlignment::Center); Grid::SetColumn(system, 1); heading.Children().Append(system); content.Children().Append(heading);
+        auto weakTitle=make_weak(title); auto weakSystem=make_weak(system);
+        heading.SizeChanged([weakTitle,weakSystem](auto&&,SizeChangedEventArgs const& args) {
+            if(auto title=weakTitle.get()) if(auto system=weakSystem.get())
+                title.MaxWidth(std::max(0.0,static_cast<double>(args.NewSize().Width)-system.ActualWidth()-16.0));
+        });
+        ContentControl editorActions{nullptr};
+        if (workshopEditor->editor) {
+            editorActions=ContentControl(); editorActions.HorizontalContentAlignment(HorizontalAlignment::Stretch);
+            content.Children().Append(editorActions);
+        } else content.Children().Append(label(appText("ui.design_preview_and_validate_this_games_panel"), 16));
 
         gameAttention = InfoBar();
         gameAttention.Title(appText("ui.some_features_need_attention"));
@@ -437,9 +471,34 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         const bool gameTesting = updateGameAttention(g, g.gameTesting, selectedError);
         if (!selectedError.empty() || g.layout.empty()) return;
         const auto card = makeWorkshopCard(g, workshopScale, Resources(), appText,
-            [this] { launch(); }, [this](int scale) { workshopScale = scale; });
+            [this] { launch(); }, [this] { openWorkshopEditor(); }, [this](int scale) { workshopScale = scale; });
         validationWarning = card.validationWarning; validation = card.validation;
-        auto run = card.run; content.Children().Append(card.frame);
+        auto run = card.run;
+        if (workshopEditor->editor) card.frame.Visibility(Visibility::Collapsed);
+        content.Children().Append(card.frame);
+        if (workshopEditor->editor) {
+            auto editor = retro_canvas::windows::workshop::makeEditorView(*workshopEditor->editor, appText,
+                [this] { if (workshopEditor->discardEditorDraft()) { workshopEditor->clearEditorPreview(); workshopEditor->editor.reset(); showGame(); } },
+                [this] { launch(); },
+                [this] { workshopEditor->saveEditorLayout(); },
+                [this](auto tab) { if (workshopEditor->editor) { workshopEditor->editor->tab = tab; workshopEditor->updateEditorSelection(); if(tab==companion::workshop::editor::ItemList::images) workshopEditor->refreshEditorImages(true); } },
+                [this](auto list, auto source) { if (workshopEditor->editor) { workshopEditor->editor->selections[static_cast<size_t>(list)] = source; workshopEditor->updateEditorSelection(); } },
+                [this](auto source, int x, int y) { return workshopEditor->changeEditorPosition(source,x,y); },
+                [this](auto source, const std::string& value) { return workshopEditor->changeEditorText(source,value); },
+                [this](const std::string& name) { workshopEditor->addEditorComponent(name); },
+                [this](auto source) { workshopEditor->removeEditorItem(source); },
+                [this](auto source, std::size_t destination) { workshopEditor->moveEditorItem(source,destination); },
+                [this](const std::string& value) { workshopEditor->addEditorEntry(companion::workshop::editor::ItemList::texts,value); },
+                [this](const std::string& value) { workshopEditor->addEditorEntry(companion::workshop::editor::ItemList::images,value); },
+                [this] { workshopEditor->refreshEditorImages(true); },
+                [this](auto source,const std::string& value) { return workshopEditor->changeEditorImage(source,value); });
+            ScrollViewer actionScroll; actionScroll.HorizontalContentAlignment(HorizontalAlignment::Stretch); actionScroll.HorizontalScrollMode(ScrollMode::Auto);
+            actionScroll.HorizontalScrollBarVisibility(ScrollBarVisibility::Auto);
+            actionScroll.VerticalScrollMode(ScrollMode::Disabled); actionScroll.VerticalScrollBarVisibility(ScrollBarVisibility::Disabled);
+            actionScroll.Content(editor.actions); editorActions.Content(actionScroll);
+            workshopEditor->bindView(editor);
+            content.Children().Append(editor.frame);
+        }
         StackPanel monitorRow; monitorRow.Spacing(8);
         monitorStatus = label(L"", 13); monitorStatus.Visibility(Visibility::Collapsed); monitorRow.Children().Append(monitorStatus);
         retryValidation = button(appText("windows.main.retry_validation")); retryValidation.Visibility(Visibility::Collapsed);
@@ -757,6 +816,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         }
     }
     void showSettings() {
+        if (workshopEditor->editor) return;
         try {
             auto weak = get_weak();
             showAppSettings(window, settingsFile(), envPath(L"USERPROFILE"),
@@ -778,6 +838,9 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         }
     }
     void updateWorkspace() {
+        const bool hadDraft = workshopEditor->editor && workshopEditor->editor->dirty;
+        if (!workshopEditor->discardEditorDraft()) return;
+        if (hadDraft) showGame();
         bool updated = false;
         try {
             updated = workspaceActions().updateManually(root);
@@ -816,9 +879,22 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         gameAttention.IsOpen(!attention.message.empty());
         return attention.ready;
     }
+    void updateSidebarLock() {
+        const bool enabled = !workshopEditor->editor;
+        if (sidebarRefresh) sidebarRefresh.IsEnabled(enabled && !root.empty());
+        if (filter) filter.IsEnabled(enabled);
+        if (!navigation) return;
+        for (const auto& entry : navigation.MenuItems()) {
+            if (auto item = entry.try_as<NavigationViewItem>()) item.IsEnabled(enabled);
+        }
+        for (const auto& entry : navigation.FooterMenuItems()) {
+            if (auto item = entry.try_as<NavigationViewItem>()) item.IsEnabled(enabled);
+        }
+    }
     void showGames() {
         updatingNavigation = true;
         populateGameNavigation(navigation, games, selected, filter.SelectedIndex(), Resources(), appText);
+        updateSidebarLock();
         updatingNavigation = false;
     }
     void OnLaunched(LaunchActivatedEventArgs const&) {
@@ -842,6 +918,11 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             if (!root.empty()) load();
         }
         window = Window(); window.Title(appText("windows.main.retro_canvas_command_center_development_preview"));
+        auto editorOwner=get_weak();
+        workshopEditor=std::make_shared<retro_canvas::windows::workshop::EditorController>(window.DispatcherQueue(), appText, displayError,
+            [editorOwner] { if (auto self=editorOwner.get()) return self->cliPath(); return fs::path{}; },
+            [editorOwner]() -> std::optional<Game> { if (auto self=editorOwner.get(); self && !self->games.empty()) return self->games[self->selected]; return {}; },
+            [editorOwner] { if (auto self=editorOwner.get()) self->showGame(); });
         // Match the reference window in effective pixels while fitting smaller displays.
         HWND hwnd{}; check_hresult(window.as<IWindowNative>()->get_WindowHandle(&hwnd));
         const auto dpi = GetDpiForWindow(hwnd);
@@ -860,11 +941,11 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         sidebarHeader.ColumnDefinitions().Append(sidebarTitleColumn); sidebarHeader.ColumnDefinitions().Append(sidebarRefreshColumn);
         auto sidebarTitle = label(appText("ui.games"), 12); sidebarTitle.Margin(Thickness{12,0,0,0}); sidebarTitle.VerticalAlignment(VerticalAlignment::Center);
         sidebarTitle.FontWeight(Windows::UI::Text::FontWeights::SemiBold()); sidebarHeader.Children().Append(sidebarTitle);
-        Button refresh; refresh.Content(SymbolIcon(Symbol::Refresh)); refresh.Style(Resources().Lookup(box_value(L"SubtleButtonStyle")).as<Style>());
-        refresh.IsEnabled(!root.empty()); refresh.Click([this](auto&&, auto&&) { refreshGames(); });
-        Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(refresh, appText("ui.refresh_games"));
-        ToolTipService::SetToolTip(refresh, box_value(appText("ui.refresh_games")));
-        Grid::SetColumn(refresh, 1); sidebarHeader.Children().Append(refresh); navigation.PaneHeader(sidebarHeader);
+        sidebarRefresh = Button(); sidebarRefresh.Content(SymbolIcon(Symbol::Refresh)); sidebarRefresh.Style(Resources().Lookup(box_value(L"SubtleButtonStyle")).as<Style>());
+        sidebarRefresh.IsEnabled(!root.empty()); sidebarRefresh.Click([this](auto&&, auto&&) { refreshGames(); });
+        Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(sidebarRefresh, appText("ui.refresh_games"));
+        ToolTipService::SetToolTip(sidebarRefresh, box_value(appText("ui.refresh_games")));
+        Grid::SetColumn(sidebarRefresh, 1); sidebarHeader.Children().Append(sidebarRefresh); navigation.PaneHeader(sidebarHeader);
         filter = ComboBox(); filter.Items().Append(box_value(appText("ui.all_systems"))); filter.Items().Append(box_value(L"GBA")); filter.Items().Append(box_value(L"SNES")); filter.SelectedIndex(0);
         filter.MinWidth(160); filter.HorizontalAlignment(HorizontalAlignment::Left);
         Microsoft::UI::Xaml::Automation::AutomationProperties::SetName(filter, appText("windows.main.filter_games_by_system"));
@@ -886,7 +967,10 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             auto item = args.SelectedItem().try_as<NavigationViewItem>();
             if (!item || !item.Tag()) return;
             auto index = unbox_value<uint32_t>(item.Tag());
-            if (index < games.size() && selected != index) { selected = index; showGame(); }
+            if (index < games.size() && selected != index) {
+                if (workshopEditor->editor) { showGames(); return; }
+                selected = index; showGame();
+            }
         });
         FontIcon systemsIcon; systemsIcon.Glyph(L"\uE71D");
         NavigationViewItem systems; systems.Icon(systemsIcon); systems.Content(filter); systems.SelectsOnInvoked(false);
@@ -915,6 +999,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         } else {
             navigation.IsPaneToggleButtonVisible(true); window.Content(layout);
         }
+        window.AppWindow().Closing([this](auto&&, auto const& args) { if (!workshopEditor->discardEditorDraft()) args.Cancel(true); });
         showGames(); showGame(); window.Activate();
     }
 };

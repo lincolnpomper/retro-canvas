@@ -56,9 +56,6 @@ struct WorkshopEditorToolbar: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            if model.isDirty {
-                Text(L("workshop.unsaved")).font(.caption).foregroundStyle(.secondary)
-            }
             Button(L("workshop.run_sample_data"), action: onOpenWindow)
                 .help(L("workshop.run_sample_data_help"))
             Button(L("ui.save"), action: model.save)

@@ -30,13 +30,13 @@ Border cardSurface() {
 }
 
 WorkshopCardControls makeWorkshopCard(const Game& game, int scale, const ResourceDictionary& resources,
-    const LocalizedText& text, const std::function<void()>& openWorkshop, const std::function<void(int)>& changeScale) {
+    const LocalizedText& text, const std::function<void()>& openWorkshop, const std::function<void()>& editLayout,
+    const std::function<void(int)>& changeScale) {
     WorkshopCardControls result;
     StackPanel card; card.Spacing(10); card.Padding(Thickness{24,24,24,24});
-    card.Children().Append(label(text("ui.workshop"), 13)); card.Children().Append(label(text("ui.preview_your_layout"), 22));
-    card.Children().Append(label(text("ui.preview_the_panel_with_simulated_data_saved_changes_appear_a")));
-    result.run = button(text("ui.open_workshop"));
-    result.run.Style(resources.Lookup(box_value(L"AccentButtonStyle")).as<Style>());
+    card.Children().Append(label(text("ui.workshop"), 13)); card.Children().Append(label(text("workshop.card_title"), 22));
+    card.Children().Append(label(text("workshop.card_description")));
+    result.run = button(text("workshop.run_sample_data"));
     result.run.Click([openWorkshop](auto&&, auto&&) { openWorkshop(); });
     result.run.IsEnabled(game.workshopReady);
     ComboBox scales; for (int i = 1; i <= 6; ++i) scales.Items().Append(box_value(std::to_wstring(i) + L"×"));
@@ -47,7 +47,11 @@ WorkshopCardControls makeWorkshopCard(const Game& game, int scale, const Resourc
     runColumn.Width(GridLengthHelper::FromValueAndType(1, GridUnitType::Star)); scaleColumn.Width(GridLengthHelper::Auto());
     actions.ColumnDefinitions().Append(runColumn); actions.ColumnDefinitions().Append(scaleColumn);
     actions.RowDefinitions().Append(RowDefinition()); actions.RowDefinitions().Append(RowDefinition());
-    result.run.HorizontalAlignment(HorizontalAlignment::Left); actions.Children().Append(result.run); Grid::SetColumn(scales, 1); actions.Children().Append(scales);
+    StackPanel buttons; buttons.Orientation(Orientation::Horizontal); buttons.Spacing(8);
+    auto edit = button(text("workshop.edit_layout")); edit.Style(resources.Lookup(box_value(L"AccentButtonStyle")).as<Style>());
+    edit.Click([editLayout](auto&&, auto&&) { editLayout(); }); buttons.Children().Append(edit);
+    result.run.HorizontalAlignment(HorizontalAlignment::Left); buttons.Children().Append(result.run);
+    actions.Children().Append(buttons); Grid::SetColumn(scales, 1); actions.Children().Append(scales);
     auto weakScale = make_weak(scales); actions.SizeChanged([weakScale](auto&&, SizeChangedEventArgs const& e) {
         if (auto scale = weakScale.get()) { bool compact = e.NewSize().Width < 260; Grid::SetColumn(scale, compact ? 0 : 1); Grid::SetRow(scale, compact ? 1 : 0); }
     });

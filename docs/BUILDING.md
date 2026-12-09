@@ -131,6 +131,20 @@ error. Native error defaults used by standalone tools are generated from the
 same catalog at CMake configure time; the localization test checks referenced
 keys and generated defaults.
 
+The Windows build also runs `scripts/check-localization.ps1`, including when
+tests are skipped. It warns about duplicate or empty entries, missing literal
+references and possibly unused keys across Windows, macOS and shared sources.
+The latter are candidates for review, since some keys are constructed at
+runtime. Run it independently with:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check-localization.ps1
+```
+
+The macOS Command Center build
+runs the same check when PowerShell (`pwsh`) is installed; otherwise it warns
+that the check was skipped. These advisory warnings do not block the build.
+
 Use `-Clean` to remove `build/native` before building, or `-CleanOnly` to
 remove it and exit without requiring the toolchains. Close the app and any
 running tests first. This removes native and WinUI builds, development packages,
