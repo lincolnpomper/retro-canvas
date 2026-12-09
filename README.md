@@ -16,7 +16,7 @@ executable. Different themes created by designers and developers are planned.
 | Platform | What you can do |
 | --- | --- |
 | macOS | Design layouts visually, preview them, test games, and deploy to the console. |
-| Windows | Preview layouts, edit their files, and test games. The visual layout editor is planned. |
+| Windows | Design layouts visually, preview them, test games, and deploy to the console. |
 | RG DS Plus with Rocknix| Play supported games with live Canvas data on the second screen. |
 | Android handhelds | Planned. |
 
@@ -35,9 +35,8 @@ Then choose the path that fits your work:
 ### Designers and artists
 
 Select a game and use Workshop to preview its Canvas with sample data, without
-starting RetroArch. On macOS, **Edit Layout** provides a visual editor. On Windows,
-edit the layout and image files and preview the result in Workshop; a visual
-editor is planned. Start with the [Workshop guide](docs/WORKSHOP.md), the
+starting RetroArch. On macOS and Windows, **Edit Layout** provides a visual editor
+for components, text, and images. Start with the [Workshop guide](docs/WORKSHOP.md), the
 [component guide](docs/COMPONENTS.md), and the
 [design and art issues](https://github.com/lincolnpomper/retro-canvas/labels/design%20%2F%20art).
 
@@ -74,11 +73,10 @@ artwork and possible future local extraction.
 
 ## Command Center
 
-The native macOS [Retro Canvas Command Center](docs/MACOS.md) provides
-access to the Workshop, layout validation, game testing, and development tools.
-The [Windows Command Center](docs/WINDOWS.md) is a working
-C++/WinUI development preview with game browsing, layout validation, and Workshop
-launching.
+The native [macOS](docs/MACOS.md) and [Windows](docs/WINDOWS.md) Command Center
+apps provide the same core workflows for Workshop editing and previews, layout
+validation, game testing, console deployment, and development tools, using
+controls suited to each platform.
 
 ## Designing layouts
 

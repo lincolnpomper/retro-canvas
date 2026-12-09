@@ -1,18 +1,17 @@
 # Workshop editor: shared core and visual editing roadmap
 
-Status: future work and proposed architecture, not an implemented feature set.
+Status: the native editors are available on macOS and Windows. This document
+describes future work and proposed architecture beyond their current features.
 
 ## Progress and next candidates
 
-The macOS editor now has compact stable names, name-only list rows, a fixed
-230-point list with count-free tabs, vertical X/Y controls, and a fixed game
-header with editing actions. Duplicate components are blocked across the whole
-layout. Decorative PNGs are selected by filename from `images/decorations/`;
-component artwork is organized separately in `images/components/`.
-These changes do not imply that the Windows editor has feature parity.
+Both editors provide compact names, item lists, position controls, preview and
+editing actions. Duplicate components are blocked across the whole layout.
+Decorative PNGs are selected from `images/decorations/`; component artwork is
+organized separately in `images/components/`. Native presentation differs by
+platform.
 
-Keyboard movement is tracked in [issue #16](https://github.com/lincolnpomper/retro-canvas/issues/16),
-and the Windows visual editor in [issue #15](https://github.com/lincolnpomper/retro-canvas/issues/15).
+Keyboard movement is tracked in [issue #16](https://github.com/lincolnpomper/retro-canvas/issues/16).
 
 User-resizable columns, click-to-select on the canvas, and dragging remain
 explicitly deferred. Undo/redo is also future work, preferably built on the

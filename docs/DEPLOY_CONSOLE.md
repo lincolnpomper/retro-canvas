@@ -29,7 +29,9 @@ IP address; accept the host key on the first connection. Use that same SSH
 destination with `--host`. The console needs the matching ROM and mGBA or Snes9x core. ROMs
 are not transferred or stored in this project. An optional local test save can
 be copied to the console during deployment. The `--rom` path is the
-full path to the existing ROM on the console. Windows deployment has not been tested on Windows.
+full path to the existing ROM on the console. This legacy Python workflow has
+not been validated on Windows; the native deployment path above has been tested
+from Windows.
 
 From the project root on macOS:
 

@@ -29,7 +29,7 @@ F5 reloads manually. Workshop zoom defaults to 1× and accepts integer values
 from 1× to 6×. Zoom changes the entire preview, not layout coordinates or PNG
 dimensions.
 
-## Edit a layout in the Command Center (macOS)
+## Edit a layout in the Command Center
 
 **Edit Layout** on the selected game opens an inline editor instead of a
 window. The **In this layout** panel has three tabs:
@@ -73,17 +73,10 @@ Existing personal workspaces are not moved automatically: back up custom layouts
 and artwork before accepting a managed workspace update. In a manually maintained
 workspace, move assets and update their JSON references together, or keep the old
 component paths and create `images/decorations/` for new decorative art.
-The game's title remains above the Workshop card rather than being repeated
-inside its editing header. Automatic integer zoom and Game tools remain available.
-The Command Center opens without automatically selecting a game, showing its
-title and a short selection hint in the empty detail area instead of a persistent
-window title. The selected game's name and small system label share a fixed
-header above the scrollable content. While editing, that same row contains
-Run with Sample Data, Save and Close, and the introductory help text is hidden.
-The actions remain visible even when viewing Game tools.
-The inspector keeps X/Y in separate rows, leaving room below for future controls.
-The item list has a fixed 230-point width and tabs without item counts, leaving
-more horizontal space for the canvas preview as the window grows.
+The game's title and system remain above the editor. Automatic integer zoom
+and Game tools remain available while editing. The introductory help text is
+hidden and the Run with Sample Data, Save and Close actions appear above the
+editing area. Their placement follows the conventions of each platform.
 
 Select an item to edit it in the inspector. X and Y are pixels on the 320×240 screen; use the
 arrows or the ↑/↓ keys. An axis centered by an image's `align` is fixed.
@@ -93,7 +86,8 @@ start at 0, 0 at the top level.
 
 The preview is a native rendering that matches the game panel closely, with simulated data;
 the selected item is outlined. **Run with Sample Data** starts the real Canvas renderer
-with integer zoom. **Save** (⌘S) writes `layout.json` once the preview shows your latest change.
+with integer zoom. **Save** writes `layout.json` once the preview shows your latest change
+(on macOS, ⌘S also saves).
 It refuses to overwrite a file changed on disk since the editor opened. Validation issues for
 the saved layout appear above the editor. Closing with unsaved edits asks for confirmation.
 Saving rewrites the file with two-space indentation; key order and number spelling are preserved.

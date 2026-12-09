@@ -27,9 +27,8 @@ need help getting started, open a GitHub issue to discuss it.
 ## Designers and artists
 
 The Workshop uses simulated game data to preview your work without starting
-RetroArch. Open a game in the Command Center and start the
-Workshop. On macOS, **Edit Layout** provides a visual editor; on Windows, edit
-the layout files and use the Workshop to preview them.
+RetroArch. Open a game in the Command Center and use **Edit Layout** on macOS
+or Windows to edit its layout, or run Workshop to preview the real Canvas.
 
 See the [Workshop guide](docs/WORKSHOP.md) for the workflow and the
 [component guide](docs/COMPONENTS.md) for layout and image requirements.
