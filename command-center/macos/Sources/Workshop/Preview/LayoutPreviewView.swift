@@ -26,7 +26,7 @@ struct LayoutPreviewView: View {
                     .frame(width: proxy.size.width, height: proxy.size.height)
             }
         }
-        .background(Color.black)
+        .background(.quaternary)
     }
 
     static func integerScale(for image: CGImage, in size: CGSize) -> Int {

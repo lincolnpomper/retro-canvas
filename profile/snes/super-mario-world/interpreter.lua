@@ -1,7 +1,7 @@
 -- Interpret the supplied read-only snapshot. State 1 is shrinking after damage,
--- state 2 is mushroom growth, and state 9 is death. Unknown transitions clear data.
+-- states 2, 3 and 4 are mushroom, cape and flower growth; state 9 is death.
 return function(v, emulator_state)
-    if v.mode ~= 20 or v.intro ~= 0 or (v.player_state ~= 0 and v.player_state ~= 1 and v.player_state ~= 2) then
+    if v.mode ~= 20 or v.intro ~= 0 or (v.player_state ~= 0 and v.player_state ~= 1 and v.player_state ~= 2 and v.player_state ~= 3 and v.player_state ~= 4 and v.player_state ~= 9) then
         return "WAITING", nil
     end
     if v.character > 1 or v.pause > 1 or v.lives_raw > 98 or v.coins > 99 or

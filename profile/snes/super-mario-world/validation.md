@@ -7,7 +7,7 @@ Profile: [profile.json](profile.json). ROM SHA-1: `6b47bb75d16514b6a476aa0c73a68
   changes to the coin count.
 - Dragon Coins use WRAM `7E1422`, the game's level display counter. The value increases on collection, resets after death and restarts at one when the first coin is collected again. Emulator pause retains the count. This is not a persistent completion record.
 - The game hides its Dragon Coin indicators at five or more while the raw value can continue increasing. `7E1420` is a separate internal counter.
-- The canvas retains live values during mushroom growth (`7E0071 = 2`) and shrinking after damage (`7E0071 = 1`). Death and return to the world map clear the values.
+- Live UDP sampling retains values during mushroom growth (`7E0071 = 2`) and flower growth (`7E0071 = 4`), including when the state changes during a sample. Cape growth uses state `3`, observed in gameplay; its corrected handling is covered by automated tests. Shrinking after damage uses state `1`. Retaining data during death (`7E0071 = 9`) and clearing it on return to the world map are covered by automated tests; live death validation is pending.
 - Unknown transitions clear the panel.
 
 ## Pending validation: score

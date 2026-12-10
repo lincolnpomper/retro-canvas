@@ -19,6 +19,8 @@ struct Fixture : Reader {
     Json profile;
     std::map<uint32_t,uint8_t> memory;
     int polls=0, reads=0; bool changed=false, corrupt=false, fail=false, room_change=false, header_wrong=false, door_during_read=false, unit_change=false, pointer_change=false;
+    int mario_state_during_read = -1;
+    bool mario_level_during_read = false;
     std::string state="PLAYING", crc, identity_override; bool trusted=true;
     explicit Fixture(Json p) : profile(std::move(p)), crc(profile.at("crc32")) {
         if (profile.at("id")=="gba-fire-emblem-sacred-stones") {
@@ -69,6 +71,10 @@ struct Fixture : Reader {
     std::string session_profile() const override { return trusted ? profile.at("id").get<std::string>() : std::string{}; }
     Blocks regions(const Regions& ranges) override {
         if (fail) throw ProtocolError("timeout");
+        if (mario_state_during_read >= 0 && ++reads == 2) {
+            set("player_state", mario_state_during_read);
+            if (mario_level_during_read) set("level", 9);
+        }
         if (unit_change && ++reads==5) set_unit("index",3);
         if (pointer_change && ++reads==6) set("active_unit",0);
         if ((room_change || door_during_read) && ++reads==3) {
@@ -373,7 +379,22 @@ int main() {
         f.set("mode",20); f.set("intro",1); check(collect(f,profiles).values.empty(),"Mario intro rejected"); f.set("intro",0);
         f.set("player_state",1); sample=collect(f,profiles); check(sample.state=="LIVE" && sample.values.at("coins")==12,"shrinking after damage keeps live values");
         f.set("player_state",2); sample=collect(f,profiles); check(sample.state=="LIVE" && sample.values.at("coins")==12,"growth keeps live values");
-        f.set("player_state",9); check(collect(f,profiles).values.empty(),"Mario dying rejected"); f.set("player_state",0);
+        f.set("player_state",3); sample=collect(f,profiles); check(sample.state=="LIVE" && sample.values.at("coins")==12,"cape growth keeps live values");
+        f.set("player_state",4); sample=collect(f,profiles); check(sample.state=="LIVE" && sample.values.at("coins")==12,"flower growth keeps live values");
+        f.set("player_state",9); sample=collect(f,profiles); check(sample.state=="LIVE" && sample.values.at("coins")==12,"Mario death keeps live values");
+        f.set("mode",14); check(collect(f,profiles).values.empty(),"Mario overworld clears values after death");
+        f.set("mode",20); f.set("player_state",0);
+        for (int next : {1, 2, 3, 4, 9}) {
+            Fixture changing(profile); TransitionRetainer retainer;
+            auto now = std::chrono::steady_clock::now();
+            retainer.apply(collect(changing, profiles), now);
+            changing.reads = 0; changing.mario_state_during_read = next;
+            auto held = retainer.apply(collect(changing, profiles), now);
+            check(held.state == "TRANSITION" && held.values.at("coins") == 12, "Mario transformation retains verified sample");
+            check(retainer.apply(collect(changing, profiles), now).state == "LIVE", "Mario transformation resumes live samples");
+        }
+        Fixture changing_level(profile); changing_level.mario_state_during_read = 2; changing_level.mario_level_during_read = true;
+        check(collect(changing_level, profiles).state == "WAITING", "Mario level change during transformation never retains data");
         for (const auto& [key,value] : Values{{"coins",100},{"lives_raw",255},{"timer_ones",10},{"powerup",4},{"item_box",5},{"character",2},{"pause",2},{"mario_score_hi",255}}) {
             Fixture bad(profile); bad.set(key,static_cast<int>(value)); check(collect(bad,profiles).values.empty(),"invalid Mario HUD data rejected");
         }

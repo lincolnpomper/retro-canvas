@@ -209,6 +209,21 @@ Sample collect(Reader &reader, const std::vector<Json> &profiles) {
                 // Ask the profile whether either guarded state is a known transition.
                 // Never publish data from an inconsistent snapshot.
                 bool hold = false;
+                if (profile->contains("guard_transition")) {
+                    const auto &transition = profile->at("guard_transition");
+                    const auto field = transition.at("field").get<std::string>();
+                    hold = before.count(field) && after.count(field) && values.count(field);
+                    for (const auto &[key, value] : before) {
+                        if (key == field) {
+                            for (auto observed : {value, values.at(key), after.at(key)})
+                                if (std::find(transition.at("values").begin(), transition.at("values").end(), observed) == transition.at("values").end()) hold = false;
+                        } else if (after.at(key) != value || values.at(key) != value) {
+                            hold = false;
+                        }
+                    }
+                    for (auto it = transition.at("requires").begin(); it != transition.at("requires").end(); ++it)
+                        if (!before.count(it.key()) || before.at(it.key()) != it.value().get<int64_t>()) hold = false;
+                }
                 for (const auto *guarded : {&before, &after}) {
                     try {
                         if (interpret_script(profile->at("_interpreter_path"), *guarded, status).state == "HOLD")
