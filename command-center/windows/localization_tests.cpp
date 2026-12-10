@@ -1,4 +1,5 @@
 #include "localization.hpp"
+#include "localization_references.hpp"
 #include "layout_validation.hpp"
 #include <fstream>
 #include <filesystem>
@@ -63,7 +64,12 @@ int main(int argc, char **argv) {
                 throw std::runtime_error("Generated default error catalog is out of date: " +
                                          item.key());
         }
-        const std::regex reference(R"regex((?:appText|text|LocalizedError)\(\s*"([^"]+)")regex");
+        const auto references =
+            localizationReferences("appText(\"windows.example_\"\n \"key\")\ntext(\"ui.save\")\n"
+                                   "LocalizedError(\"windows.errors.missing\")");
+        if (references !=
+            std::vector<std::string>{"windows.example_key", "ui.save", "windows.errors.missing"})
+            throw std::runtime_error("Localization reference parsing failed.");
         for (const auto &entry : std::filesystem::recursive_directory_iterator(argv[2])) {
             if (!entry.is_regular_file() ||
                 (entry.path().extension() != ".cpp" && entry.path().extension() != ".hpp") ||
@@ -74,9 +80,7 @@ int main(int argc, char **argv) {
                 throw std::runtime_error("Cannot read localization source file.");
             const std::string content((std::istreambuf_iterator<char>(source)),
                                       std::istreambuf_iterator<char>());
-            for (std::sregex_iterator match(content.begin(), content.end(), reference), end;
-                 match != end; ++match) {
-                const auto key = (*match)[1].str();
+            for (const auto &key : localizationReferences(content)) {
                 if (!catalog.contains(key) || !catalog.at(key).is_string() ||
                     catalog.at(key).get<std::string>().empty())
                     throw std::runtime_error("Missing localization: " + key);

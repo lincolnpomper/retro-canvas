@@ -56,6 +56,10 @@ try {
         foreach ($file in $files) {
             $count++
             $source = [IO.File]::ReadAllText($file.FullName, [Text.Encoding]::UTF8)
+            if ($file.Extension -in '.cpp','.hpp','.h','.c','.m','.mm') {
+                # C/C++ concatenates adjacent string literals at compile time.
+                $source = [regex]::Replace($source, '(?<=[A-Za-z0-9_.-])"\s*"(?=[A-Za-z0-9_.-])', '')
+            }
             foreach ($match in [regex]::Matches($source, '"([A-Za-z][A-Za-z0-9_.-]+)"')) { [void]$literals.Add($match.Groups[1].Value) }
             foreach ($match in [regex]::Matches($source, '\b(?:appText|text|LocalizedError|L)\(\s*"([A-Za-z][A-Za-z0-9_.-]+)"')) {
                 $key = $match.Groups[1].Value
