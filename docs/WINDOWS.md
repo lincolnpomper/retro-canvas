@@ -1,8 +1,8 @@
 # Retro Canvas on Windows
 
-The Windows Command Center lets you manage games, preview layouts in Workshop,
-edit their files, and test games with RetroArch. A visual layout editor is
-planned. See the [Command Center guide](COMMAND_CENTER.md) for the shared
+The Windows Command Center lets you manage games, edit and preview layouts in
+Workshop, test games with RetroArch, and deploy to a console. See the
+[Command Center guide](COMMAND_CENTER.md) for the shared
 workflow.
 
 ## Requirements
@@ -44,12 +44,12 @@ RetroArch and screenshots.
 
 ## Use the app
 
-Select a game and open Workshop to preview its layout with sample data. Use
-**Open Files** to edit the layout and images; the visual editor is planned.
+Select a game and use **Edit Layout** to edit its components, texts and images.
+Use **Run with Sample Data** to open the Canvas preview without RetroArch, or
+**Open Files** to edit the game's files directly.
 **Test with game** starts RetroArch and the Canvas using a compatible ROM and an
-optional save. See the [Workshop guide](WORKSHOP.md) and
-[Windows feature matrix](../command-center/WINDOWS_PROGRESS.md#comparison-with-macos)
-for details. To deploy to a console, choose **Deploy to console**, enter its SSH
+optional save. See the [Workshop guide](WORKSHOP.md) for details. To deploy to a
+console, choose **Deploy to console**, enter its SSH
 host and the absolute console paths to the ROM and optional save. The Windows
 computer must already trust the console's SSH host key and authenticate without
 a password. Development builds require the three `build/rocknix` executables;

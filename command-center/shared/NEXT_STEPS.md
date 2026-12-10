@@ -15,9 +15,8 @@ linking SwiftUI directly to C++.
 
 ## ROCKNIX deployment
 
-Windows deployment is tracked in [issue #14](https://github.com/lincolnpomper/retro-canvas/issues/14).
-Console ROM and save discovery is tracked separately in
-[issue #13](https://github.com/lincolnpomper/retro-canvas/issues/13).
+Both apps provide console deployment. See [console deployment](../../docs/DEPLOY_CONSOLE.md)
+for the current workflow and requirements.
 
 ## ROM verification on Windows
 

@@ -1,14 +1,14 @@
 # Windows Workshop editor
 
-This directory contains the early structure for the inline Windows Workshop
-editor. **Edit Layout** opens an inline surface for the selected game. Unsaved
-position changes require confirmation before discarding them.
+This directory contains the inline Windows Workshop editor. **Edit Layout**
+opens an inline surface for the selected game. Unsaved changes require
+confirmation before discarding them.
 The original Workshop window and Game tools remain available. The editor has
 an integer-scaled preview rendered separately from Canvas, using the same resolved
-render-list contract as the Mac editor. Position and existing fixed-text changes
-refresh the preview from a temporary draft and can be saved after successful
-preview. The component catalog supports adding unused components; fixed texts and
-decorative PNGs can be added and edited; selected items can be removed or reordered.
+render-list contract as the Mac editor. Changes refresh the preview from a
+temporary draft and can be saved after successful preview. The component catalog
+supports adding unused components; fixed texts and decorative PNGs can be added
+and edited; selected items can be removed or reordered.
 
 ## Responsibilities
 
@@ -50,7 +50,7 @@ the document revision it came from; stable identities need a separate design.
 - [x] Render the simulated-data preview asynchronously with adaptive integer
       scaling; discard stale results when the editor or draft changes.
 - [x] Show Components, Texts and Images, synchronize selection with the
-      read-only inspector and highlight visible items in the preview.
+      inspector and highlight visible items in the preview.
 - [x] Add the component catalog and component insertion; reject duplicates
       throughout the layout, including containers.
 - [x] Complete fixed text support: existing fixed texts can be edited using

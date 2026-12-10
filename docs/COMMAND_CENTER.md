@@ -22,9 +22,8 @@ to check again after deferring an update.
 ## Design and test
 
 Select a game to view its layout and available tools. Workshop shows the layout
-with simulated data without starting RetroArch. The macOS app also provides a
-visual layout editor; on Windows, edit the game files and preview them in
-Workshop. The [Workshop guide](WORKSHOP.md) explains the layout and image
+with simulated data without starting RetroArch. Both apps provide **Edit Layout**
+to edit components, text and images. The [Workshop guide](WORKSHOP.md) explains the layout and image
 workflow, and the [component guide](COMPONENTS.md) covers layout
 syntax and sizing.
 

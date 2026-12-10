@@ -1,8 +1,8 @@
 # Retro Canvas
 
-**Your favorite games, with a little more room to make them your own.** Retro
-Canvas brings useful game information to a second screen called the *Canvas*—a
-space for custom artwork.
+**Your favorite games, with a little more room to make them your own.** Your
+second screen becomes the *Canvas*: a place for useful game information and
+artwork made your way.
 
 A **C++17 + SDL2** companion for RetroArch games. RetroArch runs the game while
 the Canvas displays information in real time using data read from the game's
@@ -16,7 +16,7 @@ executable. Different themes created by designers and developers are planned.
 | Platform | What you can do |
 | --- | --- |
 | macOS | Design layouts visually, preview them, test games, and deploy to the console. |
-| Windows | Preview layouts, edit their files, and test games. The visual layout editor is planned. |
+| Windows | Design layouts visually, preview them, test games, and deploy to the console. |
 | RG DS Plus with Rocknix| Play supported games with live Canvas data on the second screen. |
 | Android handhelds | Planned. |
 
@@ -25,25 +25,41 @@ compatible Android handhelds with second screen, RetroArch with supported game c
 
 ## Getting started
 
-Set up and open the Command Center using the guide for your computer:
+Download the [Command Center for macOS or Windows](https://github.com/lincolnpomper/retro-canvas/releases).
+Installers appear on the Releases page when available. Seeing a security warning?
+Our [installation guide](docs/INSTALLING.md) explains what to expect.
 
-- **macOS:** Follow the [macOS guide](docs/MACOS.md) to build and install the app.
-- **Windows:** Follow the [Windows guide](docs/WINDOWS.md) to build and open the app.
+Then choose how you'd like to use Retro Canvas:
 
-Then choose the path that fits your work:
+### I just want to play!
+
+Pick a game, send it to your console, and give that second screen something to do!
+
+1. Open the Command Center and choose a supported game.
+2. Hit **Deploy to console**, enter your console's SSH host and the absolute
+   path to your compatible ROM on the console. Have a save you'd like to use?
+   Add its path too.
+3. Refresh your EmulationStation game list, find the game under **Ports**, and
+   jump in!
+
+Your console needs the matching RetroArch core, and your computer needs SSH key
+access to it. See [console deployment](docs/DEPLOY_CONSOLE.md) for setup, save
+behavior, and current limitations.
 
 ### Designers and artists
 
-Select a game and use Workshop to preview its Canvas with sample data, without
-starting RetroArch. On macOS, **Edit Layout** provides a visual editor. On Windows,
-edit the layout and image files and preview the result in Workshop; a visual
-editor is planned. Start with the [Workshop guide](docs/WORKSHOP.md), the
+Want to give a game a look of your own? Pick a game and open Workshop to preview
+its Canvas with sample data—no need to start RetroArch. If you'd like, you can
+also contribute your work to the project for others to see and use. On macOS
+and Windows, **Edit Layout** provides a visual editor for components, text, and
+images. Start with the [Workshop guide](docs/WORKSHOP.md), the
 [component guide](docs/COMPONENTS.md), and the
 [design and art issues](https://github.com/lincolnpomper/retro-canvas/labels/design%20%2F%20art).
 
 ### Game profile developers
 
-Game profiles define layouts, components, and game-specific data; Lua
+Want to help a game come to life on the Canvas? Game profiles define layouts,
+components, and game-specific data; Lua
 interpreters process data where needed. Start with the
 [profile interpreter guide](docs/PROFILE_INTERPRETERS.md), the existing game
 profiles below, and [memory sources](docs/MEMORY_SOURCES.md). Workshop can
@@ -52,6 +68,11 @@ compatible core, and your own compatible ROM. The Command Center checks the ROM
 against the selected game profile before launching the game.
 
 ### Application developers
+
+Set up and open the Command Center using the guide for your computer:
+
+- **macOS:** Follow the [macOS guide](docs/MACOS.md) to build and install the app.
+- **Windows:** Follow the [Windows guide](docs/WINDOWS.md) to build and open the app.
 
 The Command Center uses native macOS and Windows interfaces, while the Canvas
 runtime and shared tools use C++. See [Building and releasing](docs/BUILDING.md)
@@ -62,8 +83,9 @@ request workflow.
 
 ## Games and artwork
 
-Retro Canvas does not distribute ROMs, BIOS files, or game saves in its repository
-or installers. Users provide their own compatible game files and saves. Game
+Bring your own compatible games and saves, and Retro Canvas will take care of
+the second screen. The project does not distribute ROMs, BIOS files, or game
+saves in its repository or installers. Game
 graphics extracted from ROMs are not included in the repository or installers.
 
 The project uses original artwork for its canvas layouts and Command Center
@@ -74,16 +96,15 @@ artwork and possible future local extraction.
 
 ## Command Center
 
-The native macOS [Retro Canvas Command Center](docs/MACOS.md) provides
-access to the Workshop, layout validation, game testing, and development tools.
-The [Windows Command Center](docs/WINDOWS.md) is a working
-C++/WinUI development preview with game browsing, layout validation, and Workshop
-launching.
+The native [macOS](docs/MACOS.md) and [Windows](docs/WINDOWS.md) Command Center
+apps provide the same core workflows for Workshop editing and previews, layout
+validation, game testing, console deployment, and development tools, using
+controls suited to each platform.
 
 ## Designing layouts
 
-Use the [Workshop](docs/WORKSHOP.md) to preview layout edits with simulated game
-data, without a ROM or emulator. The [component guide](docs/COMPONENTS.md)
+Bring your ideas into the [Workshop](docs/WORKSHOP.md) and preview layout edits
+with simulated game data, without a ROM or emulator. The [component guide](docs/COMPONENTS.md)
 defines layout syntax, PNG sizing, and Canvas scaling.
 
 ## Profiles and validation

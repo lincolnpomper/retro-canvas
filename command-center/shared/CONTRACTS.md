@@ -1,6 +1,8 @@
 # Command Center shared contracts
 
-These formats describe the current macOS implementation and the boundary for a future Windows interface. Native platform adapters own file pickers, directory notifications, process management and the OS Trash/Recycle Bin. Windows has not yet been implemented or validated.
+These formats describe shared contracts used by the macOS and Windows apps.
+Native platform adapters own file pickers, directory notifications, process
+management and the OS Trash/Recycle Bin.
 
 ## CLI messages
 
@@ -34,14 +36,15 @@ a `layout` relative to `profile/`, a `sample` relative to the workspace, and
 the `missing_file` warning are also collected in `missing_files`. Missing or
 invalid resources do not omit a game; an invalid indexed path is returned as `layout: null` and
 file actions must not use it. `workshop_ready` and `live_assets_ready` describe
-file presence, not correctness. `windows_game_test` and `macos_game_test`
-describe profile metadata, not permission to launch. Layout validation and
+file presence, not correctness. `macos_game_test` describes the profile's
+macOS capability; `windows_game_test` reflects supported systems, a valid
+interpreter and a SHA-1 field. Neither is permission to launch. Layout validation and
 the platform's launch prerequisites are checked separately for the selected game.
 Windows live testing requires a supported system, ROM identity and an available interpreter.
 The core is selected by system; launch prerequisites are checked separately.
 The output of `list --json` is unchanged.
 
-Each game retains its composite ID, `initials`, ROM SHA-1 and interpreter in `profile/<system>/<game>/profile.json`. `capabilities.macos.game_test` must explicitly be true before a Mac live test is offered or launched. For a workspace profile created before `capabilities` existed, the packaged profile may supply the capability only when ID, SHA-1 and interpreter match; the user's profile is not rewritten. Explicit false or invalid capability data is not approval. Adding an interpreter alone does not claim platform validation. Future platforms must define their own capability and tests rather than infer support from the Mac setting. The Workshop can use design-only profiles without this capability.
+Each game retains its composite ID, `initials`, ROM SHA-1 and interpreter in `profile/<system>/<game>/profile.json`. `capabilities.macos.game_test` must explicitly be true before a Mac live test is offered or launched. For a workspace profile created before `capabilities` existed, the packaged profile may supply the capability only when ID, SHA-1 and interpreter match; the user's profile is not rewritten. Explicit false or invalid capability data is not approval. Windows applies its own catalog and runtime checks instead of inferring support from the Mac setting. Adding an interpreter alone does not establish platform validation. The Workshop can use design-only profiles without live-test support.
 
 ## Layout preview
 
