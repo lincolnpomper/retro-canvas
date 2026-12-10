@@ -21,10 +21,12 @@ final class WorkshopPreviewWorker: @unchecked Sendable {
     func preview(workspace: URL, profile: String, layout: URL?) async throws -> Result {
         try await withCheckedThrowingContinuation { continuation in
             queue.async { [self] in
-                continuation.resume(with: Swift.Result {
-                    let document = try loader.load(workspace: workspace, profile: profile, layout: layout)
-                    return Result(document: document, image: try renderer.render(document))
-                })
+                continuation.resume(
+                    with: Swift.Result {
+                        let document = try loader.load(
+                            workspace: workspace, profile: profile, layout: layout)
+                        return Result(document: document, image: try renderer.render(document))
+                    })
             }
         }
     }

@@ -27,7 +27,8 @@ struct LayoutDraft: Equatable {
             switch self {
             case .notAnObject: return "layout.json must contain a JSON object"
             case .listFull: return "This list already has \(LayoutDraft.maximumItems) entries"
-            case .duplicateComponent(let name): return L("workshop.component_already_added", ["name": name])
+            case .duplicateComponent(let name):
+                return L("workshop.component_already_added", ["name": name])
             }
         }
     }
@@ -64,17 +65,31 @@ struct LayoutDraft: Equatable {
         guard !entries(in: .components).contains(where: { $0.value == name }) else {
             throw DraftError.duplicateComponent(name)
         }
-        return try append(.object([.init(key: "name", value: .string(name)), .init(key: "x", value: .integer(0)), .init(key: "y", value: .integer(0))]), to: .components)
+        return try append(
+            .object([
+                .init(key: "name", value: .string(name)), .init(key: "x", value: .integer(0)),
+                .init(key: "y", value: .integer(0)),
+            ]), to: .components)
     }
 
     @discardableResult
     mutating func addText(_ text: String) throws -> Source {
-        try append(.object([.init(key: "name", value: .string(nextName(in: .texts))), .init(key: "text", value: .string(text)), .init(key: "x", value: .integer(0)), .init(key: "y", value: .integer(0))]), to: .texts)
+        try append(
+            .object([
+                .init(key: "name", value: .string(nextName(in: .texts))),
+                .init(key: "text", value: .string(text)), .init(key: "x", value: .integer(0)),
+                .init(key: "y", value: .integer(0)),
+            ]), to: .texts)
     }
 
     @discardableResult
     mutating func addImage(_ name: String) throws -> Source {
-        try append(.object([.init(key: "name", value: .string(nextName(in: .images))), .init(key: "image", value: .string(Self.fileName(forImage: name))), .init(key: "x", value: .integer(0)), .init(key: "y", value: .integer(0))]), to: .images)
+        try append(
+            .object([
+                .init(key: "name", value: .string(nextName(in: .images))),
+                .init(key: "image", value: .string(Self.fileName(forImage: name))),
+                .init(key: "x", value: .integer(0)), .init(key: "y", value: .integer(0)),
+            ]), to: .images)
     }
 
     mutating func remove(_ source: Source) {
@@ -86,7 +101,9 @@ struct LayoutDraft: Equatable {
     /// Reorders within the same root or container array, without changing coordinates.
     mutating func move(_ source: Source, to index: Int) {
         updateList(source) { items in
-            guard items.indices.contains(source.index), items.indices.contains(index), source.index != index else { return }
+            guard items.indices.contains(source.index), items.indices.contains(index),
+                source.index != index
+            else { return }
             let item = items.remove(at: source.index)
             items.insert(item, at: index)
         }
@@ -96,8 +113,12 @@ struct LayoutDraft: Equatable {
     mutating func setPosition(_ source: Source, x: Int, y: Int) {
         guard let entry = entry(at: source) else { return }
         updateItem(source) { item in
-            if entry.editsX { item["x"] = .integer(min(max(x, Self.xRange.lowerBound), Self.xRange.upperBound)) }
-            if entry.editsY { item["y"] = .integer(min(max(y, Self.yRange.lowerBound), Self.yRange.upperBound)) }
+            if entry.editsX {
+                item["x"] = .integer(min(max(x, Self.xRange.lowerBound), Self.xRange.upperBound))
+            }
+            if entry.editsY {
+                item["y"] = .integer(min(max(y, Self.yRange.lowerBound), Self.yRange.upperBound))
+            }
         }
     }
 
@@ -116,7 +137,8 @@ struct LayoutDraft: Equatable {
     }
 
     static func imageName(forFile file: String) -> String {
-        file.lowercased().hasSuffix(imageExtension) ? String(file.dropLast(imageExtension.count)) : file
+        file.lowercased().hasSuffix(imageExtension)
+            ? String(file.dropLast(imageExtension.count)) : file
     }
 
     // MARK: - Private
@@ -132,10 +154,12 @@ struct LayoutDraft: Equatable {
             }
             let prefix = list == .texts ? "text" : "image"
             let fallback = prefix + (container.map { "Group\($0 + 1)Item" } ?? "") + "\(index + 1)"
-            return Entry(source: Source(list: list, index: index, container: container), value: label,
-                         name: list == .components ? label : (item["name"]?.stringValue ?? fallback),
-                         x: item["x"]?.intValue ?? 0, y: item["y"]?.intValue ?? 0,
-                         editsX: align != "horizontal" && align != "both", editsY: align != "vertical" && align != "both")
+            return Entry(
+                source: Source(list: list, index: index, container: container), value: label,
+                name: list == .components ? label : (item["name"]?.stringValue ?? fallback),
+                x: item["x"]?.intValue ?? 0, y: item["y"]?.intValue ?? 0,
+                editsX: align != "horizontal" && align != "both",
+                editsY: align != "vertical" && align != "both")
         }
     }
 
@@ -170,8 +194,10 @@ struct LayoutDraft: Equatable {
             root[key] = .array(items)
             return
         }
-        guard var containers = root["containers"]?.arrayValue, containers.indices.contains(container),
-              var items = containers[container][key]?.arrayValue else { return }
+        guard var containers = root["containers"]?.arrayValue,
+            containers.indices.contains(container),
+            var items = containers[container][key]?.arrayValue
+        else { return }
         change(&items)
         containers[container][key] = .array(items)
         root["containers"] = .array(containers)

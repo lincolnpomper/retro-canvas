@@ -41,7 +41,11 @@ struct LayoutPreviewDocument: Decodable, Equatable {
     }
 
     struct Element: Decodable, Equatable {
-        enum Kind: String, Decodable { case text, image, imageBar = "image_bar", stateImage = "state_image" }
+        enum Kind: String, Decodable {
+            case text, image
+            case imageBar = "image_bar"
+            case stateImage = "state_image"
+        }
         let id: String
         let type: Kind
         let x: Int
@@ -91,7 +95,8 @@ enum LayoutPreviewError: Error, Equatable, CustomStringConvertible {
     var description: String {
         switch self {
         case .missingExecutable: return "retro-canvas-cli was not found"
-        case .unsupportedVersion(let version): return "Unsupported layout preview version \(version)"
+        case .unsupportedVersion(let version):
+            return "Unsupported layout preview version \(version)"
         case .commandFailed(let message): return message
         case .unreadableImage(let path): return "Could not read image \(path)"
         }

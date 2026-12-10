@@ -39,13 +39,17 @@ final class WorkshopEditorModel: ObservableObject {
     private var generation = 0
     private var pendingPreview: Task<Void, Never>?
 
-    init(gameName: String, workspace: URL, profile: String, layoutFile: URL, loader: LayoutPreviewLoader = LayoutPreviewLoader()) {
+    init(
+        gameName: String, workspace: URL, profile: String, layoutFile: URL,
+        loader: LayoutPreviewLoader = LayoutPreviewLoader()
+    ) {
         self.gameName = gameName
         self.workspace = workspace
         self.profile = profile
         self.layoutFile = layoutFile
         worker = WorkshopPreviewWorker(loader: loader)
-        draftDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("RetroCanvasWorkshop-\(UUID().uuidString)", isDirectory: true)
+        draftDirectory = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "RetroCanvasWorkshop-\(UUID().uuidString)", isDirectory: true)
     }
 
     // MARK: - Lifecycle
@@ -102,18 +106,22 @@ final class WorkshopEditorModel: ObservableObject {
 
     func refreshImages() {
         do {
-            availableImages = try WorkshopImageCatalog.load(workspace: workspace, profile: profile, layoutFile: layoutFile)
+            availableImages = try WorkshopImageCatalog.load(
+                workspace: workspace, profile: profile, layoutFile: layoutFile)
             imageCatalogError = nil
             if !availableImages.contains(newImageName) { newImageName = "" }
         } catch {
             availableImages = []
             newImageName = ""
-            imageCatalogError = L("workshop.images_load_failed", ["error": String(describing: error)])
+            imageCatalogError = L(
+                "workshop.images_load_failed", ["error": String(describing: error)])
         }
     }
 
     var catalog: [LayoutPreviewDocument.CatalogEntry] {
-        (document?.catalog ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        (document?.catalog ?? []).sorted {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
     }
 
     func canAddComponent(_ name: String) -> Bool {
@@ -149,7 +157,10 @@ final class WorkshopEditorModel: ObservableObject {
     func addText(_ text: String) { add { try $0.addText(WorkshopInputRules.sanitizedText(text)) } }
 
     func addImage(_ name: String) {
-        guard availableImages.contains(name) else { editError = L("workshop.image_not_available"); return }
+        guard availableImages.contains(name) else {
+            editError = L("workshop.image_not_available")
+            return
+        }
         add { try $0.addImage(name) }
     }
 
@@ -162,20 +173,29 @@ final class WorkshopEditorModel: ObservableObject {
     /// original array so dragging never changes an item's coordinate system.
     func moveEntries(from offsets: IndexSet, to destination: Int) {
         let items = entries(in: tab)
-        guard offsets.count == 1, let from = offsets.first, items.indices.contains(from) else { return }
+        guard offsets.count == 1, let from = offsets.first, items.indices.contains(from) else {
+            return
+        }
         let source = items[from].source
         let group = items.indices.filter { items[$0].source.container == source.container }
         guard let first = group.first, let last = group.last,
-              destination >= first, destination <= last + 1 else { return }
+            destination >= first, destination <= last + 1
+        else { return }
         let target = destination - first - (destination > from ? 1 : 0)
         guard target != source.index else { return }
 
         func remap(_ old: LayoutDraft.Source?) -> LayoutDraft.Source? {
-            guard let old, old.list == source.list, old.container == source.container else { return old }
+            guard let old, old.list == source.list, old.container == source.container else {
+                return old
+            }
             var index = old.index
-            if index == source.index { index = target }
-            else if source.index < target && index > source.index && index <= target { index -= 1 }
-            else if source.index > target && index >= target && index < source.index { index += 1 }
+            if index == source.index {
+                index = target
+            } else if source.index < target && index > source.index && index <= target {
+                index -= 1
+            } else if source.index > target && index >= target && index < source.index {
+                index += 1
+            }
             return LayoutDraft.Source(list: old.list, index: index, container: old.container)
         }
         selections[tab] = remap(selections[tab])
@@ -191,7 +211,10 @@ final class WorkshopEditorModel: ObservableObject {
     }
 
     func setImageName(_ source: LayoutDraft.Source, name: String) {
-        guard availableImages.contains(name) else { editError = L("workshop.image_not_available"); return }
+        guard availableImages.contains(name) else {
+            editError = L("workshop.image_not_available")
+            return
+        }
         edit { $0.setImageName(source, name: name) }
     }
 
@@ -234,12 +257,14 @@ final class WorkshopEditorModel: ObservableObject {
         do {
             var layout: URL?
             if let draft {
-                try FileManager.default.createDirectory(at: draftDirectory, withIntermediateDirectories: true)
+                try FileManager.default.createDirectory(
+                    at: draftDirectory, withIntermediateDirectories: true)
                 let file = draftDirectory.appendingPathComponent("layout.json")
                 try draft.data.write(to: file, options: .atomic)
                 layout = file
             }
-            let result = try await worker.preview(workspace: workspace, profile: profile, layout: layout)
+            let result = try await worker.preview(
+                workspace: workspace, profile: profile, layout: layout)
             guard current == generation else { return }
             document = result.document
             preview = result.image

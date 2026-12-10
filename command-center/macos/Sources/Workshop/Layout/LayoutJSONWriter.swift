@@ -16,7 +16,10 @@ enum LayoutJSONWriter {
         case .number(let literal): output += literal
         case .string(let text): output += quoted(text)
         case .array(let values):
-            guard !values.isEmpty else { output += "[]"; return }
+            guard !values.isEmpty else {
+                output += "[]"
+                return
+            }
             output += "[\n"
             for (index, item) in values.enumerated() {
                 output += padding(indent + 1)
@@ -25,7 +28,10 @@ enum LayoutJSONWriter {
             }
             output += padding(indent) + "]"
         case .object(let members):
-            guard !members.isEmpty else { output += "{}"; return }
+            guard !members.isEmpty else {
+                output += "{}"
+                return
+            }
             output += "{\n"
             for (index, member) in members.enumerated() {
                 output += padding(indent + 1) + quoted(member.key) + ": "

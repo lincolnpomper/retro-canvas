@@ -14,14 +14,18 @@ struct WorkshopEditorView<Status: View>: View {
                 Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             } else {
                 if let error = model.saveError {
-                    Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(
+                        .orange)
                 }
                 status()
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: 16) {
-                        WorkshopLayoutList(model: model).frame(width: listWidth, alignment: .leading).frame(minHeight: 360)
+                        WorkshopLayoutList(model: model).frame(
+                            width: listWidth, alignment: .leading
+                        ).frame(minHeight: 360)
                         WorkshopCanvasPanel(model: model).frame(width: canvasWidth)
-                        WorkshopInspector(model: model).frame(width: inspectorWidth).frame(minHeight: 360)
+                        WorkshopInspector(model: model).frame(width: inspectorWidth).frame(
+                            minHeight: 360)
                     }
                 }
             }
