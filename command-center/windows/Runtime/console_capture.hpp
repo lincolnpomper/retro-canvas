@@ -9,10 +9,12 @@ struct ConsoleCaptureResult {
     std::filesystem::path top, bottom;
 };
 
-ConsoleCaptureResult captureConsoleScreens(const std::filesystem::path& cli,
-    const std::filesystem::path& workspace, std::wstring (*quoteArg)(const std::wstring&),
-    const LocalizedText& text, const std::function<std::wstring(const std::string&)>& wide);
-ConsoleCaptureResult captureLocalScreens(const std::filesystem::path& cli,
-    const std::filesystem::path& workspace, const std::filesystem::path& session,
-    std::wstring (*quoteArg)(const std::wstring&), const LocalizedText& text,
-    const std::function<std::wstring(const std::string&)>& wide);
+ConsoleCaptureResult
+captureConsoleScreens(const std::filesystem::path &cli, const std::filesystem::path &workspace,
+                      std::wstring (*quoteArg)(const std::wstring &), const LocalizedText &text,
+                      const std::function<std::wstring(const std::string &)> &wide);
+ConsoleCaptureResult
+captureLocalScreens(const std::filesystem::path &cli, const std::filesystem::path &workspace,
+                    const std::filesystem::path &session,
+                    std::wstring (*quoteArg)(const std::wstring &), const LocalizedText &text,
+                    const std::function<std::wstring(const std::string &)> &wide);

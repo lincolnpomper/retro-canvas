@@ -42,6 +42,12 @@ and redistributing your artwork before it is included.
 
 ## Before submitting
 
+- C/C++ builds check formatting using clang-format 21 and warn if it is missing
+  or files need formatting. Install clang-format 21 and run
+  `cmake -DFORMAT_APPLY=ON -P scripts/format-cpp.cmake` from the repository root
+  to format project sources. The check excludes third-party and generated files.
+- Swift and Lua checks also run during builds. See [code formatting](README.md#code-formatting)
+  for tool requirements and the separate commands to apply formatting.
 - Submit work you created or have permission to contribute, and identify any
   third-party materials and their licenses.
 - Do not include ROMs, BIOS files, saves, or extracted game graphics.

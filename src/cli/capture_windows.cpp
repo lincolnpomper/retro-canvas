@@ -15,58 +15,71 @@
 
 namespace fs = std::filesystem;
 using companion::Json;
+
 namespace cli {
 namespace {
 using FileState = std::pair<fs::file_time_type, uintmax_t>;
+
 std::map<fs::path, FileState> screenshots(const fs::path &directory) {
     std::map<fs::path, FileState> result;
     for (const auto &entry : fs::directory_iterator(directory)) {
         std::error_code ec;
         const auto name = entry.path().filename().u8string();
         if (entry.path().extension() != ".png" || name.rfind("panel-", 0) == 0 ||
-            !entry.is_regular_file(ec) || ec) continue;
+            !entry.is_regular_file(ec) || ec)
+            continue;
         const auto time = entry.last_write_time(ec);
-        if (ec) continue;
+        if (ec)
+            continue;
         const auto size = entry.file_size(ec);
-        if (!ec) result.emplace(entry.path(), FileState{time, size});
+        if (!ec)
+            result.emplace(entry.path(), FileState{time, size});
     }
     return result;
 }
 
 std::vector<unsigned char> png(const fs::path &path) {
     const auto size = fs::file_size(path);
-    if (size == 0 || size > 32U * 1024 * 1024) throw std::runtime_error("Invalid screenshot size.");
+    if (size == 0 || size > 32U * 1024 * 1024)
+        throw std::runtime_error("Invalid screenshot size.");
     std::ifstream input(path, std::ios::binary);
     std::vector<unsigned char> bytes(static_cast<size_t>(size));
-    if (!input.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(bytes.size())))
+    if (!input.read(reinterpret_cast<char *>(bytes.data()),
+                    static_cast<std::streamsize>(bytes.size())))
         throw std::runtime_error("Cannot read screenshot.");
     constexpr std::array<unsigned char, 8> signature{137, 80, 78, 71, 13, 10, 26, 10};
-    if (bytes.size() < signature.size() || !std::equal(signature.begin(), signature.end(), bytes.begin()))
+    if (bytes.size() < signature.size() ||
+        !std::equal(signature.begin(), signature.end(), bytes.begin()))
         throw std::runtime_error("Screenshot is not a PNG.");
     int width = 0, height = 0, channels = 0;
-    if (!stbi_info_from_memory(bytes.data(), static_cast<int>(bytes.size()), &width, &height, &channels) ||
+    if (!stbi_info_from_memory(bytes.data(), static_cast<int>(bytes.size()), &width, &height,
+                               &channels) ||
         width < 1 || height < 1 || width > 32768 || height > 32768 ||
         static_cast<uint64_t>(width) * static_cast<uint64_t>(height) > 64U * 1024 * 1024)
         throw std::runtime_error("Invalid screenshot dimensions or PNG.");
-    auto *pixels = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()),
-                                         &width, &height, &channels, 4);
-    if (!pixels) throw std::runtime_error("Cannot decode screenshot PNG.");
+    auto *pixels = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &width,
+                                         &height, &channels, 4);
+    if (!pixels)
+        throw std::runtime_error("Cannot decode screenshot PNG.");
     stbi_image_free(pixels);
     return bytes;
 }
 
 void write(const fs::path &path, const std::vector<unsigned char> &bytes) {
     std::ofstream out(path, std::ios::binary);
-    out.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    out.write(reinterpret_cast<const char *>(bytes.data()),
+              static_cast<std::streamsize>(bytes.size()));
     out.close();
-    if (!out) throw std::runtime_error("Cannot write screenshot.");
+    if (!out)
+        throw std::runtime_error("Cannot write screenshot.");
 }
 
 std::string suffix() {
     static constexpr char chars[] = "abcdefghijklmnopqrstuvwxyz0123456789";
     std::random_device random;
     std::string result;
-    for (int i = 0; i < 8; ++i) result += chars[random() % 36];
+    for (int i = 0; i < 8; ++i)
+        result += chars[random() % 36];
     return result;
 }
 
@@ -85,13 +98,15 @@ std::string timestamp() {
 
 struct RequestCleanup {
     fs::path path;
+
     ~RequestCleanup() {
         std::error_code ec;
         fs::remove_all(path, ec);
-        if (ec) std::cerr << "Cannot remove capture request: " << ec.message() << '\n';
+        if (ec)
+            std::cerr << "Cannot remove capture request: " << ec.message() << '\n';
     }
 };
-}
+} // namespace
 
 void capture_windows(const Json &settings, const fs::path &session, bool json) {
     if (session.empty() || !session.is_absolute() || !fs::is_directory(session) ||
@@ -99,14 +114,16 @@ void capture_windows(const Json &settings, const fs::path &session, bool json) {
         throw std::runtime_error("A running Windows game session is required.");
     const auto request = session / "capture-request";
     if (!fs::create_directory(request))
-        throw std::runtime_error("A capture is already in progress or its request directory was left behind.");
+        throw std::runtime_error(
+            "A capture is already in progress or its request directory was left behind.");
     RequestCleanup cleanup{request};
     const auto before = screenshots(session / "captures");
     {
         std::ofstream pending(request / "pending", std::ios::binary);
         pending << "capture\n";
         pending.close();
-        if (!pending) throw std::runtime_error("Cannot request game capture.");
+        if (!pending)
+            throw std::runtime_error("Cannot request game capture.");
     }
 
     fs::path game;
@@ -119,7 +136,8 @@ void capture_windows(const Json &settings, const fs::path &session, bool json) {
         if (fs::is_regular_file(request / "error")) {
             std::ifstream in(request / "error", std::ios::binary);
             const std::string detail((std::istreambuf_iterator<char>(in)), {});
-            throw std::runtime_error(detail.empty() ? "The panel could not capture the session." : detail);
+            throw std::runtime_error(detail.empty() ? "The panel could not capture the session."
+                                                    : detail);
         }
         if (fs::is_regular_file(request / "sent")) {
             const auto current = screenshots(session / "captures");
@@ -150,8 +168,10 @@ void capture_windows(const Json &settings, const fs::path &session, bool json) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     if (top_bytes.empty() || bottom_bytes.empty()) {
-        if (!image_error.empty()) throw std::runtime_error(image_error);
-        throw std::runtime_error("The game or panel did not produce a screenshot. Check that the session is running.");
+        if (!image_error.empty())
+            throw std::runtime_error(image_error);
+        throw std::runtime_error(
+            "The game or panel did not produce a screenshot. Check that the session is running.");
     }
     const auto output = fs::u8path(settings.at("screenshots").get<std::string>());
     fs::create_directories(output);
@@ -160,26 +180,35 @@ void capture_windows(const Json &settings, const fs::path &session, bool json) {
     for (int i = 0; i < 100; ++i) {
         id = suffix();
         scratch = output / (".screenshot." + id);
-        if (fs::create_directory(scratch)) break;
+        if (fs::create_directory(scratch))
+            break;
         scratch.clear();
     }
-    if (scratch.empty()) throw std::runtime_error("Cannot create screenshot workspace.");
+    if (scratch.empty())
+        throw std::runtime_error("Cannot create screenshot workspace.");
     RequestCleanup scratch_cleanup{scratch};
     write(scratch / "top.png", top_bytes);
     write(scratch / "bottom.png", bottom_bytes);
     const auto prefix = "screenshot-" + timestamp() + "-" + id;
     const auto top = output / (prefix + "-top.png"), bottom = output / (prefix + "-bottom.png");
     fs::copy_file(scratch / "top.png", top);
-    try { fs::copy_file(scratch / "bottom.png", bottom); }
-    catch (...) {
+    try {
+        fs::copy_file(scratch / "bottom.png", bottom);
+    } catch (...) {
         std::error_code ec;
         fs::remove(top, ec);
-        if (ec) std::cerr << "Cannot remove incomplete screenshot pair: " << ec.message() << '\n';
+        if (ec)
+            std::cerr << "Cannot remove incomplete screenshot pair: " << ec.message() << '\n';
         throw;
     }
     if (json)
-        std::cout << Json{{"version", 1}, {"event", "capture_complete"},
-                          {"top", top.u8string()}, {"bottom", bottom.u8string()}}.dump() << '\n';
-    else std::cout << top.u8string() << '\n' << bottom.u8string() << '\n';
+        std::cout << Json{{"version", 1},
+                          {"event", "capture_complete"},
+                          {"top", top.u8string()},
+                          {"bottom", bottom.u8string()}}
+                         .dump()
+                  << '\n';
+    else
+        std::cout << top.u8string() << '\n' << bottom.u8string() << '\n';
 }
-}
+} // namespace cli

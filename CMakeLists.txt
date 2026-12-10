@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.16)
 project(retro_canvas LANGUAGES CXX)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/scripts/format-cpp.cmake")
+  add_custom_target(check-format ALL
+    COMMAND "${CMAKE_COMMAND}" -DRETRO_CANVAS_ROOT=${CMAKE_CURRENT_SOURCE_DIR} -P "${CMAKE_CURRENT_SOURCE_DIR}/scripts/format-cpp.cmake"
+    COMMAND "${CMAKE_COMMAND}" -DRETRO_CANVAS_ROOT=${CMAKE_CURRENT_SOURCE_DIR} -DFORMAT_LANGUAGE=Swift -P "${CMAKE_CURRENT_SOURCE_DIR}/scripts/format-language.cmake"
+    COMMAND "${CMAKE_COMMAND}" -DRETRO_CANVAS_ROOT=${CMAKE_CURRENT_SOURCE_DIR} -DFORMAT_LANGUAGE=Lua -P "${CMAKE_CURRENT_SOURCE_DIR}/scripts/format-language.cmake"
+    VERBATIM)
+endif()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -7,6 +14,9 @@ find_package(SDL2 REQUIRED CONFIG)
 find_package(Threads REQUIRED)
 find_package(Lua 5.4 REQUIRED)
 add_library(companion-core src/core/transport.cpp src/core/memory_mapping.cpp src/core/session.cpp src/core/profiles.cpp src/core/script.cpp src/layout/layout.cpp src/layout/components.cpp src/workshop/workshop_watch.cpp)
+if(TARGET check-format)
+  add_dependencies(companion-core check-format)
+endif()
 target_include_directories(companion-core PUBLIC src/core src/layout src/render src/workshop third_party)
 target_include_directories(companion-core PRIVATE ${LUA_INCLUDE_DIR})
 target_link_libraries(companion-core PUBLIC Threads::Threads ${LUA_LIBRARIES})
@@ -38,6 +48,7 @@ add_executable(retro-canvas-cli src/cli/main.cpp src/cli/scaffold.cpp src/cli/va
 target_sources(retro-canvas-cli PRIVATE src/cli/catalog.cpp src/cli/game_preferences_store.cpp)
 target_sources(retro-canvas-cli PRIVATE src/cli/console_prepare.cpp src/cli/console_install.cpp src/cli/console_transfer.cpp)
 target_link_libraries(retro-canvas-cli PRIVATE companion-panel companion-preview)
+add_custom_target(retro-canvas-host-tools DEPENDS retro-canvas retro-canvas-cli)
 if(WIN32)
   target_link_libraries(retro-canvas-cli PRIVATE iphlpapi shell32)
 endif()

@@ -11,6 +11,7 @@ struct WorkshopProcess {
     HANDLE monitor = nullptr;
 };
 
-WorkshopProcess startWorkshopProcess(const std::filesystem::path& cli,
-    const std::filesystem::path& workspace, const std::wstring& gameId, int scale);
+WorkshopProcess startWorkshopProcess(const std::filesystem::path &cli,
+                                     const std::filesystem::path &workspace,
+                                     const std::wstring &gameId, int scale);
 DWORD waitForWorkshopProcess(HANDLE monitor);

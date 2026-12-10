@@ -104,8 +104,7 @@ int run_workshop(const WorkshopOptions &options, const std::function<bool()> &in
             std::cout << j.dump() << std::endl;
         ++emitted;
     };
-    std::cerr << "Workshop: " << options.profile << " / "
-              << options.scale
+    std::cerr << "Workshop: " << options.profile << " / " << options.scale
               << "x; auto-reload enabled (100 ms scan, 200 ms debounce). F5 forces reload.\n";
     std::cerr << "Layout: " << path << "\nSample data: " << data << '\n';
     emit("loaded");

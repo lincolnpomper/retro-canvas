@@ -6,7 +6,8 @@
 namespace companion {
 Json Sample::json() const {
     Json fields = values;
-    for (const auto &[key, value] : text_values) fields[key] = value;
+    for (const auto &[key, value] : text_values)
+        fields[key] = value;
     return Json{{"state", state},
                 {"title", title},
                 {"profile", profile},
@@ -105,12 +106,15 @@ Sample TransitionRetainer::apply(Sample sample, std::chrono::steady_clock::time_
     if (sample.state == "HOLD") {
         if (!last_ || sample.profile.empty() || sample.profile != last_->profile ||
             sample.content_identity.empty() || sample.content_identity != last_->content_identity) {
-            last_.reset(); started_.reset();
+            last_.reset();
+            started_.reset();
             return Sample{};
         }
-        if (!started_) started_ = now;
+        if (!started_)
+            started_ = now;
         if (now - *started_ >= std::chrono::seconds(15)) {
-            last_.reset(); started_.reset();
+            last_.reset();
+            started_.reset();
             return Sample{};
         }
         auto retained = *last_;
@@ -132,7 +136,8 @@ Sample collect(Reader &reader, const std::vector<Json> &profiles) {
         if (status.state != "PLAYING" && status.state != "PAUSED")
             throw Unavailable("waiting for content");
         const auto selected = reader.session_profile();
-        if (selected.empty()) throw Unavailable("session identity is unverified");
+        if (selected.empty())
+            throw Unavailable("session identity is unverified");
         const Json *profile = nullptr;
         for (const auto &p : profiles)
             if (p.at("id") == selected) {
@@ -173,14 +178,19 @@ Sample collect(Reader &reader, const std::vector<Json> &profiles) {
             if (profile->contains("indirect")) {
                 const auto &indirect = profile->at("indirect");
                 const auto pointer = values.at(indirect.at("pointer").get<std::string>());
-                const auto start = std::stoull(indirect.at("range_start").get<std::string>(), nullptr, 0);
-                const auto end = std::stoull(indirect.at("range_end").get<std::string>(), nullptr, 0);
+                const auto start =
+                    std::stoull(indirect.at("range_start").get<std::string>(), nullptr, 0);
+                const auto end =
+                    std::stoull(indirect.at("range_end").get<std::string>(), nullptr, 0);
                 const auto extent = indirect.at("size").get<size_t>();
                 if (pointer < 0 || static_cast<uint64_t>(pointer) < start ||
-                    static_cast<uint64_t>(pointer) + extent > end || pointer % 4 || extent == 0 || extent > 512)
-                    throw Unavailable("active unit pointer unavailable or outside permitted memory");
+                    static_cast<uint64_t>(pointer) + extent > end || pointer % 4 || extent == 0 ||
+                    extent > 512)
+                    throw Unavailable(
+                        "active unit pointer unavailable or outside permitted memory");
                 Json indirect_fields = Json::object();
-                for (auto it = indirect.at("fields").begin(); it != indirect.at("fields").end(); ++it) {
+                for (auto it = indirect.at("fields").begin(); it != indirect.at("fields").end();
+                     ++it) {
                     const auto offset = it.value().at("offset").get<size_t>();
                     const auto size = it.value().at("size").get<size_t>();
                     if (offset > extent || size > extent - offset || values.count(it.key()))
@@ -204,7 +214,8 @@ Sample collect(Reader &reader, const std::vector<Json> &profiles) {
                 throw Unavailable("content or pause state changed during sample");
             bool inconsistent = before != after;
             for (const auto &[key, value] : after)
-                if (values.at(key) != value) inconsistent = true;
+                if (values.at(key) != value)
+                    inconsistent = true;
             if (inconsistent) {
                 // Ask the profile whether either guarded state is a known transition.
                 // Never publish data from an inconsistent snapshot.
@@ -216,21 +227,30 @@ Sample collect(Reader &reader, const std::vector<Json> &profiles) {
                     for (const auto &[key, value] : before) {
                         if (key == field) {
                             for (auto observed : {value, values.at(key), after.at(key)})
-                                if (std::find(transition.at("values").begin(), transition.at("values").end(), observed) == transition.at("values").end()) hold = false;
+                                if (std::find(transition.at("values").begin(),
+                                              transition.at("values").end(),
+                                              observed) == transition.at("values").end())
+                                    hold = false;
                         } else if (after.at(key) != value || values.at(key) != value) {
                             hold = false;
                         }
                     }
-                    for (auto it = transition.at("requires").begin(); it != transition.at("requires").end(); ++it)
-                        if (!before.count(it.key()) || before.at(it.key()) != it.value().get<int64_t>()) hold = false;
+                    for (auto it = transition.at("requires").begin();
+                         it != transition.at("requires").end(); ++it)
+                        if (!before.count(it.key()) ||
+                            before.at(it.key()) != it.value().get<int64_t>())
+                            hold = false;
                 }
                 for (const auto *guarded : {&before, &after}) {
                     try {
-                        if (interpret_script(profile->at("_interpreter_path"), *guarded, status).state == "HOLD")
+                        if (interpret_script(profile->at("_interpreter_path"), *guarded, status)
+                                .state == "HOLD")
                             hold = true;
-                    } catch (const Unavailable &) { /* Incomplete guards cannot be decoded. */ }
+                    } catch (const Unavailable &) { /* Incomplete guards cannot be decoded. */
+                    }
                 }
-                if (!hold) throw Unavailable("sampling guards changed");
+                if (!hold)
+                    throw Unavailable("sampling guards changed");
                 sample.state = "HOLD";
                 sample.profile = profile->at("id");
                 sample.content_identity = selected + "|" + status.identity;

@@ -50,7 +50,8 @@ int integer(const std::string &text) {
 int main(int argc, char **argv) {
     try {
         int port = 55357, seconds = 0, samples = 0;
-        bool workshop_mode = false, headless = false, hidden = false, explicit_workshop_scale = false;
+        bool workshop_mode = false, headless = false, hidden = false,
+             explicit_workshop_scale = false;
         int game_scale = 1, game_pid = 0, game_width = 256, game_height = 224, session_pid = 0;
         std::filesystem::path profiles = "profile", record, captures, assets = "profile",
                               fixed_layout, validate_path, game_log, sample_file, event_log,
@@ -165,7 +166,8 @@ int main(int argc, char **argv) {
             options.record = record;
             options.captures = captures;
             options.sample_file = sample_file;
-            options.sample_data = sample_data.empty() ? workspace_sample_data_directory(".") : sample_data;
+            options.sample_data =
+                sample_data.empty() ? workspace_sample_data_directory(".") : sample_data;
             return run_workshop(options, [] { return interrupted != 0; });
         }
         auto loaded = load_profiles(profiles);
@@ -178,28 +180,38 @@ int main(int argc, char **argv) {
             if (session_rom.empty() || session_pid <= 0 || initial_profile.empty())
                 throw std::invalid_argument("session ROM, process and profile are required");
             const auto size = std::filesystem::file_size(session_rom);
-            if (!size || size > 32 * 1024 * 1024) throw std::invalid_argument("invalid verified ROM size");
+            if (!size || size > 32 * 1024 * 1024)
+                throw std::invalid_argument("invalid verified ROM size");
             std::ifstream in(session_rom, std::ios::binary);
             Bytes verified_rom(static_cast<size_t>(size));
-            if (!in.read(reinterpret_cast<char *>(verified_rom.data()), static_cast<std::streamsize>(size)))
+            if (!in.read(reinterpret_cast<char *>(verified_rom.data()),
+                         static_cast<std::streamsize>(size)))
                 throw std::runtime_error("cannot read verified session ROM");
-            for (const auto &profile : loaded) if (profile.at("id") == initial_profile) {
-                const auto system = profile.value("system", "gba");
-                if (system != "gba" && system != "snes") throw std::invalid_argument("unsupported session system");
-                const std::string extension = system == "snes" ? ".sfc" : ".gba";
-                if (extension.empty() || extension.front() != '.' || extension.find_first_not_of(".abcdefghijklmnopqrstuvwxyz0123456789") != std::string::npos ||
-                    session_rom.filename() != initial_profile + extension)
-                    throw std::invalid_argument("invalid session ROM filename");
-                if (cli::sha1_bytes(verified_rom.data(), verified_rom.size()) != profile.at("sha1"))
-                    throw std::runtime_error("session ROM hash does not match profile");
-                evidence.profile = initial_profile;
-                evidence.basename = initial_profile;
-                evidence.core_ids = system == "snes" ? std::vector<std::string>{"super_nes", "Snes9x"}
-                                                      : std::vector<std::string>{"game_boy_advance", "mGBA"};
-            }
-            if (evidence.profile.empty()) throw std::runtime_error("session profile unavailable");
+            for (const auto &profile : loaded)
+                if (profile.at("id") == initial_profile) {
+                    const auto system = profile.value("system", "gba");
+                    if (system != "gba" && system != "snes")
+                        throw std::invalid_argument("unsupported session system");
+                    const std::string extension = system == "snes" ? ".sfc" : ".gba";
+                    if (extension.empty() || extension.front() != '.' ||
+                        extension.find_first_not_of(".abcdefghijklmnopqrstuvwxyz0123456789") !=
+                            std::string::npos ||
+                        session_rom.filename() != initial_profile + extension)
+                        throw std::invalid_argument("invalid session ROM filename");
+                    if (cli::sha1_bytes(verified_rom.data(), verified_rom.size()) !=
+                        profile.at("sha1"))
+                        throw std::runtime_error("session ROM hash does not match profile");
+                    evidence.profile = initial_profile;
+                    evidence.basename = initial_profile;
+                    evidence.core_ids = system == "snes"
+                                            ? std::vector<std::string>{"super_nes", "Snes9x"}
+                                            : std::vector<std::string>{"game_boy_advance", "mGBA"};
+                }
+            if (evidence.profile.empty())
+                throw std::runtime_error("session profile unavailable");
 #ifdef _WIN32
-            session_channel = std::make_shared<WindowsSessionChannel>(static_cast<unsigned long>(session_pid), port);
+            session_channel = std::make_shared<WindowsSessionChannel>(
+                static_cast<unsigned long>(session_pid), port);
             evidence.channel_alive = [session_channel] { return session_channel->alive(); };
 #elif defined(__APPLE__)
             struct proc_bsdinfo info{};
@@ -208,8 +220,10 @@ int main(int argc, char **argv) {
             const auto start_sec = info.pbi_start_tvsec, start_usec = info.pbi_start_tvusec;
             evidence.channel_alive = [session_pid, start_sec, start_usec] {
                 struct proc_bsdinfo current{};
-                return proc_pidinfo(session_pid, PROC_PIDTBSDINFO, 0, &current, sizeof(current)) == sizeof(current) &&
-                       current.pbi_start_tvsec == start_sec && current.pbi_start_tvusec == start_usec && current.pbi_status != SZOMB;
+                return proc_pidinfo(session_pid, PROC_PIDTBSDINFO, 0, &current, sizeof(current)) ==
+                           sizeof(current) &&
+                       current.pbi_start_tvsec == start_sec &&
+                       current.pbi_start_tvusec == start_usec && current.pbi_status != SZOMB;
             };
 #else
             auto channel = std::make_shared<LinuxSessionChannel>(session_pid, port);
@@ -218,7 +232,8 @@ int main(int argc, char **argv) {
         }
 #else
         if (!session_rom.empty() || session_pid)
-            throw std::invalid_argument("launcher-bound sessions are not yet available on this platform");
+            throw std::invalid_argument(
+                "launcher-bound sessions are not yet available on this platform");
 #endif
         std::string display_title = "RETRO CANVAS";
         if (!initial_profile.empty()) {
@@ -249,15 +264,18 @@ int main(int argc, char **argv) {
         }
         std::ofstream event_stream;
         if (!event_log.empty()) {
-            if (std::filesystem::exists(event_log)) throw std::runtime_error("event log already exists");
+            if (std::filesystem::exists(event_log))
+                throw std::runtime_error("event log already exists");
             event_stream.open(event_log);
-            if (!event_stream) throw std::runtime_error("cannot open event log");
+            if (!event_stream)
+                throw std::runtime_error("cannot open event log");
         }
         if (!captures.empty())
             std::filesystem::create_directories(captures);
         std::unique_ptr<Panel> panel;
         if (!headless)
-            panel = std::make_unique<Panel>(assets, fixed_layout, game_scale, initial_profile, hidden);
+            panel =
+                std::make_unique<Panel>(assets, fixed_layout, game_scale, initial_profile, hidden);
         std::atomic<int> render_scale{game_scale};
         auto scale_polled = std::chrono::steady_clock::now() - std::chrono::seconds(1);
         std::atomic<bool> running{true}, done{false};
@@ -274,7 +292,8 @@ int main(int argc, char **argv) {
                 std::unique_ptr<SessionReader> session_reader;
                 if (!evidence.profile.empty())
                     session_reader = std::make_unique<SessionReader>(reader, std::move(evidence));
-                Reader &active_reader = session_reader ? static_cast<Reader &>(*session_reader) : static_cast<Reader &>(reader);
+                Reader &active_reader = session_reader ? static_cast<Reader &>(*session_reader)
+                                                       : static_cast<Reader &>(reader);
 #else
                 Reader &active_reader = reader;
 #endif
@@ -288,17 +307,22 @@ int main(int argc, char **argv) {
                     Sample sample = collect(active_reader, loaded);
 #ifdef _WIN32
                     if (session_reader && !captures.empty())
-                        process_session_capture_request(captures.parent_path() / "capture-request",
-                                                        [&session_reader] { (void)session_reader->status(); },
-                                                        [&reader] { reader.request_screenshot(); });
+                        process_session_capture_request(
+                            captures.parent_path() / "capture-request",
+                            [&session_reader] { (void)session_reader->status(); },
+                            [&reader] { reader.request_screenshot(); });
 #endif
                     auto now = std::chrono::steady_clock::now();
                     sample = retainer.apply(std::move(sample), now);
                     if (event_stream.is_open()) {
                         if (auto event = events.update(sample, now)) {
-                            (*event)["elapsed_ms"] = std::chrono::duration_cast<std::chrono::milliseconds>(now - start).count();
-                            event_stream << event->dump() << '\n'; event_stream.flush();
-                            if (!event_stream) throw std::runtime_error("event log write failed");
+                            (*event)["elapsed_ms"] =
+                                std::chrono::duration_cast<std::chrono::milliseconds>(now - start)
+                                    .count();
+                            event_stream << event->dump() << '\n';
+                            event_stream.flush();
+                            if (!event_stream)
+                                throw std::runtime_error("event log write failed");
                         }
                     }
                     auto json = sample.json();
@@ -344,9 +368,11 @@ int main(int argc, char **argv) {
         bool failed = false;
         std::string logged_state, logged_error;
         auto log_diagnostic = [&](const Sample &sample) {
-            if (sample.state == logged_state && sample.error == logged_error) return;
+            if (sample.state == logged_state && sample.error == logged_error)
+                return;
             std::cerr << "Session state: " << sample.state;
-            if (!sample.error.empty()) std::cerr << " — " << sample.error;
+            if (!sample.error.empty())
+                std::cerr << " — " << sample.error;
             std::cerr << '\n';
             logged_state = sample.state;
             logged_error = sample.error;
@@ -362,7 +388,7 @@ int main(int argc, char **argv) {
                     // Launcher sessions serialize and pace network requests;
                     // allow enough time for a complete guarded sample.
                     const auto stale_after = session_rom.empty() ? std::chrono::milliseconds(1000)
-                                                                         : std::chrono::milliseconds(2000);
+                                                                 : std::chrono::milliseconds(2000);
                     if (std::chrono::steady_clock::now() - updated > stale_after) {
                         sample = {};
                         sample.state = "DISCONNECTED";
@@ -373,8 +399,10 @@ int main(int argc, char **argv) {
                     display_title = sample.title;
                 else
                     sample.title = display_title;
-                if (generation || sample.error == "stale sample") log_diagnostic(sample);
-                if (sample.state == "ERROR") failed = true;
+                if (generation || sample.error == "stale sample")
+                    log_diagnostic(sample);
+                if (sample.state == "ERROR")
+                    failed = true;
                 if (panel) {
                     auto now = std::chrono::steady_clock::now();
                     if ((game_pid || !game_log.empty()) &&
@@ -394,8 +422,9 @@ int main(int argc, char **argv) {
                     if (!session_rom.empty() && !captures.empty() &&
                         now - capture_polled >= std::chrono::milliseconds(100)) {
                         capture_polled = now;
-                        render_capture_request(captures.parent_path() / "capture-request",
-                                               [&panel](const auto &file) { panel->capture_snapshot(file); });
+                        render_capture_request(
+                            captures.parent_path() / "capture-request",
+                            [&panel](const auto &file) { panel->capture_snapshot(file); });
                     }
 #endif
                     std::filesystem::path path;

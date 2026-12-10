@@ -25,16 +25,19 @@ struct GamePreferenceControls {
     winrt::Microsoft::UI::Xaml::Controls::ComboBox scale{nullptr};
 };
 
-WorkshopCardControls makeWorkshopCard(const Game& game, int scale,
-    const winrt::Microsoft::UI::Xaml::ResourceDictionary& resources, const LocalizedText& text,
-    const std::function<void()>& openWorkshop, const std::function<void()>& editLayout,
-    const std::function<void(int)>& changeScale);
+WorkshopCardControls makeWorkshopCard(
+    const Game &game, int scale, const winrt::Microsoft::UI::Xaml::ResourceDictionary &resources,
+    const LocalizedText &text, const std::function<void()> &openWorkshop,
+    const std::function<void()> &editLayout, const std::function<void(int)> &changeScale);
 
-GameToolsControls makeGameTools(bool gameTesting, const winrt::Microsoft::UI::Xaml::ResourceDictionary& resources,
-    const LocalizedText& text, const std::function<void()>& openFiles, const std::function<void()>& testGame,
-    const std::function<void()>& capture, const std::function<void()>& sessions,
-    const std::function<void()>& gameSettings);
+GameToolsControls
+makeGameTools(bool gameTesting, const winrt::Microsoft::UI::Xaml::ResourceDictionary &resources,
+              const LocalizedText &text, const std::function<void()> &openFiles,
+              const std::function<void()> &testGame, const std::function<void()> &capture,
+              const std::function<void()> &sessions, const std::function<void()> &gameSettings);
 
-GamePreferenceControls makeGamePreferenceControls(const LocalizedText& text,
-    const std::function<void()>& chooseRom, const std::function<void()>& chooseSave,
-    const std::function<void()>& clearSave, const std::function<void(int)>& changeScale);
+GamePreferenceControls makeGamePreferenceControls(const LocalizedText &text,
+                                                  const std::function<void()> &chooseRom,
+                                                  const std::function<void()> &chooseSave,
+                                                  const std::function<void()> &clearSave,
+                                                  const std::function<void(int)> &changeScale);

@@ -17,18 +17,23 @@ struct JsonValue {
     std::vector<JsonValue> items;
     std::vector<std::pair<std::string, JsonValue>> members;
 
-    const JsonValue* find(const std::string& key) const;
+    const JsonValue *find(const std::string &key) const;
 };
 
 class LayoutDocument {
-public:
+  public:
     static LayoutDocument parse(std::string bytes);
-    static LayoutDocument open(const std::filesystem::path& path);
+    static LayoutDocument open(const std::filesystem::path &path);
 
-    const JsonValue& root() const { return root_; }
-    const std::string& original_bytes() const { return bytes_; }
+    const JsonValue &root() const {
+        return root_;
+    }
 
-private:
+    const std::string &original_bytes() const {
+        return bytes_;
+    }
+
+  private:
     LayoutDocument(std::string bytes, JsonValue root);
     std::string bytes_;
     JsonValue root_;

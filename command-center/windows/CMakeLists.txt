@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
 project(RetroCanvasCommandCenter LANGUAGES CXX)
+add_custom_target(check-format ALL
+  COMMAND "${CMAKE_COMMAND}" -DRETRO_CANVAS_ROOT=${CMAKE_CURRENT_LIST_DIR}/../.. -P "${CMAKE_CURRENT_LIST_DIR}/../../scripts/format-cpp.cmake"
+  COMMAND "${CMAKE_COMMAND}" -DRETRO_CANVAS_ROOT=${CMAKE_CURRENT_LIST_DIR}/../.. -DFORMAT_LANGUAGE=Swift -P "${CMAKE_CURRENT_LIST_DIR}/../../scripts/format-language.cmake"
+  COMMAND "${CMAKE_COMMAND}" -DRETRO_CANVAS_ROOT=${CMAKE_CURRENT_LIST_DIR}/../.. -DFORMAT_LANGUAGE=Lua -P "${CMAKE_CURRENT_LIST_DIR}/../../scripts/format-language.cmake"
+  VERBATIM)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(RETRO_CANVAS_VERSION "0.2.0" CACHE STRING "Command Center version")
@@ -37,6 +42,7 @@ if(NOT EXISTS "${WINAPP_SDK_DIR}/include/winrt/Microsoft.UI.Xaml.h")
   endif()
 endif()
 add_executable(RetroCanvasCommandCenter WIN32 main.cpp runtime_diagnostics.cpp Runtime/console_capture.cpp Runtime/workshop_process.cpp Catalog/game_catalog.cpp Catalog/game_files_dialog.cpp Catalog/game_navigation.cpp Catalog/game_detail_view.cpp Catalog/game_attention.cpp Sessions/session_list.cpp Sessions/session_recycle.cpp Sessions/session_dialog.cpp Sessions/session_actions.cpp Workspace/workspace_watch.cpp Workspace/workspace_create.cpp Workspace/workspace_startup.cpp Workspace/workspace_actions.cpp Workspace/workspace_activation.cpp Workspace/layout_validation_actions.cpp GameSession/game_preferences.cpp GameSession/game_file_picker.cpp GameSession/game_session_actions.cpp Settings/app_settings.cpp Settings/settings_dialog.cpp Settings/settings_actions.cpp app.manifest)
+add_dependencies(RetroCanvasCommandCenter check-format)
 target_sources(RetroCanvasCommandCenter PRIVATE
   ../../src/workshop/editor/editor_types.hpp
   Workshop/Editor/workshop_editor_host.hpp

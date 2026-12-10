@@ -1,5 +1,6 @@
 #include "companion.hpp"
 #include <iostream>
+
 int main() {
     try {
         companion::UdpReader reader(55357);
@@ -8,5 +9,8 @@ int main() {
         auto header = reader.read(0x080000a0, 32);
         std::cout << "header_bytes=" << header.size() << std::endl;
         return 0;
-    } catch (const std::exception& e) { std::cerr << e.what() << std::endl; return 1; }
+    } catch (const std::exception &e) {
+        std::cerr << e.what() << std::endl;
+        return 1;
+    }
 }

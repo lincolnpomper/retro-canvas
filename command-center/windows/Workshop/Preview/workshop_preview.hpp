@@ -19,13 +19,24 @@ struct PreviewRevision {
 
 // The rasterizer consumes the same resolved render list as the Mac editor;
 // it is independent of SDL and does not alter the production Canvas.
-std::vector<uint8_t> renderPreviewBitmap(const nlohmann::json& document);
-struct PreviewRect { int x, y, width, height; };
-std::optional<PreviewRect> selectionFrame(const nlohmann::json& document,
-    const companion::workshop::editor::ItemSource& source);
-struct PreviewResult { std::vector<uint8_t> bitmap; std::string error; nlohmann::json document; };
-PreviewResult loadWorkshopPreview(const std::filesystem::path& cli,
-    const std::filesystem::path& workspace, const std::filesystem::path& layout,
-    const std::wstring& game, const std::string& draft = {});
+std::vector<uint8_t> renderPreviewBitmap(const nlohmann::json &document);
+
+struct PreviewRect {
+    int x, y, width, height;
+};
+
+std::optional<PreviewRect> selectionFrame(const nlohmann::json &document,
+                                          const companion::workshop::editor::ItemSource &source);
+
+struct PreviewResult {
+    std::vector<uint8_t> bitmap;
+    std::string error;
+    nlohmann::json document;
+};
+
+PreviewResult loadWorkshopPreview(const std::filesystem::path &cli,
+                                  const std::filesystem::path &workspace,
+                                  const std::filesystem::path &layout, const std::wstring &game,
+                                  const std::string &draft = {});
 
 } // namespace retro_canvas::windows::workshop

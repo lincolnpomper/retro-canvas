@@ -38,7 +38,10 @@ struct Reader {
     virtual Status status() = 0;
 
     // A profile is trusted only when the launcher has bound it to this session.
-    virtual std::string session_profile() const { return {}; }
+    virtual std::string session_profile() const {
+        return {};
+    }
+
     virtual void confirm_sample() {}
 
     virtual void configure(const Json &) {}
@@ -63,8 +66,10 @@ class MemoryMapping {
     std::string command() const;
     uint32_t translate(uint32_t address, size_t size) const;
     uint32_t restore(uint32_t address) const;
+
   private:
     explicit MemoryMapping(uint32_t base) : base_(base) {}
+
     uint32_t base_;
 };
 
@@ -75,8 +80,13 @@ class SessionReader final : public Reader {
     Status status() override;
     std::string session_profile() const override;
     void confirm_sample() override;
-    void configure(const Json &profile) override { source_.configure(profile); }
+
+    void configure(const Json &profile) override {
+        source_.configure(profile);
+    }
+
     Blocks regions(const Regions &) override;
+
   private:
     Reader &source_;
     SessionEvidence evidence_;
@@ -118,6 +128,7 @@ struct Sample {
 class TransitionRetainer {
   public:
     Sample apply(Sample sample, std::chrono::steady_clock::time_point now);
+
   private:
     std::optional<Sample> last_;
     std::optional<std::chrono::steady_clock::time_point> started_;
