@@ -107,7 +107,8 @@ std::vector<std::string> UdpReader::exchange(const std::vector<std::string> &com
 #endif
     Socket sock;
     int receive_buffer = 1024 * 1024;
-    setsockopt(sock.fd, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char *>(&receive_buffer), sizeof(receive_buffer));
+    setsockopt(sock.fd, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char *>(&receive_buffer),
+               sizeof(receive_buffer));
     sockaddr_in endpoint{};
     endpoint.sin_family = AF_INET;
     endpoint.sin_port = htons(static_cast<uint16_t>(port_));
@@ -141,11 +142,13 @@ std::vector<std::string> UdpReader::exchange(const std::vector<std::string> &com
 #endif
         if (ready <= 0) {
 #ifdef _WIN32
-            const auto detail = ready == 0 ? std::string("timeout") : "socket error " + std::to_string(WSAGetLastError());
+            const auto detail = ready == 0 ? std::string("timeout")
+                                           : "socket error " + std::to_string(WSAGetLastError());
 #else
             const auto detail = ready == 0 ? std::string("timeout") : std::string("socket error");
 #endif
-            throw ProtocolError("RetroArch " + detail + " during " + (commands.empty() ? std::string("request") : commands.front()));
+            throw ProtocolError("RetroArch " + detail + " during " +
+                                (commands.empty() ? std::string("request") : commands.front()));
         }
         char buffer[8192];
         int n = static_cast<int>(recv(sock.fd, buffer, sizeof(buffer), 0));
@@ -245,7 +248,8 @@ Blocks UdpReader::regions(const Regions &regions) {
         auto it = pending.find(address);
         if (it == pending.end())
             throw ProtocolError("unexpected or duplicate memory reply");
-        blocks[mapping_.restore(address)] = parse_memory(reply, address, it->second, mapping_.command());
+        blocks[mapping_.restore(address)] =
+            parse_memory(reply, address, it->second, mapping_.command());
         pending.erase(it);
     }
     return blocks;

@@ -18,6 +18,15 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 [[ "$jobs" =~ ^[1-9][0-9]?$ ]] && [ "$jobs" -le 64 ] || { echo 'Jobs must be between 1 and 64.' >&2; exit 2; }
+if [ "${RETRO_CANVAS_SKIP_FORMAT_CHECK:-0}" = 1 ]; then
+  : # The parent build already checked the same source tree.
+elif command -v cmake >/dev/null 2>&1; then
+  cmake -P scripts/format-cpp.cmake
+  cmake -DFORMAT_LANGUAGE=Swift -P scripts/format-language.cmake
+  cmake -DFORMAT_LANGUAGE=Lua -P scripts/format-language.cmake
+else
+  echo 'warning: C++ formatting check skipped (CMake is not installed on the host).' >&2
+fi
 if ! docker image inspect "$image" >/dev/null 2>&1; then
   [ -z "${ROCKNIX_BUILD_IMAGE:-}" ] || { echo "Build image not found: $image" >&2; exit 1; }
   docker build --platform linux/arm64 -t "$image" tools/rocknix

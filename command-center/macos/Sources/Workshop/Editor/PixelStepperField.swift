@@ -12,12 +12,21 @@ struct PixelStepperField: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(title).frame(width: 14, alignment: .leading).foregroundStyle(.secondary)
-            TextField(title, value: Binding(get: { value }, set: { set($0) }), format: .number.grouping(.never))
-                .labelsHidden()
-                .multilineTextAlignment(.trailing)
-                .frame(width: 56)
-                .onKeyPress(.upArrow) { set(value + 1); return .handled }
-                .onKeyPress(.downArrow) { set(value - 1); return .handled }
+            TextField(
+                title, value: Binding(get: { value }, set: { set($0) }),
+                format: .number.grouping(.never)
+            )
+            .labelsHidden()
+            .multilineTextAlignment(.trailing)
+            .frame(width: 56)
+            .onKeyPress(.upArrow) {
+                set(value + 1)
+                return .handled
+            }
+            .onKeyPress(.downArrow) {
+                set(value - 1)
+                return .handled
+            }
             Stepper(title, value: Binding(get: { value }, set: { set($0) }), in: range)
                 .labelsHidden()
         }

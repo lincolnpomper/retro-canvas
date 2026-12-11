@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 args=()
 build_targets=()
-if [ "${1:-}" = --app-only ]; then build_targets=(--target retro-canvas retro-canvas-cli); shift; fi
+if [ "${1:-}" = --app-only ]; then build_targets=(--target retro-canvas-host-tools); shift; fi
 if [ "$(uname -s)" = Darwin ]; then
   # Prefer the native Homebrew tools over cross-architecture remote tooling.
   if [ -x /opt/homebrew/bin/cmake ]; then export PATH="/opt/homebrew/bin:$PATH"; fi

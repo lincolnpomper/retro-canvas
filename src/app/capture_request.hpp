@@ -12,4 +12,4 @@ void process_session_capture_request(const std::filesystem::path &directory,
                                      const std::function<void()> &send);
 void render_capture_request(const std::filesystem::path &directory,
                             const std::function<void(const std::filesystem::path &)> &render);
-}
+} // namespace companion

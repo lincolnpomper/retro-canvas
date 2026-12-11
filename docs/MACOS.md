@@ -22,6 +22,12 @@ brew install cmake sdl2 lua
 open "build/command-center/Retro Canvas Command Center.pkg"
 ```
 
+The build also checks C/C++ formatting when clang-format 21 is available. To
+enable this check on a new Mac, install it with `brew install llvm@21`; no PATH
+changes are needed. If it is missing or a different version is installed, the
+build reports a warning and continues. To apply the formatting, run
+`cmake -DFORMAT_APPLY=ON -P scripts/format-cpp.cmake` from the repository root.
+
 To build without Docker, use `--skip-console`. This reuses console binaries in
 `build/rocknix` if available; otherwise console deployment is disabled. On
 macOS 27, Homebrew libraries may require adding `--minimum-macos 27.2`; the

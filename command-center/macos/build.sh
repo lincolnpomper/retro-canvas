@@ -103,13 +103,13 @@ build_native() {
   cmake -S . -B "$native_build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
     -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET="$minimum_macos" \
     -DSDL2_DIR=/opt/homebrew/opt/sdl2/lib/cmake/SDL2
-  cmake --build "$native_build" --target retro-canvas retro-canvas-cli -j4
+  cmake --build "$native_build" --target retro-canvas-host-tools -j4
 }
 
 build_console_binaries() {
   # Console artifacts are produced at build time and bundled; app users do not need Docker.
   if [ "$build_console" = 1 ]; then
-    ./scripts/build-rocknix-local.sh
+    RETRO_CANVAS_SKIP_FORMAT_CHECK=1 ./scripts/build-rocknix-local.sh
     return
   fi
   local binary

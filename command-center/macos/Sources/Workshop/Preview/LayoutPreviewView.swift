@@ -13,20 +13,31 @@ struct LayoutPreviewView: View {
                 Image(decorative: image, scale: 1)
                     .interpolation(.none)
                     .resizable()
-                    .frame(width: CGFloat(image.width * scale), height: CGFloat(image.height * scale))
+                    .frame(
+                        width: CGFloat(image.width * scale), height: CGFloat(image.height * scale)
+                    )
                     .overlay(alignment: .topLeading) {
                         if let highlight, !highlight.isEmpty {
                             Rectangle()
-                                .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
-                                .frame(width: CGFloat(highlight.width * scale) + 4, height: CGFloat(highlight.height * scale) + 4)
-                                .offset(x: CGFloat(highlight.x * scale) - 2, y: CGFloat(highlight.y * scale) - 2)
+                                .strokeBorder(
+                                    Color.accentColor,
+                                    style: StrokeStyle(lineWidth: 2, dash: [4, 3])
+                                )
+                                .frame(
+                                    width: CGFloat(highlight.width * scale) + 4,
+                                    height: CGFloat(highlight.height * scale) + 4
+                                )
+                                .offset(
+                                    x: CGFloat(highlight.x * scale) - 2,
+                                    y: CGFloat(highlight.y * scale) - 2
+                                )
                                 .allowsHitTesting(false)
                         }
                     }
                     .frame(width: proxy.size.width, height: proxy.size.height)
             }
         }
-        .background(Color.black)
+        .background(.quaternary)
     }
 
     static func integerScale(for image: CGImage, in size: CGSize) -> Int {

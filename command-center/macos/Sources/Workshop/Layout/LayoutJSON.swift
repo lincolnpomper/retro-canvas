@@ -40,7 +40,11 @@ indirect enum LayoutJSON: Equatable {
         set {
             guard case .object(var members) = self else { return }
             if let index = members.firstIndex(where: { $0.key == key }) {
-                if let newValue { members[index].value = newValue } else { members.remove(at: index) }
+                if let newValue {
+                    members[index].value = newValue
+                } else {
+                    members.remove(at: index)
+                }
             } else if let newValue {
                 members.append(Member(key: key, value: newValue))
             }

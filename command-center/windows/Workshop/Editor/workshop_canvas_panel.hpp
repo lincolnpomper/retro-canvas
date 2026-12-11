@@ -10,7 +10,8 @@ struct CanvasPanel {
     winrt::Microsoft::UI::Xaml::Controls::Border selection{nullptr};
     winrt::Microsoft::UI::Xaml::Controls::TextBlock status{nullptr};
 };
-CanvasPanel makeCanvasPanel(const LocalizedText& text);
-void showCanvasPreview(const winrt::Microsoft::UI::Xaml::Controls::Grid& target,
-    const winrt::Microsoft::UI::Xaml::Media::LoadedImageSurface& surface);
-}
+
+CanvasPanel makeCanvasPanel(const LocalizedText &text);
+void showCanvasPreview(const winrt::Microsoft::UI::Xaml::Controls::Grid &target,
+                       const winrt::Microsoft::UI::Xaml::Media::LoadedImageSurface &surface);
+} // namespace retro_canvas::windows::workshop

@@ -18,7 +18,7 @@ DATA_STATES = {'WORKSHOP', 'DEMO', 'LIVE', 'MAP', 'PAUSED'}
 LIMITS = dict(energy=2099, max_energy=2099, missiles=999, max_missiles=999,
               supers=255, max_supers=255, power_bombs=255, max_power_bombs=255,
               reserve_energy=400, max_reserve_energy=400, area=255, room=65535,
-              hours=999, minutes=59, seconds=59, lives=99, coins=99, score=999999,
+              hours=999, minutes=59, seconds=59, lives=99, coins=99, score=9999990,
               time=999, dragon_coins=255, powerup=3, item_box=4, level=255, equipped_items=65535,
               equipped_beams=65535)
 

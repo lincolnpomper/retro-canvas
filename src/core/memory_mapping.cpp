@@ -3,8 +3,10 @@
 namespace companion {
 MemoryMapping MemoryMapping::for_profile(const Json &profile) {
     const auto system = profile.value("system", "gba");
-    if (system == "gba") return MemoryMapping(0);
-    if (system == "snes") return MemoryMapping(0x7e0000);
+    if (system == "gba")
+        return MemoryMapping(0);
+    if (system == "snes")
+        return MemoryMapping(0x7e0000);
     throw Unavailable("unsupported memory mapping");
 }
 

@@ -13,8 +13,9 @@ struct Game {
     bool legacyProfile = false;
 };
 
-std::vector<Game> parseGameCatalog(const nlohmann::json& report, const std::filesystem::path& workspace);
-std::vector<Game> readGameCatalog(const std::filesystem::path& cli, const std::filesystem::path& workspace,
-                                  const std::wstring& game,
-                                  std::wstring (*quoteArg)(const std::wstring&));
-Game refreshSelectedGame(Game& listed, std::vector<Game> current, bool& markerChanged);
+std::vector<Game> parseGameCatalog(const nlohmann::json &report,
+                                   const std::filesystem::path &workspace);
+std::vector<Game> readGameCatalog(const std::filesystem::path &cli,
+                                  const std::filesystem::path &workspace, const std::wstring &game,
+                                  std::wstring (*quoteArg)(const std::wstring &));
+Game refreshSelectedGame(Game &listed, std::vector<Game> current, bool &markerChanged);

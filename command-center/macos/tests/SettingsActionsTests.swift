@@ -14,7 +14,8 @@ import Foundation
         precondition(center.root == nil && center.editingSettings.workspace == "/tmp/unsaved")
 
         center.showSettings()
-        precondition(center.settingsSheet && center.editingSettings == saved && center.settingsError.isEmpty)
+        precondition(
+            center.settingsSheet && center.editingSettings == saved && center.settingsError.isEmpty)
         center.editingSettings.workspace = "/tmp/changed"
         center.settingsSheet = false
         precondition(center.settings == saved)

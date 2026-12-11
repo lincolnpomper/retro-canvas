@@ -11,6 +11,17 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
+$cmake = Get-Command cmake -ErrorAction SilentlyContinue
+if ($cmake) {
+    & $cmake.Source -P (Join-Path $PSScriptRoot 'format-cpp.cmake')
+    if ($LASTEXITCODE -ne 0) { Write-Warning 'C++ formatting check could not run.' }
+    foreach ($language in @('Swift', 'Lua')) {
+        & $cmake.Source "-DFORMAT_LANGUAGE=$language" -P (Join-Path $PSScriptRoot 'format-language.cmake')
+        if ($LASTEXITCODE -ne 0) { Write-Warning "$language formatting check could not run." }
+    }
+} else {
+    Write-Warning 'C++ formatting check skipped (CMake is not installed on the host).'
+}
 $customImage = -not [string]::IsNullOrWhiteSpace($Image)
 if (-not $customImage) { $Image = 'retro-canvas-build:lua54-ubuntu24.04' }
 if (-not $Output) { $Output = Join-Path $repo 'build\rocknix' }

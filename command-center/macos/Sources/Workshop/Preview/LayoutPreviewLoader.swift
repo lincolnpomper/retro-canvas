@@ -4,7 +4,8 @@ import Foundation
 struct LayoutPreviewLoader {
     let executable: URL?
 
-    init(executable: URL? = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli")) {
+    init(executable: URL? = Bundle.main.resourceURL?.appendingPathComponent("bin/retro-canvas-cli"))
+    {
         self.executable = executable
     }
 
@@ -19,13 +20,17 @@ struct LayoutPreviewLoader {
 
         let result = try Self.run(executable, arguments: arguments, directory: workspace)
         guard result.status == 0 else {
-            let message = String(decoding: result.error, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            throw LayoutPreviewError.commandFailed(message.isEmpty ? "preview exited with status \(result.status)" : message)
+            let message = String(decoding: result.error, as: UTF8.self).trimmingCharacters(
+                in: .whitespacesAndNewlines)
+            throw LayoutPreviewError.commandFailed(
+                message.isEmpty ? "preview exited with status \(result.status)" : message)
         }
         return try LayoutPreviewDocument.decode(result.output)
     }
 
-    private static func run(_ executable: URL, arguments: [String], directory: URL) throws -> (status: Int32, output: Data, error: Data) {
+    private static func run(_ executable: URL, arguments: [String], directory: URL) throws -> (
+        status: Int32, output: Data, error: Data
+    ) {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
@@ -33,7 +38,8 @@ struct LayoutPreviewLoader {
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
         process.environment = environment
-        let output = Pipe(), error = Pipe()
+        let output = Pipe()
+        let error = Pipe()
         process.standardOutput = output
         process.standardError = error
         try process.run()

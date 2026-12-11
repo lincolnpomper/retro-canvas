@@ -10,8 +10,9 @@ class WindowsSessionChannel {
     WindowsSessionChannel(const WindowsSessionChannel &) = delete;
     WindowsSessionChannel &operator=(const WindowsSessionChannel &) = delete;
     bool alive() const;
+
   private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
-}
+} // namespace companion

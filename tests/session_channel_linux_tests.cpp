@@ -11,35 +11,61 @@
 #include <unistd.h>
 
 int main() {
-    if (unshare(CLONE_NEWNET) != 0) { std::cout << "SKIP: network namespace unavailable\n"; return 77; }
+    if (unshare(CLONE_NEWNET) != 0) {
+        std::cout << "SKIP: network namespace unavailable\n";
+        return 77;
+    }
     int control = socket(AF_INET, SOCK_DGRAM, 0);
-    if (control < 0) return 1;
-    ifreq loop{}; loop.ifr_name[0] = 'l'; loop.ifr_name[1] = 'o';
-    if (ioctl(control, SIOCGIFFLAGS, &loop) != 0) return 1;
+    if (control < 0)
+        return 1;
+    ifreq loop{};
+    loop.ifr_name[0] = 'l';
+    loop.ifr_name[1] = 'o';
+    if (ioctl(control, SIOCGIFFLAGS, &loop) != 0)
+        return 1;
     loop.ifr_flags |= IFF_UP;
-    if (ioctl(control, SIOCSIFFLAGS, &loop) != 0) return 1;
+    if (ioctl(control, SIOCSIFFLAGS, &loop) != 0)
+        return 1;
     close(control);
-    int ready[2]; if (pipe(ready) != 0) return 1;
+    int ready[2];
+    if (pipe(ready) != 0)
+        return 1;
     const auto child = fork();
     if (child == 0) {
         close(ready[0]);
         int fd = socket(AF_INET, SOCK_DGRAM, 0);
-        sockaddr_in address{}; address.sin_family = AF_INET; address.sin_port = htons(55367); address.sin_addr.s_addr = htonl(INADDR_ANY);
-        if (fd < 0 || bind(fd, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0) _exit(2);
-        const char value = 'x'; if (write(ready[1], &value, 1) != 1) _exit(2);
-        for (;;) pause();
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_port = htons(55367);
+        address.sin_addr.s_addr = htonl(INADDR_ANY);
+        if (fd < 0 || bind(fd, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0)
+            _exit(2);
+        const char value = 'x';
+        if (write(ready[1], &value, 1) != 1)
+            _exit(2);
+        for (;;)
+            pause();
     }
-    close(ready[1]); char value = 0; bool passed = child > 0 && read(ready[0], &value, 1) == 1;
+    close(ready[1]);
+    char value = 0;
+    bool passed = child > 0 && read(ready[0], &value, 1) == 1;
     if (passed) {
         try {
             companion::LinuxSessionChannel channel(child, 55367);
             companion::LinuxSessionChannel wrong(child, 55368);
             passed = channel.alive() && !wrong.alive();
-            kill(child, SIGTERM); waitpid(child, nullptr, 0);
+            kill(child, SIGTERM);
+            waitpid(child, nullptr, 0);
             passed = passed && !channel.alive();
-        } catch (const std::exception &e) { std::cerr << e.what() << '\n'; passed = false; }
+        } catch (const std::exception &e) {
+            std::cerr << e.what() << '\n';
+            passed = false;
+        }
     }
-    if (child > 0) { kill(child, SIGTERM); waitpid(child, nullptr, 0); }
+    if (child > 0) {
+        kill(child, SIGTERM);
+        waitpid(child, nullptr, 0);
+    }
     close(ready[0]);
     std::cout << (passed ? "PASS" : "FAIL") << ": isolated process and UDP socket identity\n";
     return passed ? 0 : 1;

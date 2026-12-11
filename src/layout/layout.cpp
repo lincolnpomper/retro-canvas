@@ -101,9 +101,11 @@ std::set<std::string> bindings(const std::string &pattern) {
 }
 
 void workshop_values(const Json &j, Sample &sample) {
-    if (!j.is_object()) throw std::runtime_error("workshop values must be an object");
+    if (!j.is_object())
+        throw std::runtime_error("workshop values must be an object");
     for (auto it = j.begin(); it != j.end(); ++it) {
-        if (!identifier(it.key())) throw std::runtime_error("invalid workshop field name");
+        if (!identifier(it.key()))
+            throw std::runtime_error("invalid workshop field name");
         if (it.value().is_number_integer()) {
             sample.values[it.key()] = it.value().get<int64_t>();
         } else if (it.value().is_string()) {
@@ -111,7 +113,8 @@ void workshop_values(const Json &j, Sample &sample) {
             if (value.size() > 128 || value.find('\0') != std::string::npos)
                 throw std::runtime_error("invalid workshop text");
             sample.text_values[it.key()] = value;
-        } else throw std::runtime_error("workshop values must be integers or text");
+        } else
+            throw std::runtime_error("workshop values must be integers or text");
     }
 }
 
@@ -253,20 +256,24 @@ std::filesystem::path resolve_layout(const std::filesystem::path &assets,
         throw std::runtime_error("profiles must be an object");
     if (!profile.empty() && !j.at("profiles").contains(profile)) {
         std::string message = "no layout for profile: " + profile +
-            "\nProfile IDs include the system before the game name (e.g. gba-metroid-fusion or snes-super-metroid).";
+                              "\nProfile IDs include the system before the game name (e.g. "
+                              "gba-metroid-fusion or snes-super-metroid).";
         const auto suffix = "-" + profile;
         std::vector<std::string> matches;
         for (auto it = j.at("profiles").begin(); it != j.at("profiles").end(); ++it) {
             const auto name = it.key();
-            if (name.size() > suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0)
+            if (name.size() > suffix.size() &&
+                name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0)
                 matches.push_back(name);
         }
         if (!matches.empty()) {
             message += "\nAvailable matching profile";
-            if (matches.size() != 1) message += "s";
+            if (matches.size() != 1)
+                message += "s";
             message += ": ";
             for (size_t i = 0; i < matches.size(); ++i) {
-                if (i) message += ", ";
+                if (i)
+                    message += ", ";
                 message += matches[i];
             }
         }
@@ -312,7 +319,8 @@ std::string format_text(const std::string &pattern, const Sample &sample) {
         else {
             auto text = sample.text_values.find(t.key);
             if (text != sample.text_values.end()) {
-                if (!t.format.empty()) throw std::runtime_error("numeric format used on " + t.key);
+                if (!t.format.empty())
+                    throw std::runtime_error("numeric format used on " + t.key);
                 result += text->second;
                 i = end;
                 continue;
@@ -335,7 +343,8 @@ std::string format_text(const std::string &pattern, const Sample &sample) {
 
 std::filesystem::path workspace_sample_data_directory(const std::filesystem::path &workspace) {
     const auto current = workspace / "sample-data";
-    if (std::filesystem::exists(current)) return current;
+    if (std::filesystem::exists(current))
+        return current;
     const auto legacy = workspace / "workshop/sample-data";
     return std::filesystem::exists(legacy) ? legacy : current;
 }
@@ -368,11 +377,14 @@ Sample load_sample_data(const std::filesystem::path &path) {
     sample.profile = j.at("profile");
     sample.title = j.at("title").get<std::string>() + " - SIMULATED";
     workshop_values(j.at("values"), sample);
-    if (sample.values.empty()) throw std::runtime_error("workshop data must contain game values");
+    if (sample.values.empty())
+        throw std::runtime_error("workshop data must contain game values");
     sample.state = j.value("state", "WORKSHOP");
     sample.error = j.value("error", "");
-    const std::set<std::string> states{"WORKSHOP", "DEMO", "LIVE", "MAP", "PAUSED", "WAITING", "DISCONNECTED"};
-    if (!states.count(sample.state)) throw std::runtime_error("invalid workshop state");
+    const std::set<std::string> states{"WORKSHOP", "DEMO",    "LIVE",        "MAP",
+                                       "PAUSED",   "WAITING", "DISCONNECTED"};
+    if (!states.count(sample.state))
+        throw std::runtime_error("invalid workshop state");
     if (sample.state == "WAITING" || sample.state == "DISCONNECTED") {
         sample.values.clear();
         sample.text_values.clear();
@@ -390,7 +402,8 @@ void validate_sample_data(const Layout &layout, const std::filesystem::path &pat
                 ((!e.condition_field.empty() && !sample.values.count(e.condition_field)) ||
                  (e.type == "state_image" && !sample.values.count(e.field))))
                 throw std::runtime_error("missing state/condition workshop field");
-            if (e.type == "text") format_text(e.text, sample);
+            if (e.type == "text")
+                format_text(e.text, sample);
             if (e.type == "image_bar" &&
                 (!sample.values.count(e.field) || !sample.values.count(e.maximum)))
                 throw std::runtime_error("missing workshop field for bar " + e.id);

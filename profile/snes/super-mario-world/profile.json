@@ -129,6 +129,11 @@
     "Snes9x"
   ],
   "interpreter": "interpreter.lua",
+  "guard_transition": {
+    "field": "player_state",
+    "values": [0, 1, 2, 3, 4, 9],
+    "requires": {"mode": 20, "intro": 0}
+  },
   "guards": [
     "mode",
     "level",

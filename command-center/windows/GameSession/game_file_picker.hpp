@@ -4,4 +4,4 @@
 #include <optional>
 
 enum class GameFileKind { rom, save };
-std::optional<std::filesystem::path> chooseGameFile(GameFileKind kind, const LocalizedText& text);
+std::optional<std::filesystem::path> chooseGameFile(GameFileKind kind, const LocalizedText &text);

@@ -22,6 +22,7 @@ executable. Different themes created by designers and developers are planned.
 
 Android support is not implemented yet. The planned experience will require
 compatible Android handhelds with second screen, RetroArch with supported game core.
+For other devices and operating systems, see [handheld compatibility](docs/HANDHELD_COMPATIBILITY.md).
 
 ## Getting started
 
@@ -80,6 +81,24 @@ for platform dependencies and build options, and the
 [shared contracts](command-center/shared/CONTRACTS.md) for app and CLI interfaces.
 The [contribution guide](CONTRIBUTING.md) explains the fork, test, and pull
 request workflow.
+
+### Code formatting
+
+Developers are encouraged to use the project's formatters before committing.
+Builds report one formatting status per language and continue when formatting
+differs or a formatter is unavailable; they do not modify source files.
+
+- **C/C++:** clang-format 21; on macOS, install with `brew install llvm@21`
+  if the Xcode Command Line Tools do not provide it. Apply with
+  `cmake -DFORMAT_APPLY=ON -P scripts/format-cpp.cmake`.
+- **Swift:** swift-format from the Swift toolchain or Xcode Command Line Tools.
+  Apply with `cmake -DFORMAT_LANGUAGE=Swift -DFORMAT_APPLY=ON -P scripts/format-language.cmake`.
+- **Lua:** StyLua 2.6; install on macOS with `brew install stylua`. Apply with
+  `cmake -DFORMAT_LANGUAGE=Lua -DFORMAT_APPLY=ON -P scripts/format-language.cmake`.
+
+Swift formatter versions may produce different output; check the reported version
+when comparing formatting across machines. Formatting configuration is in
+`.clang-format`, `.swift-format`, and `stylua.toml`.
 
 ## Games and artwork
 

@@ -2,7 +2,8 @@
 #include <windows.h>
 #include <appmodel.h>
 
-extern "C" HRESULT __stdcall MddBootstrapInitialize2(UINT32, PCWSTR, PACKAGE_VERSION, UINT32) noexcept;
+extern "C" HRESULT __stdcall MddBootstrapInitialize2(UINT32, PCWSTR, PACKAGE_VERSION,
+                                                     UINT32) noexcept;
 extern "C" void __stdcall MddBootstrapShutdown() noexcept;
 
 inline HRESULT initializeWindowsAppRuntime() {

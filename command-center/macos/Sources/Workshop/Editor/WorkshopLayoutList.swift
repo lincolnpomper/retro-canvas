@@ -33,7 +33,9 @@ struct WorkshopLayoutList: View {
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
             .onChange(of: model.tab) { if model.tab == .images { model.refreshImages() } }
 
-            List(selection: Binding(get: { model.selectedEntry?.source }, set: { model.select($0) })) {
+            List(
+                selection: Binding(get: { model.selectedEntry?.source }, set: { model.select($0) })
+            ) {
                 ForEach(model.entries(in: model.tab)) { entry in
                     row(entry).tag(entry.source)
                 }
@@ -96,9 +98,13 @@ struct WorkshopLayoutList: View {
                 .labelsHidden()
                 Button(L("workshop.add"), action: addImage)
                     .disabled(!model.availableImages.contains(model.newImageName))
-                Button { model.refreshImages() } label: { Image(systemName: "arrow.clockwise") }
-                    .help(L("workshop.refresh_images"))
-                    .accessibilityLabel(Text(L("workshop.refresh_images")))
+                Button {
+                    model.refreshImages()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .help(L("workshop.refresh_images"))
+                .accessibilityLabel(Text(L("workshop.refresh_images")))
             }
             if let error = model.imageCatalogError {
                 Text(verbatim: error).font(.caption).foregroundStyle(.red)
@@ -137,9 +143,12 @@ private struct ComponentPicker: NSViewRepresentable {
         return button
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSPopUpButton, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? nsView.intrinsicContentSize.width,
-               height: nsView.intrinsicContentSize.height)
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSPopUpButton, context: Context)
+        -> CGSize?
+    {
+        CGSize(
+            width: proposal.width ?? nsView.intrinsicContentSize.width,
+            height: nsView.intrinsicContentSize.height)
     }
 
     func updateNSView(_ button: NSPopUpButton, context: Context) {
@@ -152,7 +161,10 @@ private struct ComponentPicker: NSViewRepresentable {
             button.lastItem?.representedObject = component.name
             button.lastItem?.isEnabled = model.canAddComponent(component.name)
         }
-        let selected = button.itemArray.firstIndex { ($0.representedObject as? String) == model.newComponentName } ?? 0
+        let selected =
+            button.itemArray.firstIndex {
+                ($0.representedObject as? String) == model.newComponentName
+            } ?? 0
         button.selectItem(at: selected)
     }
 

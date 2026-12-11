@@ -15,7 +15,9 @@ struct RecentGameDirectories {
         var candidate = URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
         while true {
             var isDirectory: ObjCBool = false
-            if FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDirectory), isDirectory.boolValue {
+            if FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDirectory),
+                isDirectory.boolValue
+            {
                 return candidate
             }
             let parent = candidate.deletingLastPathComponent()
@@ -31,11 +33,16 @@ struct GameTestPreference: Codable, Equatable {
     var scale: Int
 }
 struct GameTestPreferences {
-    static var defaultURL: URL { FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Retro Canvas/game-test-settings.json") }
+    static var defaultURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
+            "Library/Application Support/Retro Canvas/game-test-settings.json")
+    }
     let url: URL
     let executable: URL?
-    init(url: URL = Self.defaultURL,
-         executable: URL? = SettingsBackend.executable) {
+    init(
+        url: URL = Self.defaultURL,
+        executable: URL? = SettingsBackend.executable
+    ) {
         self.url = url
         self.executable = executable
     }
@@ -43,10 +50,15 @@ struct GameTestPreferences {
         try JSONDecoder().decode([String: GameTestPreference].self, from: run(["read", url.path]))
     }
     func save(_ value: GameTestPreference, for game: String) throws {
-        let data = try run(["merge", url.path, game, value.rom, String(value.scale)] + (value.save.map { [$0] } ?? []))
+        let data = try run(
+            ["merge", url.path, game, value.rom, String(value.scale)]
+                + (value.save.map { [$0] } ?? []))
         let result = try JSONDecoder().decode([String: GameTestPreference].self, from: data)
-        guard result[game] == value else { throw SettingsError.invalid(L("message.invalid_game_test_settings")) }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard result[game] == value else {
+            throw SettingsError.invalid(L("message.invalid_game_test_settings"))
+        }
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
     }
 

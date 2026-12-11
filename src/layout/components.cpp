@@ -21,11 +21,13 @@ void only(const Json &j, const std::set<std::string> &allowed) {
         if (!allowed.count(it.key()))
             throw std::runtime_error("component layout does not allow " + it.key());
 }
+
 void editor_name(const Json &entry) {
     static const std::regex pattern("^[a-z][A-Za-z0-9]{0,47}$");
-    if (entry.contains("name") &&
-        (!entry.at("name").is_string() || !std::regex_match(entry.at("name").get<std::string>(), pattern)))
-        throw std::runtime_error("editor name must be 1..48 alphanumeric characters starting with a lowercase letter");
+    if (entry.contains("name") && (!entry.at("name").is_string() ||
+                                   !std::regex_match(entry.at("name").get<std::string>(), pattern)))
+        throw std::runtime_error(
+            "editor name must be 1..48 alphanumeric characters starting with a lowercase letter");
 }
 } // namespace
 
@@ -100,10 +102,14 @@ Json expand_components(const Json &source, const std::filesystem::path &path, La
             editor_name(entry);
             auto text = entry.at("text").get<std::string>();
             if (text.find_first_of("{}") != std::string::npos)
-                throw std::runtime_error("layout texts must be fixed; use components for dynamic text");
-            Json e = {{"id", "__text_" + std::to_string(text_index++)}, {"type", "text"},
-                      {"text", entry.at("text")}, {"color", entry.value("color", std::string("#FFFFFF"))},
-                      {"visible", entry.value("visible", std::string("always"))}, {"scale", 1},
+                throw std::runtime_error(
+                    "layout texts must be fixed; use components for dynamic text");
+            Json e = {{"id", "__text_" + std::to_string(text_index++)},
+                      {"type", "text"},
+                      {"text", entry.at("text")},
+                      {"color", entry.value("color", std::string("#FFFFFF"))},
+                      {"visible", entry.value("visible", std::string("always"))},
+                      {"scale", 1},
                       {"x", parent_x + coordinate(entry, "x", ScreenWidth - 1)},
                       {"y", parent_y + coordinate(entry, "y", ScreenHeight - 1)}};
             expanded["elements"].push_back(std::move(e));
@@ -167,8 +173,10 @@ Json expand_components(const Json &source, const std::filesystem::path &path, La
                 auto width = source.at("width").get<int>(), height = source.at("height").get<int>();
                 if (size.first > width || size.second > height)
                     throw std::runtime_error("aligned image exceeds canvas");
-                if (horizontal) e["x"] = (width - size.first) / 2;
-                if (vertical) e["y"] = (height - size.second) / 2;
+                if (horizontal)
+                    e["x"] = (width - size.first) / 2;
+                if (vertical)
+                    e["y"] = (height - size.second) / 2;
             }
             auto type = e.at("type").get<std::string>();
             if (type == "text") {
