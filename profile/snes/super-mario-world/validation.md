@@ -9,13 +9,13 @@ Profile: [profile.json](profile.json). ROM SHA-1: `6b47bb75d16514b6a476aa0c73a68
 - The game hides its Dragon Coin indicators at five or more while the raw value can continue increasing. `7E1420` is a separate internal counter.
 - Live UDP sampling retains values during mushroom growth (`7E0071 = 2`) and flower growth (`7E0071 = 4`), including when the state changes during a sample. Cape growth uses state `3`, observed in gameplay; its corrected handling is covered by automated tests. Shrinking after damage uses state `1`. Retaining data during death (`7E0071 = 9`) and clearing it on return to the world map are covered by automated tests; live death validation is pending.
 - Unknown transitions clear the panel.
-
-## Pending validation: score
-
-- The displayed score is ten times lower than the in-game score. In a Windows
-  live gameplay capture, the game displayed `1400` while the Canvas displayed
-  `140`. Investigate the score interpretation and verify the correction against
-  gameplay before marking this as resolved.
+- Mario's score uses the three-byte little-endian value at `7E0F34`, in units
+  of ten points; Luigi's corresponding value begins at `7E0F37`. The
+  [game disassembly](https://github.com/IsoFrieze/SMWDisX/blob/30643c7595a7d097d731de69476f8059c7cf98c3/bank_02.asm)
+  documents score increments in those units. In an isolated Snes9x gameplay
+  session, Mario's score rose from zero to 100 stored units; the game and
+  corrected Canvas both displayed 1000 points. Luigi's score conversion and
+  the maximum stored value are covered by automated tests, not live gameplay.
 
 ## Dragon Coin display
 

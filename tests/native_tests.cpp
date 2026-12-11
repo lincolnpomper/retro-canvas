@@ -636,8 +636,12 @@ int main() {
                 auto sample = collect(f, profiles);
                 check(sample.state == "LIVE" && sample.values.at("lives") == 5,
                       "Mario lives are stored minus one");
-                check(sample.values.at("score") == 1234 && sample.values.at("time") == 300,
+                check(sample.values.at("score") == 12340 && sample.values.at("time") == 300,
                       "Mario score and timer decode");
+                f.set("mario_score_lo", 140);
+                check(collect(f, profiles).values.at("score") == 1400,
+                      "Mario score uses ten-point units");
+                f.set("mario_score_lo", 1234);
                 check(sample.values.at("dragon_coins") == 0, "Dragon Coin count starts at zero");
                 f.set("dragon_coins", 3);
                 check(collect(f, profiles).values.at("dragon_coins") == 3,
@@ -646,7 +650,15 @@ int main() {
                 check(collect(f, profiles).values.at("dragon_coins") == 7,
                       "levels may contain more than five Dragon Coins");
                 f.set("character", 1);
-                check(collect(f, profiles).values.at("score") == 5678, "Luigi uses own score");
+                check(collect(f, profiles).values.at("score") == 56780, "Luigi uses own score");
+                f.set("luigi_score_lo", 0x423f);
+                f.set("luigi_score_hi", 0x0f);
+                check(collect(f, profiles).values.at("score") == 9999990,
+                      "maximum stored score is expressed in points");
+                f.set("luigi_score_lo", 0x4240);
+                check(collect(f, profiles).values.empty(), "score above stored maximum rejected");
+                f.set("luigi_score_lo", 5678);
+                f.set("luigi_score_hi", 0);
                 f.set("pause", 1);
                 sample = collect(f, profiles);
                 check(sample.state == "PAUSED" && sample.values.at("dragon_coins") == 7,

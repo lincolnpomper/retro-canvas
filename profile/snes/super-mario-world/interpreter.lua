@@ -30,14 +30,17 @@ return function(v, emulator_state)
     end
     v.lives = v.lives_raw + 1
     v.time = 100 * v.timer_hundreds + 10 * v.timer_tens + v.timer_ones
+    local score_units
     if v.character == 0 then
-        v.score = v.mario_score_lo + 65536 * v.mario_score_hi
+        score_units = v.mario_score_lo + 65536 * v.mario_score_hi
     else
-        v.score = v.luigi_score_lo + 65536 * v.luigi_score_hi
+        score_units = v.luigi_score_lo + 65536 * v.luigi_score_hi
     end
-    if v.score > 999999 then
+    if score_units > 999999 then
         return "WAITING", nil
     end
+    -- The game stores the score in units of ten points.
+    v.score = score_units * 10
     if emulator_state == "PAUSED" or v.pause == 1 then
         return "PAUSED", v
     end

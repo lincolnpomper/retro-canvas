@@ -27,6 +27,9 @@ struct WorkshopEditorView<Status: View>: View {
                         WorkshopInspector(model: model).frame(width: inspectorWidth).frame(
                             minHeight: 360)
                     }
+                    // Native focus rings extend outside control bounds; keep them
+                    // inside the scroll view's clipped content area.
+                    .padding(4)
                 }
             }
         }
