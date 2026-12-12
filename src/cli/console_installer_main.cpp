@@ -90,8 +90,10 @@ int main(int argc, char **argv) {
                 if (cli::run_process({binary.string(), "--validate-layout", layout.string()}) != 0)
                     throw std::runtime_error("The installed renderer rejected the layout.");
             });
-        std::cout << "Console Port installed for " << request.at("title").get<std::string>()
-                  << ".\n";
+        std::cout << (request.value("mode", std::string("port")) == "profile"
+                          ? "Console profile installed for "
+                          : "Console Port installed for ")
+                  << request.at("title").get<std::string>() << ".\n";
         log_deployment(request, "success");
         return 0;
 #endif

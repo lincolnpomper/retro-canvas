@@ -94,6 +94,8 @@ int main() {
             zip(archive, {"Some Game (USA).gba"}, deflated);
             if (cli::verify_console_rom(archive, hash) != "Some Game (USA).gba")
                 throw std::runtime_error("ZIP ROM mismatch");
+            if (cli::verify_console_single_rom(archive, hash) != "Some Game (USA).gba")
+                throw std::runtime_error("single ZIP ROM mismatch");
             auto dest = root / (deflated ? "deflated.gba" : "stored.gba");
             cli::copy_console_rom(archive, hash, dest);
             std::ifstream input(dest, std::ios::binary);
@@ -123,6 +125,13 @@ int main() {
         reject(archive, std::string(40, '0'));
         zip(archive, {"one.gba", "two.sfc"});
         reject(archive, hash);
+        try {
+            cli::verify_console_single_rom(archive, hash);
+            throw std::runtime_error("multiple ROMs accepted for a normal session");
+        } catch (const std::runtime_error &e) {
+            if (std::string(e.what()).find("more than one ROM") == std::string::npos)
+                throw;
+        }
         zip(archive, {"one.gba"}, false, true);
         reject(archive, hash);
         {

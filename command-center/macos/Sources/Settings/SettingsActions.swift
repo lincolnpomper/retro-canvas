@@ -27,4 +27,24 @@ import SwiftUI
         }
         activateWorkspace()
     }
+    func setConsoleIntegration(_ console: ConsoleDevice, enabled: Bool) {
+        guard !console.host.isEmpty, let resources = Bundle.main.resourceURL else { return }
+        let consoleResources = resources.appendingPathComponent("console")
+        let executable = resources.appendingPathComponent("bin/retro-canvas-cli").path
+        let args = [
+            "console-integration", "--host", console.host,
+            enabled ? "--enable" : "--disable", "--renderer",
+            consoleResources.appendingPathComponent("retro-canvas").path, "--script",
+            consoleResources.appendingPathComponent("retro-canvas-launch.sh").path,
+        ]
+        settingsError = ""
+        run(
+            enabled ? L("settings.integration_enable") : L("settings.integration_disable"),
+            executable, args
+        ) { [weak self] success in
+            guard let self else { return }
+            self.integrationStatusRevision += 1
+            if !success { self.settingsError = self.status }
+        }
+    }
 }

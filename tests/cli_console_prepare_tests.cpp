@@ -65,6 +65,13 @@ int main() {
             "/roms/demo.gba", "/usr/lib/libretro/mgba_libretro.so", "", "rg-ds");
         if (original.at("device") != "rg-ds")
             throw std::runtime_error("RG DS model missing from deployment request");
+        auto profile =
+            cli::prepare_console(workspace, "gba-demo", binary, {}, root / "profile-only",
+                                 std::string(32, 'c'), "", "", "", "rg-ds", true);
+        if (profile.at("mode") != "profile" || profile.at("rom") != "")
+            throw std::runtime_error("profile deployment incorrectly requires a ROM");
+        if (fs::exists(root / "profile-only/payload/bin/retro-canvas-console-launcher"))
+            throw std::runtime_error("profile deployment unexpectedly includes the Port launcher");
         if (fs::exists(output / "payload/profile/gba/demo/private.srm") ||
             fs::exists(output / "payload/profile/gba/demo/notes.md"))
             throw std::runtime_error("Private or unnecessary files were included");

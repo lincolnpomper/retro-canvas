@@ -93,6 +93,38 @@ int main() {
         }
         if (!error || calls)
             throw std::runtime_error("modified payload accepted");
+        auto script = root / "integration.sh";
+        write(script, "#!/bin/sh\n");
+        for (int fail = -1; fail < 5; ++fail) {
+            std::vector<std::vector<std::string>> commands;
+            bool failed = false;
+            try {
+                cli::transfer_console_integration(
+                    "rgdsplus.local", "enable", bin, script, std::string(32, 'a'),
+                    [&](const auto &args) {
+                        commands.push_back(args);
+                        return static_cast<int>(commands.size()) - 1 == fail ? 1 : 0;
+                    });
+            } catch (const std::exception &) {
+                failed = true;
+            }
+            if (failed != (fail >= 0))
+                throw std::runtime_error("incorrect integration transfer result");
+            const bool cleaned = commands.back().back().find(
+                                     "rm -rf -- /storage/.cache/retro-canvas-integration-") == 0;
+            if (cleaned != (fail < 0 || fail >= 1))
+                throw std::runtime_error("integration staging cleanup missing");
+        }
+        calls = 0;
+        cli::transfer_console_integration(
+            "rgdsplus.local", "disable", {}, {}, "", [&](const auto &args) {
+                ++calls;
+                if (args.back().find("--disable-rocknix") == std::string::npos)
+                    throw std::runtime_error("incorrect integration disable action");
+                return 0;
+            });
+        if (calls != 1)
+            throw std::runtime_error("incorrect integration disable transfer");
         fs::remove_all(root);
         std::cout << "PASS: simulated SSH transfer, failure cleanup, host and payload checks\n";
         return 0;

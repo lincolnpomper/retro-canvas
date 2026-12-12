@@ -14,12 +14,16 @@
 #endif
 #ifdef __linux__
 #include "session_channel_linux.hpp"
+#include "../cli/console_rom.hpp"
+#include "../cli/console_integration_match.hpp"
 #endif
 #ifdef __APPLE__
 #include <libproc.h>
 #include <sys/proc.h>
 #endif
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <csignal>
 #include <fstream>
@@ -49,9 +53,23 @@ int integer(const std::string &text) {
 
 int main(int argc, char **argv) {
     try {
+#ifdef __linux__
+        if (argc == 4 && std::string(argv[1]) == "--match-console-rom") {
+            auto result = cli::match_installed_profile(std::filesystem::u8path(argv[2]),
+                                                       std::filesystem::u8path(argv[3]));
+            if (!result)
+                return 2;
+            if (result->root.string().find_first_of("\r\n") != std::string::npos)
+                throw std::runtime_error("Invalid installed profile path");
+            std::cout << result->game << '\n'
+                      << result->device << '\n'
+                      << result->root.string() << '\n';
+            return 0;
+        }
+#endif
         int port = 55357, seconds = 0, samples = 0;
         bool workshop_mode = false, headless = false, hidden = false,
-             explicit_workshop_scale = false;
+             explicit_workshop_scale = false, rocknix_session = false;
         int game_scale = 1, game_pid = 0, game_width = 256, game_height = 224, session_pid = 0;
         std::filesystem::path profiles = "profile", record, captures, assets = "profile",
                               fixed_layout, validate_path, game_log, sample_file, event_log,
@@ -93,6 +111,8 @@ int main(int argc, char **argv) {
                 session_rom = std::filesystem::u8path(next());
             else if (arg == "--session-pid")
                 session_pid = integer(next());
+            else if (arg == "--rocknix-session")
+                rocknix_session = true;
             else if (arg == "--profile-dir")
                 profiles = std::filesystem::u8path(next());
             else if (arg == "--record")
@@ -138,6 +158,12 @@ int main(int argc, char **argv) {
         }
         if (explicit_workshop_scale && (game_scale < 1 || game_scale > 6))
             throw std::invalid_argument("workshop scale must be 1..6");
+#if !defined(__linux__)
+        if (rocknix_session)
+            throw std::invalid_argument("ROCKNIX sessions require Linux");
+#endif
+        if (rocknix_session && (session_rom.empty() || session_pid <= 0))
+            throw std::invalid_argument("ROCKNIX session requires ROM and process");
         if (game_scale < 1 || game_scale > 16 || game_pid < 0 || game_width < 1 ||
             game_height < 1 || game_width > 4096 || game_height > 4096)
             throw std::invalid_argument("invalid game scale/dimensions");
@@ -179,14 +205,21 @@ int main(int argc, char **argv) {
         if (!session_rom.empty() || session_pid) {
             if (session_rom.empty() || session_pid <= 0 || initial_profile.empty())
                 throw std::invalid_argument("session ROM, process and profile are required");
+            auto rom_extension = session_rom.extension().string();
+            std::transform(rom_extension.begin(), rom_extension.end(), rom_extension.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            const bool archive_session = rocknix_session && rom_extension == ".zip";
             const auto size = std::filesystem::file_size(session_rom);
-            if (!size || size > 32 * 1024 * 1024)
+            if (!size || size > (archive_session ? 256U : 32U) * 1024 * 1024)
                 throw std::invalid_argument("invalid verified ROM size");
-            std::ifstream in(session_rom, std::ios::binary);
-            Bytes verified_rom(static_cast<size_t>(size));
-            if (!in.read(reinterpret_cast<char *>(verified_rom.data()),
-                         static_cast<std::streamsize>(size)))
-                throw std::runtime_error("cannot read verified session ROM");
+            Bytes verified_rom;
+            if (!archive_session) {
+                std::ifstream in(session_rom, std::ios::binary);
+                verified_rom.resize(static_cast<size_t>(size));
+                if (!in.read(reinterpret_cast<char *>(verified_rom.data()),
+                             static_cast<std::streamsize>(size)))
+                    throw std::runtime_error("cannot read verified session ROM");
+            }
             for (const auto &profile : loaded)
                 if (profile.at("id") == initial_profile) {
                     const auto system = profile.value("system", "gba");
@@ -196,13 +229,19 @@ int main(int argc, char **argv) {
                     if (extension.empty() || extension.front() != '.' ||
                         extension.find_first_not_of(".abcdefghijklmnopqrstuvwxyz0123456789") !=
                             std::string::npos ||
-                        session_rom.filename() != initial_profile + extension)
+                        (!rocknix_session && session_rom.filename() != initial_profile + extension))
                         throw std::invalid_argument("invalid session ROM filename");
-                    if (cli::sha1_bytes(verified_rom.data(), verified_rom.size()) !=
-                        profile.at("sha1"))
+                    if (archive_session) {
+#ifdef __linux__
+                        cli::verify_console_single_rom(session_rom,
+                                                       profile.at("sha1").get<std::string>());
+#endif
+                    } else if (cli::sha1_bytes(verified_rom.data(), verified_rom.size()) !=
+                               profile.at("sha1"))
                         throw std::runtime_error("session ROM hash does not match profile");
                     evidence.profile = initial_profile;
-                    evidence.basename = initial_profile;
+                    evidence.basename =
+                        rocknix_session ? session_rom.stem().string() : initial_profile;
                     evidence.core_ids = system == "snes"
                                             ? std::vector<std::string>{"super_nes", "Snes9x"}
                                             : std::vector<std::string>{"game_boy_advance", "mGBA"};
@@ -226,7 +265,24 @@ int main(int argc, char **argv) {
                        current.pbi_start_tvusec == start_usec && current.pbi_status != SZOMB;
             };
 #else
-            auto channel = std::make_shared<LinuxSessionChannel>(session_pid, port);
+            if (rocknix_session) {
+                const auto proc = std::filesystem::path("/proc") / std::to_string(session_pid);
+                std::error_code ec;
+                const auto executable = std::filesystem::read_symlink(proc / "exe", ec);
+                std::ifstream args(proc / "cmdline", std::ios::binary);
+                std::string arg;
+                bool found_rom = false;
+                while (std::getline(args, arg, '\0'))
+                    if (arg == session_rom.string())
+                        found_rom = true;
+                if (ec || executable != "/usr/bin/retroarch" || !found_rom)
+                    throw std::runtime_error("ROCKNIX session does not match the running game");
+            }
+            auto channel =
+                std::make_shared<LinuxSessionChannel>(session_pid, port, rocknix_session);
+            if (rocknix_session && !channel->alive())
+                throw std::runtime_error(
+                    "ROCKNIX session requires a RetroArch localhost UDP socket");
             evidence.channel_alive = [channel] { return channel->alive(); };
 #endif
         }

@@ -33,7 +33,7 @@ std::string link(const fs::path &path) {
     return error ? std::string{} : target.string();
 }
 
-bool socket_owned(int pid, int port) {
+bool socket_owned(int pid, int port, bool require_loopback) {
     const auto root = fs::path("/proc") / std::to_string(pid);
     std::set<std::string> owned;
     std::error_code error;
@@ -47,6 +47,7 @@ bool socket_owned(int pid, int port) {
         if (target.rfind("socket:[", 0) == 0 && target.back() == ']')
             owned.insert(target.substr(8, target.size() - 9));
     }
+    bool found = false;
     for (const auto *name : {"udp", "udp6"}) {
         std::ifstream file(root / "net" / name);
         if (!file)
@@ -68,28 +69,36 @@ bool socket_owned(int pid, int port) {
             } catch (...) {
                 return false;
             }
-            if (value == static_cast<unsigned>(port) && owned.count(inode))
-                return true;
+            if (value == static_cast<unsigned>(port) && owned.count(inode)) {
+                // The shared host network is safe only for IPv4 localhost.
+                if (require_loopback &&
+                    (std::string(name) != "udp" || local.substr(0, colon) != "0100007F"))
+                    return false;
+                found = true;
+            }
         }
     }
-    return false;
+    return found;
 }
 } // namespace
 
 namespace companion {
-LinuxSessionChannel::LinuxSessionChannel(int pid, int port) : pid_(pid), port_(port) {
+LinuxSessionChannel::LinuxSessionChannel(int pid, int port, bool allow_host_loopback)
+    : pid_(pid), port_(port), require_loopback_(false) {
     if (pid <= 0 || port < 1 || port > 65535)
         throw std::invalid_argument("invalid session channel");
     start_ = process_start(pid);
     network_ = link(fs::path("/proc") / std::to_string(pid) / "ns/net");
+    const auto system_network = link("/proc/1/ns/net");
+    require_loopback_ = network_ == system_network;
     if (start_.empty() || network_.empty() || network_ != link("/proc/self/ns/net") ||
-        network_ == link("/proc/1/ns/net"))
+        system_network.empty() || (require_loopback_ && !allow_host_loopback))
         throw std::runtime_error("cannot bind session process and network namespace");
 }
 
 bool LinuxSessionChannel::alive() const {
     return process_start(pid_) == start_ &&
            network_ == link(fs::path("/proc") / std::to_string(pid_) / "ns/net") &&
-           socket_owned(pid_, port_);
+           socket_owned(pid_, port_, require_loopback_);
 }
 } // namespace companion

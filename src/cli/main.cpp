@@ -125,7 +125,9 @@ void help() {
            "  memory-import --source DIR [--output-dir NEW_DIR]\n"
            "  mario-placeholders [--output-dir DIR]\n"
            "  console-check --game ID --binary FILE [--json]\n"
-           "  console-deploy --game ID --host HOST --rom PATH [--save PATH] [--device "
+           "  console-integration --host HOST --enable|--disable [--renderer FILE --script FILE]\n"
+           "  console-deploy --game ID --host HOST --rom PATH [--save PATH] [--profile-only] "
+           "[--device "
            "rg-ds|rg-ds-plus]\n"
            "                 [--renderer FILE --launcher FILE --installer FILE]\n"
            "  test-keys --pid PID [--hold SECONDS] KEY... (Linux console)\n"
@@ -260,8 +262,38 @@ int main(int argc, char **argv) {
                     throw std::runtime_error("Use test-keys --pid PID [--hold SECONDS] KEY....");
             }
             cli::send_test_keys(pid, hold, keys);
+        } else if (command == "console-integration") {
+            std::string host, action;
+            fs::path renderer = workspace / "build/rocknix/retro-canvas";
+            fs::path script = workspace / "scripts/rocknix/retro-canvas-launch.sh";
+            while (i < args.size()) {
+                auto option = next();
+                if (option == "--host")
+                    host = next();
+                else if (option == "--enable" && action.empty())
+                    action = "enable";
+                else if (option == "--disable" && action.empty())
+                    action = "disable";
+                else if (option == "--renderer")
+                    renderer = fs::absolute(fs::u8path(next()));
+                else if (option == "--script")
+                    script = fs::absolute(fs::u8path(next()));
+                else
+                    throw std::runtime_error("Unknown console-integration option: " + option);
+            }
+            if (host.empty() || action.empty())
+                throw std::runtime_error("Console host and integration action are required.");
+            std::random_device random;
+            std::string version;
+            static constexpr char digits[] = "0123456789abcdef";
+            for (int k = 0; k < 32; ++k)
+                version += digits[random() % 16];
+            cli::transfer_console_integration(
+                host, action, renderer, script, version,
+                [](const auto &arguments) { return cli::run_process(arguments); });
         } else if (command == "console-deploy") {
             std::string game, host, rom, save, device = "rg-ds-plus";
+            bool profile_only = false;
             fs::path renderer = workspace / "build/rocknix/retro-canvas",
                      launcher = workspace / "build/rocknix/retro-canvas-console-launcher",
                      installer = workspace / "build/rocknix/retro-canvas-console-installer";
@@ -283,15 +315,18 @@ int main(int argc, char **argv) {
                     launcher = fs::absolute(fs::u8path(next()));
                 else if (option == "--installer")
                     installer = fs::absolute(fs::u8path(next()));
+                else if (option == "--profile-only")
+                    profile_only = true;
                 else
                     throw std::runtime_error("Unknown console-deploy option: " + option);
             }
-            if (game.empty() || host.empty() || rom.empty())
+            if (game.empty() || host.empty() || (!profile_only && rom.empty()))
                 throw std::runtime_error("Console host, game and ROM are required.");
-            std::cout << "Game: " << game << "\nConsole: " << host << " (" << device
-                      << ")\nROM: " << rom << "\nSave: " << (save.empty() ? "Not specified" : save)
-                      << "\n"
-                      << std::flush;
+            std::cout << "Game: " << game << "\nConsole: " << host << " (" << device << ")\n";
+            if (!profile_only)
+                std::cout << "ROM: " << rom << "\nSave: " << (save.empty() ? "Not specified" : save)
+                          << "\n";
+            std::cout << std::flush;
             const auto core = game.rfind("gba-", 0) == 0 ? "/usr/lib/libretro/mgba_libretro.so"
                                                          : "/usr/lib/libretro/snes9x_libretro.so";
             std::random_device random;
@@ -314,7 +349,7 @@ int main(int argc, char **argv) {
             } cleanup{prepared};
 
             cli::prepare_console(workspace, game, renderer, launcher, prepared, version, rom, core,
-                                 save, device);
+                                 save, device, profile_only);
             cleanup.owned = true;
             {
                 std::ifstream request_file(prepared / "request.json");

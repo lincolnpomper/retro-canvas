@@ -6,7 +6,7 @@ struct DeployView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
             Text(L("ui.deploy_to_console_2")).font(.title2.bold())
-            Text(L("ui.deploys_a_separate_test_port_for_the_selected_game_the_rom_m"))
+            Text(L("settings.integration_profile_description"))
                 .foregroundStyle(.secondary)
             if !model.consoleBinariesBundled {
                 Label(
@@ -21,8 +21,6 @@ struct DeployView: View {
             .onChange(of: model.selectedConsoleHost) {
                 if let game = model.selected { model.loadConsoleDeployPreference(game: game.id) }
             }
-            TextField(L("ui.rom_path_on_console"), text: $model.remoteROM)
-            TextField(L("ui.save_path_on_console_optional"), text: $model.remoteSave)
             if !model.deploySettingsError.isEmpty {
                 Text(verbatim: model.deploySettingsError).foregroundStyle(.red)
             }
@@ -30,7 +28,7 @@ struct DeployView: View {
                 Spacer()
                 Button(L("ui.cancel")) { model.deploySheet = false }
                 Button(L("ui.deploy")) { model.deploy() }.disabled(
-                    model.remoteROM.isEmpty || model.selectedConsoleHost.isEmpty
+                    model.selectedConsoleHost.isEmpty
                         || !model.consoleBinariesBundled)
             }
         }.padding(24).frame(width: 500)
