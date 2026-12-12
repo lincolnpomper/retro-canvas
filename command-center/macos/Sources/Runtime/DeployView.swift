@@ -13,7 +13,14 @@ struct DeployView: View {
                     L("ui.deploy_console_binaries_missing"), systemImage: "exclamationmark.triangle"
                 ).foregroundStyle(.orange)
             }
-            Text(L("ui.console_host", ["host": model.settings.console_host]))
+            Picker(L("settings.consoles"), selection: $model.selectedConsoleHost) {
+                ForEach(model.settings.consoles, id: \.host) { console in
+                    Text("\(console.name) (\(console.host))").tag(console.host)
+                }
+            }
+            .onChange(of: model.selectedConsoleHost) {
+                if let game = model.selected { model.loadConsoleDeployPreference(game: game.id) }
+            }
             TextField(L("ui.rom_path_on_console"), text: $model.remoteROM)
             TextField(L("ui.save_path_on_console_optional"), text: $model.remoteSave)
             if !model.deploySettingsError.isEmpty {
@@ -23,7 +30,8 @@ struct DeployView: View {
                 Spacer()
                 Button(L("ui.cancel")) { model.deploySheet = false }
                 Button(L("ui.deploy")) { model.deploy() }.disabled(
-                    model.remoteROM.isEmpty || !model.consoleBinariesBundled)
+                    model.remoteROM.isEmpty || model.selectedConsoleHost.isEmpty
+                        || !model.consoleBinariesBundled)
             }
         }.padding(24).frame(width: 500)
     }

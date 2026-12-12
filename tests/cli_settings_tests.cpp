@@ -32,14 +32,25 @@ int main() {
         if (settings.at("screenshots") != screenshots ||
             settings.at("console_host") != "user@console.local" || settings.contains("ignored"))
             throw std::runtime_error("settings override failed");
+        settings["consoles"].push_back(
+            {{"name", "Original RG DS"}, {"host", "rgds.local"}, {"model", "rg-ds"}});
         settings["console_host"] = "updated.local";
         const auto merged = cli::merged_settings(path, settings);
         if (merged.at("console_host") != "updated.local" || merged.at("ignored") != 123 ||
-            cli::read_settings_file(path).at("console_host") != "user@console.local")
+            cli::read_settings_file(path).at("console_host") != "user@console.local" ||
+            merged.at("consoles").size() != 2)
             throw std::runtime_error("merge lost settings or wrote to disk");
         for (const auto &bad : std::vector<Json>{
                  Json{{"workspace", "relative"}}, Json{{"console_host", "-bad"}},
-                 Json{{"screenshots", 3}}, Json{{"workspace", "\n"}}, Json::array()}) {
+                 Json{{"screenshots", 3}}, Json{{"workspace", "\n"}},
+                 Json{{"consoles",
+                       Json::array(
+                           {Json{{"name", "Invalid"}, {"host", "device"}, {"model", "unknown"}}})}},
+                 Json{{"consoles",
+                       Json::array(
+                           {Json{{"name", "One"}, {"host", "same"}, {"model", "rg-ds"}},
+                            Json{{"name", "Two"}, {"host", "same"}, {"model", "rg-ds-plus"}}})}},
+                 Json::array()}) {
             {
                 std::ofstream out(path);
                 out << bad;

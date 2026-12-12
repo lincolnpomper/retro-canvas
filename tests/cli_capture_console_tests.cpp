@@ -21,12 +21,14 @@ std::string quote(const fs::path &p) {
     return s + "'";
 }
 
-void archive(const fs::path &path, const fs::path &image, bool invalid) {
-    std::ifstream image_file(image, std::ios::binary);
-    std::vector<char> data((std::istreambuf_iterator<char>(image_file)), {});
+void archive(const fs::path &path, const fs::path &image, bool invalid,
+             const fs::path &bottom_image = {}) {
     std::ofstream out(path, std::ios::binary);
     for (const std::string &name :
          {std::string(invalid ? "../escape.png" : "top.png"), std::string("bottom.png")}) {
+        std::ifstream image_file(
+            name == "bottom.png" && !bottom_image.empty() ? bottom_image : image, std::ios::binary);
+        std::vector<char> data((std::istreambuf_iterator<char>(image_file)), {});
         std::array<char, 512> h{};
         std::copy(name.begin(), name.end(), h.begin());
         std::snprintf(h.data() + 100, 8, "%07o", 0644);
@@ -105,6 +107,46 @@ int main() {
             !fs::is_regular_file(event.at("top").get<std::string>()) ||
             !fs::is_regular_file(event.at("bottom").get<std::string>()))
             throw std::runtime_error("invalid capture event");
+        auto small = root / "small.png";
+        std::vector<unsigned char> small_pixels(640 * 480 * 3, 0x42);
+        if (!stbi_write_png(small.string().c_str(), 640, 480, 3, small_pixels.data(), 640 * 3))
+            throw std::runtime_error("640x480 PNG fixture failed");
+        // A future device can have different resolutions on its two screens.
+        archive(tar, small, false, image);
+        std::ostringstream mixed_events;
+        old = std::cout.rdbuf(mixed_events.rdbuf());
+        try {
+            cli::capture_console(settings, fake, true);
+        } catch (...) {
+            std::cout.rdbuf(old);
+            throw;
+        }
+        std::cout.rdbuf(old);
+        auto mixed = Json::parse(mixed_events.str());
+        auto read_file = [](const fs::path &path) {
+            std::ifstream f(path, std::ios::binary);
+            return std::vector<char>((std::istreambuf_iterator<char>(f)), {});
+        };
+        if (read_file(mixed.at("top").get<std::string>()) != read_file(small) ||
+            read_file(mixed.at("bottom").get<std::string>()) != read_file(image))
+            throw std::runtime_error("Mixed-resolution screenshots changed or were swapped");
+        auto invalid_png = root / "invalid.png";
+        {
+            auto bytes = read_file(small);
+            // An unreasonably large IHDR must be rejected before decoding.
+            bytes[16] = 0x7f;
+            std::ofstream out(invalid_png, std::ios::binary);
+            out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        }
+        archive(tar, invalid_png, false);
+        bool oversized_rejected = false;
+        try {
+            cli::capture_console(settings, fake);
+        } catch (const std::exception &) {
+            oversized_rejected = true;
+        }
+        if (!oversized_rejected)
+            throw std::runtime_error("Oversized PNG accepted");
         archive(tar, image, true);
         bool rejected = false;
         try {

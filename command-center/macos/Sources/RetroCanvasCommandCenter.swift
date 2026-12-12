@@ -55,6 +55,7 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     @Published var settings = AppSettings.defaults
     @Published var editingSettings = AppSettings.defaults
     @Published var settingsSheet = false
+    @Published var settingsTab = 0
     @Published var settingsError = ""
     @Published var checks = RuntimeChecks()
     @Published var checkedGame: Game?
@@ -72,6 +73,8 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     @Published var gameSettingsError = ""
     var testPreferences = GameTestPreferences()
     @Published var remoteROM = ""
+    @Published var selectedConsoleHost = ""
+    @Published var captureConsoleHost = ""
     @Published var remoteSave = ""
     @Published var deploySettingsError = ""
     var consoleDeployPreferences = ConsoleDeployPreferences()

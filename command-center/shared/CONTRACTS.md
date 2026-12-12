@@ -113,6 +113,12 @@ requires a new version.
 
 `settings.json` is a JSON object of absolute, platform-native paths and `console_host`; see `AppSettings` and `src/cli/settings.cpp`. `game-test-settings.json` is currently an object keyed by composite game ID, each value containing absolute `rom`, optional `save` (string or null), and integer `scale` from 1 to 6. Paths are machine-local; they are not portable project assets. Readers reject invalid files and writers preserve entries for other games. Do not silently rewrite a malformed file. The formats are currently unversioned: adding a version requires an explicit migration rather than changing this structure in place.
 
+The `consoles` array contains objects with `name`, unique SSH `host`, and
+`model` (`rg-ds` or `rg-ds-plus`). The scalar `console_host` remains the default
+host for existing command-line capture workflows; the GUIs allow an explicit
+console selection for deploy and capture. `console-deploy --device` records the
+model in its request and defaults to `rg-ds-plus` when omitted.
+
 The Windows app links the shared C++ settings and preference stores directly.
 On macOS, `settings-file read FILE HOME` returns effective general settings,
 and `settings-file merge FILE JSON` preserves unrecognized keys for saving.

@@ -32,8 +32,8 @@ namespace cli {
 namespace {
 constexpr const char *remote = R"REMOTE(set -eu
 export XDG_RUNTIME_DIR=/run/0-runtime-dir WAYLAND_DISPLAY=wayland-1
-if [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then echo 'The RG DS Plus Wayland session is unavailable.' >&2; exit 1; fi
-work=$(mktemp -d /tmp/rgdsplus-screens.XXXXXX)
+if [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then echo 'The console Wayland session is unavailable.' >&2; exit 1; fi
+work=$(mktemp -d /tmp/retro-canvas-screens.XXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 grim -s 1 -o DSI-2 "$work/top.png"
 grim -s 1 -o DSI-1 "$work/bottom.png"
@@ -255,18 +255,19 @@ void extract_pair(const fs::path &archive, const fs::path &directory) {
             return (uint32_t(b[i]) << 24) | (uint32_t(b[i + 1]) << 16) | (uint32_t(b[i + 2]) << 8) |
                    b[i + 3];
         };
-        if (number(16) != 1024 || number(20) != 768)
-            throw std::runtime_error(
-                "Unexpected console screenshot dimensions; expected 1024x768.");
+        const auto png_width = number(16), png_height = number(20);
+        // Bound decoded memory before calling stb, independently of compressed file size.
+        if (!png_width || !png_height || png_width > 8192 || png_height > 8192 ||
+            uint64_t(png_width) * png_height > 32U * 1024 * 1024)
+            throw std::runtime_error("Invalid or oversized console screenshot dimensions.");
         int width = 0, height = 0, channels = 0;
         auto *pixels =
             stbi_load_from_memory(b, static_cast<int>(data.size()), &width, &height, &channels, 4);
         if (!pixels)
             throw std::runtime_error("Cannot decode console screenshot PNG.");
         stbi_image_free(pixels);
-        if (width != 1024 || height != 768)
-            throw std::runtime_error(
-                "Unexpected console screenshot dimensions; expected 1024x768.");
+        if (width != static_cast<int>(png_width) || height != static_cast<int>(png_height))
+            throw std::runtime_error("Console screenshot dimensions do not match its PNG header.");
         std::ofstream file(directory / name, std::ios::binary);
         file.write(data.data(), static_cast<std::streamsize>(data.size()));
         if (!file)

@@ -15,8 +15,7 @@ executable. Different themes created by designers and developers are planned.
 
 | Platform | What you can do |
 | --- | --- |
-| macOS | Design layouts visually, preview them, test games, and deploy to the console. |
-| Windows | Design layouts visually, preview them, test games, and deploy to the console. |
+| macOS and Windows | Design layouts visually, preview them, test games, and deploy to the console. |
 | RG DS Plus with Rocknix| Play supported games with live Canvas data on the second screen. |
 | Android handhelds | Planned. |
 
@@ -37,9 +36,9 @@ Then choose how you'd like to use Retro Canvas:
 Pick a game, send it to your console, and give that second screen something to do!
 
 1. Open the Command Center and choose a supported game.
-2. Hit **Deploy to console**, enter your console's SSH host and the absolute
-   path to your compatible ROM on the console. Have a save you'd like to use?
-   Add its path too.
+2. Add your console in **Settings → Consoles**. Hit **Deploy to console**,
+   select it, and enter the absolute path to your compatible ROM on the
+   console. Have a save you'd like to use? Add its path too.
 3. Refresh your EmulationStation game list, find the game under **Ports**, and
    jump in!
 

@@ -40,7 +40,7 @@ packaging, and signing details, see [Building and releasing](BUILDING.md).
 
 Open **Retro Canvas Command Center** from Applications. The default workspace
 is `~/Documents/Retro-Canvas`; use Settings to choose another location or
-configure RetroArch, screenshots, and the console host. App settings are stored
+configure RetroArch, screenshots, and registered consoles. App settings are stored
 in `~/Library/Application Support/Retro Canvas/settings.json`.
 
 ## Use the app

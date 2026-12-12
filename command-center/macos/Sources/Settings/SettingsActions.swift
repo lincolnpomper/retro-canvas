@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor extension Center {
     func showSettings() {
         editingSettings = settings
+        settingsTab = 0
         settingsError = ""
         settingsSheet = true
     }
@@ -19,6 +20,11 @@ import SwiftUI
         }
     }
     func saveSettings() {
+        if !editingSettings.consoles.contains(where: { $0.host == editingSettings.console_host }),
+            let first = editingSettings.consoles.first
+        {
+            editingSettings.console_host = first.host
+        }
         activateWorkspace()
     }
 }

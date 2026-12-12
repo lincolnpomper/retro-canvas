@@ -1,10 +1,17 @@
 import Foundation
 
+struct ConsoleDevice: Codable, Equatable {
+    var name: String
+    var host: String
+    var model: String
+}
+
 struct AppSettings: Codable, Equatable {
     var workspace: String
     var test_sessions: String
     var screenshots: String
     var console_host: String
+    var consoles: [ConsoleDevice]
     var retroarch: String
     var retroarch_cores: String
 
@@ -16,6 +23,9 @@ struct AppSettings: Codable, Equatable {
             test_sessions: base.appendingPathComponent("testing").path,
             screenshots: base.appendingPathComponent("screenshots").path,
             console_host: "rgdsplus.local",
+            consoles: [
+                ConsoleDevice(name: "RG DS Plus", host: "rgdsplus.local", model: "rg-ds-plus")
+            ],
             retroarch: "/Applications/RetroArch.app/Contents/MacOS/RetroArch",
             retroarch_cores: home.appendingPathComponent(
                 "Library/Application Support/RetroArch/cores"

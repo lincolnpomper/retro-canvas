@@ -532,5 +532,12 @@
   "windows.errors.cannot_configure_session_output_pipe": "Cannot configure session output pipe.",
   "windows.errors.could_not_start_the_game_test": "Could not start the game test.",
   "windows.errors.cannot_write_settings": "Cannot write settings.",
-  "windows.errors.cannot_save_settings_the_file_may_already_exist": "Cannot save settings; the file may already exist."
+  "windows.errors.cannot_save_settings_the_file_may_already_exist": "Cannot save settings; the file may already exist.",
+  "settings.paths": "Paths",
+  "settings.consoles": "Consoles",
+  "settings.console_name": "Name",
+  "settings.console_model": "Model",
+  "settings.console_address": "SSH host",
+  "settings.add_console": "Add console",
+  "settings.remove_console": "Remove console"
 }

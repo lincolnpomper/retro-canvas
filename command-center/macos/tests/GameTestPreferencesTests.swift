@@ -66,6 +66,10 @@ import Foundation
         try deployStore.save(emblem, host: "console-b", game: "snes-mario")
         let deployCenter = Center(initializeWorkspace: false)
         deployCenter.consoleDeployPreferences = deployStore
+        deployCenter.settings.consoles = [
+            ConsoleDevice(name: "A", host: "console-a", model: "rg-ds-plus"),
+            ConsoleDevice(name: "B", host: "console-b", model: "rg-ds"),
+        ]
         deployCenter.settings.console_host = "console-a"
         deployCenter.selected = game
         deployCenter.openDeploySheet()

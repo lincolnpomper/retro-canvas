@@ -58,6 +58,13 @@ int main() {
         if (!fs::is_regular_file(output / "request.json") ||
             !fs::is_regular_file(output / "payload/profile/gba/demo/images/icon.png"))
             throw std::runtime_error("Payload files missing");
+        if (request.at("device") != "rg-ds-plus")
+            throw std::runtime_error("Legacy deployment does not default to RG DS Plus");
+        auto original = cli::prepare_console(
+            workspace, "gba-demo", binary, launcher, root / "original", std::string(32, 'b'),
+            "/roms/demo.gba", "/usr/lib/libretro/mgba_libretro.so", "", "rg-ds");
+        if (original.at("device") != "rg-ds")
+            throw std::runtime_error("RG DS model missing from deployment request");
         if (fs::exists(output / "payload/profile/gba/demo/private.srm") ||
             fs::exists(output / "payload/profile/gba/demo/notes.md"))
             throw std::runtime_error("Private or unnecessary files were included");

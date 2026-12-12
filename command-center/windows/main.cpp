@@ -1186,10 +1186,22 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                 label(appText("ui.deploys_a_separate_test_port_for_the_selected_game_the_rom_m")));
             if (!available)
                 panel.Children().Append(label(appText("windows.deploy.binaries_missing")));
-            TextBox hostInput;
-            hostInput.Header(box_value(appText("windows.deploy.console_host")));
-            hostInput.Text(host);
-            panel.Children().Append(hostInput);
+            ComboBox consoleInput;
+            consoleInput.Header(box_value(appText("settings.consoles")));
+            const auto consoles = settings.at("consoles");
+            int selectedConsole = -1;
+            for (size_t index = 0; index < consoles.size(); ++index) {
+                const auto &console = consoles[index];
+                const auto label = console.at("name").get<std::string>() + " (" +
+                                   console.at("host").get<std::string>() + ")";
+                consoleInput.Items().Append(box_value(to_hstring(label)));
+                if (wide(console.at("host").get<std::string>()) == host)
+                    selectedConsole = static_cast<int>(index);
+            }
+            if (selectedConsole < 0 && !consoles.empty())
+                selectedConsole = 0;
+            consoleInput.SelectedIndex(selectedConsole);
+            panel.Children().Append(consoleInput);
             TextBox romInput;
             romInput.Header(box_value(appText("ui.rom_path_on_console")));
             romInput.Text(previousRom);
@@ -1198,16 +1210,43 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             saveInput.Header(box_value(appText("ui.save_path_on_console_optional")));
             saveInput.Text(previousSave);
             panel.Children().Append(saveInput);
+            auto weakConsoleInput = make_weak(consoleInput);
+            consoleInput.SelectionChanged([consoles, preferences, gameKey, romInput, saveInput,
+                                           weakConsoleInput](auto &&, auto &&) {
+                auto control = weakConsoleInput.get();
+                if (!control)
+                    return;
+                auto index = control.SelectedIndex();
+                if (index < 0 || static_cast<size_t>(index) >= consoles.size())
+                    return;
+                auto key = consoles[index].at("host").get<std::string>();
+                std::string rom, save;
+                if (preferences.contains(key) && preferences[key].contains(gameKey)) {
+                    rom = preferences[key][gameKey].value("rom", std::string());
+                    save = preferences[key][gameKey].value("save", std::string());
+                }
+                romInput.Text(to_hstring(rom));
+                saveInput.Text(to_hstring(save));
+            });
+            if (selectedConsole >= 0 &&
+                wide(consoles[selectedConsole].at("host").get<std::string>()) != host) {
+                romInput.Text(L"");
+                saveInput.Text(L"");
+            }
             dialog.Content(panel);
             dialog.PrimaryButtonText(appText("ui.deploy"));
             dialog.CloseButtonText(appText("ui.cancel"));
-            dialog.IsPrimaryButtonEnabled(available);
+            dialog.IsPrimaryButtonEnabled(available && selectedConsole >= 0);
             if (co_await dialog.ShowAsync() != ContentDialogResult::Primary)
                 co_return;
             auto self = weak.get();
             if (!self)
                 co_return;
-            auto hostValue = std::wstring(hostInput.Text()),
+            const auto consoleIndex = consoleInput.SelectedIndex();
+            if (consoleIndex < 0 || static_cast<size_t>(consoleIndex) >= consoles.size())
+                throw std::runtime_error("Select a console.");
+            auto hostValue = wide(consoles[consoleIndex].at("host").get<std::string>()),
+                 deviceValue = wide(consoles[consoleIndex].at("model").get<std::string>()),
                  romValue = std::wstring(romInput.Text()),
                  saveValue = std::wstring(saveInput.Text());
             if (hostValue.empty() || romValue.empty())
@@ -1235,13 +1274,14 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             self->deployingConsole = true;
             if (self->status)
                 self->status.Text(appText("windows.deploy.running"));
-            std::thread([weak, dispatcher, cli, workspace, game, hostValue, romValue, saveValue,
-                         renderer, launcher, installer] {
+            std::thread([weak, dispatcher, cli, workspace, game, hostValue, deviceValue, romValue,
+                         saveValue, renderer, launcher, installer] {
                 auto command = quoteArg(cli.wstring()) + L" --workspace " +
                                quoteArg(workspace.wstring()) + L" console-deploy --host " +
-                               quoteArg(hostValue) + L" --game " + quoteArg(game.id) + L" --rom " +
-                               quoteArg(romValue) + L" --renderer " + quoteArg(renderer.wstring()) +
-                               L" --launcher " + quoteArg(launcher.wstring()) + L" --installer " +
+                               quoteArg(hostValue) + L" --device " + quoteArg(deviceValue) +
+                               L" --game " + quoteArg(game.id) + L" --rom " + quoteArg(romValue) +
+                               L" --renderer " + quoteArg(renderer.wstring()) + L" --launcher " +
+                               quoteArg(launcher.wstring()) + L" --installer " +
                                quoteArg(installer.wstring());
                 if (!saveValue.empty())
                     command += L" --save " + quoteArg(saveValue);
@@ -1316,19 +1356,48 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             ContentDialog dialog;
             dialog.XamlRoot(window.Content().XamlRoot());
             dialog.Title(box_value(appText("windows.capture.choose_title")));
-            dialog.Content(box_value(appText(active ? "windows.capture.choose_description"
-                                                    : "windows.capture.local_unavailable")));
+            StackPanel content;
+            content.Spacing(10);
+            content.Children().Append(label(appText(active ? "windows.capture.choose_description"
+                                                           : "windows.capture.local_unavailable")));
+            auto captureSettings = readAppSettings(settingsFile(), envPath(L"USERPROFILE"));
+            auto consoles = captureSettings.at("consoles");
+            ComboBox consoleInput;
+            consoleInput.Header(box_value(appText("settings.consoles")));
+            int chosen = -1;
+            for (size_t i = 0; i < consoles.size(); ++i) {
+                const auto &console = consoles[i];
+                consoleInput.Items().Append(
+                    box_value(to_hstring(console.at("name").get<std::string>() + " (" +
+                                         console.at("host").get<std::string>() + ")")));
+                if (console.at("host") == captureSettings.at("console_host"))
+                    chosen = static_cast<int>(i);
+            }
+            if (chosen < 0 && !consoles.empty())
+                chosen = 0;
+            consoleInput.SelectedIndex(chosen);
+            content.Children().Append(consoleInput);
+            dialog.Content(content);
             dialog.PrimaryButtonText(appText("windows.capture.local_button"));
             dialog.IsPrimaryButtonEnabled(active);
             dialog.SecondaryButtonText(appText("windows.capture.console_button"));
+            dialog.IsSecondaryButtonEnabled(chosen >= 0);
             dialog.CloseButtonText(appText("ui.cancel"));
             const auto selection = co_await dialog.ShowAsync();
             if (auto self = weak.get()) {
                 if (selection == ContentDialogResult::Primary)
                     self->captureScreens(true);
-                else if (selection == ContentDialogResult::Secondary)
-                    self->captureScreens(false);
+                else if (selection == ContentDialogResult::Secondary) {
+                    auto index = consoleInput.SelectedIndex();
+                    if (index >= 0 && static_cast<size_t>(index) < consoles.size())
+                        self->captureScreens(false,
+                                             wide(consoles[index].at("host").get<std::string>()));
+                }
             }
+        } catch (const std::exception &error) {
+            auto message = displayError(error);
+            MessageBoxW(GetActiveWindow(), message.c_str(),
+                        appText("windows.capture.choose_title").c_str(), MB_OK | MB_ICONERROR);
         } catch (const winrt::hresult_error &error) {
             OutputDebugStringW(error.message().c_str());
             OutputDebugStringW(L"\n");
@@ -1397,7 +1466,7 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
         dialog.ShowAsync();
     }
 
-    void captureScreens(bool local) {
+    void captureScreens(bool local, std::wstring consoleHost = {}) {
         if (capturingConsole) {
             if (status)
                 status.Text(appText("windows.capture.busy"));
@@ -1422,10 +1491,10 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                                       : "windows.main.capturing_both_console_screens"));
         auto weak = get_weak();
         auto dispatcher = window.DispatcherQueue();
-        std::thread([weak, dispatcher, cli, workspace, session, local] {
+        std::thread([weak, dispatcher, cli, workspace, session, local, consoleHost] {
             const auto result =
                 local ? captureLocalScreens(cli, workspace, session, quoteArg, appText, wide)
-                      : captureConsoleScreens(cli, workspace, quoteArg, appText, wide);
+                      : captureConsoleScreens(cli, workspace, quoteArg, appText, wide, consoleHost);
             if (!dispatcher.TryEnqueue([weak, result, local] {
                     if (auto self = weak.get()) {
                         self->capturingConsole = false;

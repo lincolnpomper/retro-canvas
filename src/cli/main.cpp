@@ -125,7 +125,8 @@ void help() {
            "  memory-import --source DIR [--output-dir NEW_DIR]\n"
            "  mario-placeholders [--output-dir DIR]\n"
            "  console-check --game ID --binary FILE [--json]\n"
-           "  console-deploy --game ID --host HOST --rom PATH [--save PATH]\n"
+           "  console-deploy --game ID --host HOST --rom PATH [--save PATH] [--device "
+           "rg-ds|rg-ds-plus]\n"
            "                 [--renderer FILE --launcher FILE --installer FILE]\n"
            "  test-keys --pid PID [--hold SECONDS] KEY... (Linux console)\n"
            "  list [--json]              List registered games\n"
@@ -260,7 +261,7 @@ int main(int argc, char **argv) {
             }
             cli::send_test_keys(pid, hold, keys);
         } else if (command == "console-deploy") {
-            std::string game, host, rom, save;
+            std::string game, host, rom, save, device = "rg-ds-plus";
             fs::path renderer = workspace / "build/rocknix/retro-canvas",
                      launcher = workspace / "build/rocknix/retro-canvas-console-launcher",
                      installer = workspace / "build/rocknix/retro-canvas-console-installer";
@@ -274,6 +275,8 @@ int main(int argc, char **argv) {
                     rom = next();
                 else if (option == "--save")
                     save = next();
+                else if (option == "--device")
+                    device = next();
                 else if (option == "--renderer")
                     renderer = fs::absolute(fs::u8path(next()));
                 else if (option == "--launcher")
@@ -285,6 +288,10 @@ int main(int argc, char **argv) {
             }
             if (game.empty() || host.empty() || rom.empty())
                 throw std::runtime_error("Console host, game and ROM are required.");
+            std::cout << "Game: " << game << "\nConsole: " << host << " (" << device
+                      << ")\nROM: " << rom << "\nSave: " << (save.empty() ? "Not specified" : save)
+                      << "\n"
+                      << std::flush;
             const auto core = game.rfind("gba-", 0) == 0 ? "/usr/lib/libretro/mgba_libretro.so"
                                                          : "/usr/lib/libretro/snes9x_libretro.so";
             std::random_device random;
@@ -307,8 +314,14 @@ int main(int argc, char **argv) {
             } cleanup{prepared};
 
             cli::prepare_console(workspace, game, renderer, launcher, prepared, version, rom, core,
-                                 save);
+                                 save, device);
             cleanup.owned = true;
+            {
+                std::ifstream request_file(prepared / "request.json");
+                const auto request = companion::Json::parse(request_file);
+                std::cout << "Game title: " << request.at("title").get<std::string>() << "\n"
+                          << std::flush;
+            }
             cli::transfer_console(prepared, installer, host, [](const auto &arguments) {
                 return cli::run_process(arguments);
             });
@@ -527,13 +540,22 @@ int main(int argc, char **argv) {
             fs::path session;
             bool json = false;
             if (platform == "console") {
-                if (i < args.size() && args[i] == "--json") {
-                    ++i;
-                    json = true;
+                std::string host;
+                while (i < args.size()) {
+                    auto option = next();
+                    if (option == "--json")
+                        json = true;
+                    else if (option == "--host") {
+                        host = next();
+                        if (host.empty())
+                            throw std::runtime_error("Console host must not be empty.");
+                    } else
+                        throw std::runtime_error("Use capture console [--host HOST] [--json].");
                 }
-                if (i != args.size())
-                    throw std::runtime_error("Use capture console [--json].");
-                cli::capture_console(config, "ssh", json);
+                auto capture_settings = config;
+                if (!host.empty())
+                    capture_settings["console_host"] = host;
+                cli::capture_console(capture_settings, "ssh", json);
                 return 0;
             }
             if (platform != "mac" && platform != "windows")

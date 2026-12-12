@@ -128,7 +128,16 @@ int main() {
         auto retry = request;
         retry["version"] = std::string(32, 'b');
         write(port, "unmanaged user port\n");
-        fail(retry);
+        try {
+            cli::install_console_transaction(payload, retry, storage, validator);
+            throw std::runtime_error("unmanaged Port was accepted");
+        } catch (const std::exception &e) {
+            const std::string message = e.what();
+            if (message.find("unmanaged Port") == std::string::npos ||
+                message.find(port.string()) == std::string::npos ||
+                message.find("left unchanged") == std::string::npos)
+                throw std::runtime_error("unmanaged Port diagnostic lacks context: " + message);
+        }
         if (read(port) != "unmanaged user port\n" || fs::read_symlink(current) != current_before ||
             read(save) != "original save")
             throw std::runtime_error("unmanaged Port was changed");

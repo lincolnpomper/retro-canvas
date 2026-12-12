@@ -99,6 +99,9 @@ void install_console_transaction(
     const std::function<void(const std::string &)> &checkpoint) {
     auto game = request.at("game").get<std::string>(),
          version = request.at("version").get<std::string>();
+    const auto device = request.value("device", std::string("rg-ds-plus"));
+    if (device != "rg-ds" && device != "rg-ds-plus")
+        throw std::runtime_error("Unsupported console model.");
     if (!std::regex_match(game, std::regex("[a-z0-9]+(-[a-z0-9]+)*")) ||
         !std::regex_match(version, std::regex("[a-f0-9]{32}")))
         throw std::runtime_error("Invalid deployment identifier.");
@@ -164,7 +167,9 @@ void install_console_transaction(
     if (had_port) {
         if (fs::is_symlink(fs::symlink_status(port)) || !fs::is_regular_file(port) ||
             read_text(port).find(marker) == std::string::npos)
-            throw std::runtime_error("Refusing to replace an unmanaged Port.");
+            throw std::runtime_error("Refusing to replace an unmanaged Port: " + port.string() +
+                                     ". The existing file was left unchanged. Check it and move or "
+                                     "rename it before retrying if it is no longer needed.");
         previous_port_hash = sha256_file(port);
     }
     if ((present(base) && fs::is_symlink(fs::symlink_status(base))) ||

@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <string>
 #include <vector>
+#include <memory>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.UI.h>
@@ -30,8 +31,13 @@ constexpr Field fields[] = {{"workspace", "ui.workspace", true, true},
                             {"test_sessions", "ui.test_sessions", true, true},
                             {"screenshots", "ui.screenshots", true, true},
                             {"retroarch", "ui.retroarch", true, false},
-                            {"retroarch_cores", "ui.retroarch_cores", true, true},
-                            {"console_host", "windows.settings.console_host", false, false}};
+                            {"retroarch_cores", "ui.retroarch_cores", true, true}};
+
+struct ConsoleRow {
+    TextBox name{nullptr}, host{nullptr};
+    ComboBox model{nullptr};
+    bool removed = false;
+};
 
 void browse(const TextBox &box, bool folder) {
     com_ptr<IFileOpenDialog> picker;
@@ -86,7 +92,6 @@ void showSettingsDialog(const Window &window, const nlohmann::json &initial,
     TextBlock error;
     error.TextWrapping(TextWrapping::Wrap);
     error.Visibility(Visibility::Collapsed);
-    content.Children().Append(error);
     std::vector<TextBox> inputs;
     for (const auto &field : fields) {
         StackPanel group;
@@ -122,34 +127,116 @@ void showSettingsDialog(const Window &window, const nlohmann::json &initial,
         group.Children().Append(row);
         content.Children().Append(group);
     }
-    Border separator;
-    separator.Height(1);
-    separator.Opacity(0.35);
-    separator.Background(Media::SolidColorBrush(Windows::UI::Colors::Gray()));
-    content.Children().Append(separator);
+    TabView tabs;
+    tabs.IsAddTabButtonVisible(false);
+    TabViewItem pathsTab;
+    pathsTab.Header(box_value(text("settings.paths")));
+    pathsTab.IsClosable(false);
+    ScrollViewer pathScroller;
+    pathScroller.MaxHeight(460);
+    pathScroller.Content(content);
+    pathsTab.Content(pathScroller);
+    tabs.TabItems().Append(pathsTab);
+
+    StackPanel consoles;
+    consoles.Spacing(10);
+    auto rows = std::make_shared<std::vector<std::shared_ptr<ConsoleRow>>>();
+    auto appendConsole = [consoles, rows, text](const nlohmann::json &value) {
+        auto row = std::make_shared<ConsoleRow>();
+        StackPanel group;
+        group.Spacing(4);
+        row->name = TextBox();
+        row->name.Header(box_value(text("settings.console_name")));
+        row->name.Text(to_hstring(value.value("name", std::string())));
+        row->host = TextBox();
+        row->host.Header(box_value(text("settings.console_address")));
+        row->host.Text(to_hstring(value.value("host", std::string())));
+        row->model = ComboBox();
+        row->model.Header(box_value(text("settings.console_model")));
+        row->model.Items().Append(box_value(L"RG DS Plus"));
+        row->model.Items().Append(box_value(L"RG DS"));
+        row->model.SelectedIndex(value.value("model", std::string("rg-ds-plus")) == "rg-ds" ? 1
+                                                                                            : 0);
+        Button remove;
+        remove.Content(box_value(text("settings.remove_console")));
+        remove.Click([row, group](auto &&, auto &&) {
+            row->removed = true;
+            group.Visibility(Visibility::Collapsed);
+        });
+        group.Children().Append(row->name);
+        group.Children().Append(row->model);
+        group.Children().Append(row->host);
+        group.Children().Append(remove);
+        consoles.Children().Append(group);
+        rows->push_back(row);
+    };
+    for (const auto &console : initial.at("consoles"))
+        appendConsole(console);
+    Button add;
+    add.Content(box_value(text("settings.add_console")));
+    add.Click(
+        [appendConsole](auto &&, auto &&) { appendConsole(nlohmann::json{{"model", "rg-ds"}}); });
+    StackPanel consoleContent;
+    consoleContent.Spacing(10);
+    consoleContent.Children().Append(add);
+    consoleContent.Children().Append(consoles);
+    ScrollViewer consoleScroller;
+    consoleScroller.MaxHeight(460);
+    consoleScroller.Content(consoleContent);
+    TabViewItem consolesTab;
+    consolesTab.Header(box_value(text("settings.consoles")));
+    consolesTab.IsClosable(false);
+    consolesTab.Content(consoleScroller);
+    tabs.TabItems().Append(consolesTab);
+
+    StackPanel advancedPanel;
+    advancedPanel.Spacing(12);
     TextBlock advanced;
     advanced.Text(text("workspace.advanced"));
     advanced.FontSize(18);
-    content.Children().Append(advanced);
+    advancedPanel.Children().Append(advanced);
     TextBlock advancedDescription;
     advancedDescription.Text(text("workspace.advanced_description"));
     advancedDescription.TextWrapping(TextWrapping::Wrap);
-    content.Children().Append(advancedDescription);
+    advancedPanel.Children().Append(advancedDescription);
     Button update;
     update.Content(box_value(text("message.update_workspace")));
     update.Click([updateWorkspace](auto &&, auto &&) { updateWorkspace(); });
-    content.Children().Append(update);
-    ScrollViewer scroller;
-    scroller.MaxHeight(540);
-    scroller.Content(content);
-    dialog.Content(scroller);
+    advancedPanel.Children().Append(update);
+    TabViewItem advancedTab;
+    advancedTab.Header(box_value(text("workspace.advanced")));
+    advancedTab.IsClosable(false);
+    advancedTab.Content(advancedPanel);
+    tabs.TabItems().Append(advancedTab);
+    tabs.SelectedIndex(0);
+    StackPanel dialogContent;
+    dialogContent.Width(480);
+    dialogContent.Spacing(8);
+    dialogContent.Children().Append(tabs);
+    dialogContent.Children().Append(error);
+    dialog.Content(dialogContent);
     dialog.PrimaryButtonClick(
-        [inputs, initial, save, error, text](ContentDialog const &,
-                                             ContentDialogButtonClickEventArgs const &args) {
+        [inputs, rows, initial, save, error, text](ContentDialog const &,
+                                                   ContentDialogButtonClickEventArgs const &args) {
             try {
                 auto values = initial;
                 for (size_t i = 0; i < inputs.size(); ++i)
                     values[fields[i].key] = to_string(inputs[i].Text());
+                values["consoles"] = nlohmann::json::array();
+                for (const auto &row : *rows) {
+                    if (row->removed)
+                        continue;
+                    values["consoles"].push_back(
+                        {{"name", to_string(row->name.Text())},
+                         {"host", to_string(row->host.Text())},
+                         {"model", row->model.SelectedIndex() == 1 ? "rg-ds" : "rg-ds-plus"}});
+                }
+                bool selectedFound = false;
+                for (const auto &console : values["consoles"])
+                    if (console.at("host") == values.at("console_host"))
+                        selectedFound = true;
+                if (!selectedFound && !values["consoles"].empty())
+                    values["console_host"] = values["consoles"][0].at("host");
                 save(values);
             } catch (const std::exception &e) {
                 args.Cancel(true);

@@ -16,7 +16,7 @@ handhelds.
 | Device and operating system | Outlook | Work likely needed |
 | --- | --- | --- |
 | RG DS Plus with another Linux distribution | Promising | Adapt installation, display management, RetroArch paths and controls to the distribution. |
-| Original RG DS with ROCKNIX | Promising candidate | Adapt screen resolution and scaling, then verify display names, controls and the RetroArch setup on the device. |
+| Original RG DS with ROCKNIX | Experimental; not yet tested on the device | A 640×480 launcher configuration is available; display names, controls and the RetroArch setup still need verification on the device. |
 | Another dual-screen handheld with ROCKNIX | Potentially feasible | Adapt display detection, resolution, controls and device-specific integration. |
 | Another dual-screen handheld with another Linux distribution | Potentially feasible, with more unknowns | Adapt both the device and operating-system integration. |
 | Dual-screen Android handheld | Planned, not implemented | Android application and device-specific dual-screen integration are still needed. |
@@ -25,16 +25,17 @@ The original RG DS is a particularly interesting candidate because it is a
 dual-screen device in the same family. Its screens are 640×480, compared with
 1024×768 on the Plus ([RG DS specifications](https://anbernic.com/products/rgds),
 [RG DS Plus specifications](https://anbernic.com/products/rg-ds-plus)). The
-current launcher explicitly expects two 1024×768 displays, so it cannot be
-assumed to work on the original device without changes and testing.
+launcher supports a 640×480 configuration for the original device, but it has
+not yet been verified on the hardware. It must not be treated as confirmed
+support until device testing is complete.
 
 ## What affects compatibility?
 
 The Canvas runtime uses C++ and SDL2, and obtains game data from RetroArch. The
 console launcher and installer also depend on details of the current system:
 
-- **Displays:** the launcher uses Sway/Wayland, specific display names and fixed
-  resolution assumptions. Other display managers or screen arrangements need
+- **Displays:** the launcher uses Sway/Wayland, specific display names and the
+  selected model's resolution. Other display managers or screen arrangements need
   integration work. Layout readability and game scaling need device testing.
 - **Hardware and libraries:** the packaged console executables target Linux
   ARM64. A different architecture or system environment may need another build

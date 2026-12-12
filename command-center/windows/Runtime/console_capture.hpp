@@ -12,7 +12,8 @@ struct ConsoleCaptureResult {
 ConsoleCaptureResult
 captureConsoleScreens(const std::filesystem::path &cli, const std::filesystem::path &workspace,
                       std::wstring (*quoteArg)(const std::wstring &), const LocalizedText &text,
-                      const std::function<std::wstring(const std::string &)> &wide);
+                      const std::function<std::wstring(const std::string &)> &wide,
+                      const std::wstring &host = {});
 ConsoleCaptureResult
 captureLocalScreens(const std::filesystem::path &cli, const std::filesystem::path &workspace,
                     const std::filesystem::path &session,

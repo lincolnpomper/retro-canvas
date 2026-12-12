@@ -2,7 +2,14 @@
 
 ## Native deployment
 
-The macOS Command Center bundles the Linux ARM64 renderer, installer and launcher. Windows packages can include the same binaries from `build/rocknix` (release builds include them). Deployment needs SSH key authentication but not Python or Docker on the installed machine. Select **Deploy to console**, enter the ROM's absolute path on the console and optionally the absolute path of a save on the console. On Windows, specify the SSH user in the host if needed, for example `root@rgdsplus.local`. The ROM SHA-1 must match the selected profile; the source save is copied into each isolated session. A local save upload is not yet supported by this native flow.
+The macOS Command Center bundles the Linux ARM64 renderer, installer and launcher. Windows packages can include the same binaries from `build/rocknix` (release builds include them). Deployment needs SSH key authentication but not Python or Docker on the installed machine. Add a console in **Settings → Consoles**, specifying a name, model and SSH host. Select it in **Deploy to console**, enter the ROM's absolute path on that console and optionally the absolute path of a save on it. On Windows, specify the SSH user in the host if needed, for example `root@rgdsplus.local`. The ROM SHA-1 must match the selected profile; the source save is copied into each isolated session. A local save upload is not yet supported by this native flow.
+
+**RG DS original is experimental and has not yet been tested on hardware.** The
+installer checks that the connected console's active displays match the selected
+model before activating a Port. The original uses 640×480 screens and a 2×
+Canvas; the Plus uses 1024×768 and a 3× Canvas. Controls, screen order, audio,
+performance, exit behavior, and the ROCKNIX environment still need real-device
+validation on the original.
 
 ## Set up SSH access
 
@@ -94,7 +101,19 @@ For command-line use, first build the native host CLI and run `./scripts/build-r
 ./build/native/retro-canvas-cli --workspace "$PWD" console-deploy --host rgdsplus.local --game gba-metroid-fusion --rom "/storage/roms/gba/Metroid - Fusion (U)(GBANow).zip" --save "/storage/roms/gba/Metroid - Fusion (U)(GBANow).srm"
 ```
 
+For the original RG DS, pass `--device rg-ds`; the default is `rg-ds-plus`.
+Console screenshots can use `capture console --host HOST` to select a console;
+without `--host`, the configured default host is used.
+
 The native installer validates the ROM and layout before activating a separate managed Port; it refuses unrelated existing Ports, retains previous versions and does not change the original save. Metroid Fusion installation, gameplay and live panel data were observed on the console, and termination over SSH restored the frontend and preserved the source save. Physical controls and the normal exit combination still need verification. Refresh the EmulationStation game list after installation.
+
+The deploy output identifies the game, console, ROM and optional save. If a Port
+already exists but is not managed by Retro Canvas, the error identifies the
+file and leaves it untouched; inspect it before moving or renaming it and
+retrying. Installations that reach the console installer also append a JSON
+record to `/storage/retro-canvas-native/deploy.log`, including the result and any
+error. Failures before the installer starts, such as an SSH connection failure,
+are reported on the computer and cannot be recorded on the console.
 
 On the 1024×768 RG DS Plus screen, the native GBA launcher uses square pixels at 4× (960×640). SNES uses 4:3 television aspect correction with integer vertical scaling; its pixels are not equally scaled horizontally and vertically. Super Mario World was observed on the console in this mode.
 
