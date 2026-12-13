@@ -16,20 +16,16 @@ struct AppSettings: Codable, Equatable {
     var retroarch_cores: String
 
     static var defaults: AppSettings {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let base = home.appendingPathComponent("Documents/Retro-Canvas")
-        return AppSettings(
-            workspace: base.path,
-            test_sessions: base.appendingPathComponent("testing").path,
-            screenshots: base.appendingPathComponent("screenshots").path,
-            console_host: "rgdsplus.local",
-            consoles: [
-                ConsoleDevice(name: "RG DS Plus", host: "rgdsplus.local", model: "rg-ds-plus")
-            ],
-            retroarch: "/Applications/RetroArch.app/Contents/MacOS/RetroArch",
-            retroarch_cores: home.appendingPathComponent(
-                "Library/Application Support/RetroArch/cores"
-            ).path)
+        (try? defaults(executable: SettingsBackend.executable))
+            ?? AppSettings(
+                workspace: "", test_sessions: "", screenshots: "", console_host: "", consoles: [],
+                retroarch: "", retroarch_cores: "")
+    }
+    static func defaults(executable: URL?) throws -> AppSettings {
+        let data = try SettingsBackend.run(
+            executable,
+            ["settings-file", "defaults", FileManager.default.homeDirectoryForCurrentUser.path])
+        return try JSONDecoder().decode(Self.self, from: data)
     }
     static var fileURL: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(

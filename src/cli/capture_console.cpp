@@ -280,7 +280,9 @@ void extract_pair(const fs::path &archive, const fs::path &directory) {
 
 void capture_console(const Json &settings, const fs::path &ssh, bool json) {
     auto host = settings.at("console_host").get<std::string>();
-    if (host.empty() || host.front() == '-' ||
+    if (host.empty())
+        throw std::runtime_error("No console configured. Add a console in Settings or use --host.");
+    if (host.front() == '-' ||
         host.find_first_not_of(
             "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_@.:-") !=
             std::string::npos)

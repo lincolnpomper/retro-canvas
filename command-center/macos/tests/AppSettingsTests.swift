@@ -8,7 +8,9 @@ import Foundation
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("settings.json")
         let defaults = try AppSettings.read(from: url, executable: cli)
-        precondition(defaults == AppSettings.defaults)
+        let directDefaults = try AppSettings.defaults(executable: cli)
+        precondition(defaults == directDefaults)
+        precondition(defaults.consoles.isEmpty && defaults.console_host.isEmpty)
         precondition(
             defaults.workspace
                 == FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(

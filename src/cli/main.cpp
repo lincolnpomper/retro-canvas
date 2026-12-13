@@ -115,7 +115,7 @@ void help() {
         << "Retro Canvas CLI (early migration)\n"
            "Usage: retro-canvas-cli [--workspace DIR] COMMAND [OPTIONS]\n"
            "  settings [KEY]             Show shared settings\n"
-           "  settings-file read FILE HOME | merge FILE JSON\n"
+           "  settings-file defaults HOME | read FILE HOME | merge FILE JSON\n"
            "  preferences read FILE      Read and validate game test preferences\n"
            "  preferences merge FILE GAME ROM SCALE [SAVE]  Print updated preferences without "
            "writing\n"
@@ -196,7 +196,9 @@ int main(int argc, char **argv) {
         constexpr bool windows = false;
 #endif
         if (args[0] == "settings-file") {
-            if (args.size() == 4 && args[1] == "read") {
+            if (args.size() == 3 && args[1] == "defaults") {
+                std::cout << cli::settings_defaults(fs::u8path(args[2]), windows).dump(2) << '\n';
+            } else if (args.size() == 4 && args[1] == "read") {
                 std::cout
                     << cli::read_settings(fs::u8path(args[2]), fs::u8path(args[3]), windows).dump(2)
                     << '\n';
@@ -205,7 +207,7 @@ int main(int argc, char **argv) {
                           << '\n';
             } else
                 throw std::runtime_error(
-                    "Use settings-file read FILE HOME or settings-file merge FILE JSON.");
+                    "Use settings-file defaults HOME, read FILE HOME or merge FILE JSON.");
             return 0;
         }
         auto config = cli::read_settings(settings_path(), home(), windows);

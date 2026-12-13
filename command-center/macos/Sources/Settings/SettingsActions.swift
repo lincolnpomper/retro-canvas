@@ -20,10 +20,8 @@ import SwiftUI
         }
     }
     func saveSettings() {
-        if !editingSettings.consoles.contains(where: { $0.host == editingSettings.console_host }),
-            let first = editingSettings.consoles.first
-        {
-            editingSettings.console_host = first.host
+        if !editingSettings.consoles.contains(where: { $0.host == editingSettings.console_host }) {
+            editingSettings.console_host = editingSettings.consoles.first?.host ?? ""
         }
         activateWorkspace()
     }

@@ -82,6 +82,9 @@ struct SettingsView: View {
                     }
                 } else if model.settingsTab == 1 {
                     VStack(alignment: .leading, spacing: 10) {
+                        if model.editingSettings.consoles.isEmpty {
+                            Text(L("settings.no_consoles")).foregroundStyle(.secondary)
+                        }
                         ScrollView {
                             VStack(alignment: .leading, spacing: 12) {
                                 ForEach(model.editingSettings.consoles.indices, id: \.self) {
@@ -98,8 +101,10 @@ struct SettingsView: View {
                                             Text("RG DS").tag("rg-ds")
                                         }.labelsHidden().frame(width: 140)
                                         TextField(
-                                            L("settings.console_address"),
-                                            text: consoleField(index, \.host))
+                                            L("settings.console_address_example"),
+                                            text: consoleField(index, \.host)
+                                        )
+                                        .accessibilityLabel(L("settings.console_address"))
                                         Button(role: .destructive) {
                                             if model.editingSettings.consoles.indices.contains(
                                                 index)

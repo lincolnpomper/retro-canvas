@@ -8,6 +8,9 @@ struct DeployView: View {
             Text(L("ui.deploy_to_console_2")).font(.title2.bold())
             Text(L("settings.integration_profile_description"))
                 .foregroundStyle(.secondary)
+            if model.settings.consoles.isEmpty {
+                Text(L("settings.no_consoles")).foregroundStyle(.secondary)
+            }
             if !model.consoleBinariesBundled {
                 Label(
                     L("ui.deploy_console_binaries_missing"), systemImage: "exclamationmark.triangle"

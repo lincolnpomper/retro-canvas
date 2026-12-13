@@ -19,6 +19,9 @@ struct CaptureView: View {
                 Label(model.checks.captureMac[0].message, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
+            if model.settings.consoles.isEmpty {
+                Text(L("settings.no_consoles")).foregroundStyle(.secondary)
+            }
             Picker(L("settings.consoles"), selection: $model.captureConsoleHost) {
                 ForEach(model.settings.consoles, id: \.host) { console in
                     Text("\(console.name) (\(console.host))").tag(console.host)

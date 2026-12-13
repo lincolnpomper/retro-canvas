@@ -40,6 +40,8 @@
   "windows.capture.cli_unavailable": "Capture is unavailable because the Retro Canvas command-line tool is missing or inaccessible. Reinstall or rebuild Retro Canvas and try again.",
   "settings.integration_enable": "Enable integration",
   "settings.integration_disable": "Disable integration",
+  "settings.console_address_example": "For example: rgdsplus.local",
+  "settings.no_consoles": "No consoles configured. Add one in Settings → Consoles.",
   "settings.integration_checking": "Checking integration…",
   "settings.integration_retry": "Check console connection",
   "settings.integration_unavailable": "Could not verify the integration. Check the console connection or its configuration, then try again.",

@@ -75,6 +75,15 @@ int main() {
         fs::permissions(fake, fs::perms::owner_all);
         auto shots = root / "screens";
         Json settings = {{"screenshots", shots.string()}, {"console_host", "fake-console"}};
+        auto no_console = settings;
+        no_console["console_host"] = "";
+        try {
+            cli::capture_console(no_console, fake);
+            throw std::runtime_error("capture without a console was accepted");
+        } catch (const std::runtime_error &error) {
+            if (std::string(error.what()).find("No console configured") == std::string::npos)
+                throw;
+        }
         cli::capture_console(settings, fake);
         int top = 0, bottom = 0;
         for (const auto &e : fs::directory_iterator(shots)) {

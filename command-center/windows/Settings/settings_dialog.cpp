@@ -254,6 +254,7 @@ void showSettingsDialog(const Window &window, const nlohmann::json &initial,
         row->name.Text(to_hstring(value.value("name", std::string())));
         row->host = TextBox();
         row->host.Header(box_value(text("settings.console_address")));
+        row->host.PlaceholderText(to_hstring(text("settings.console_address_example")));
         row->host.Text(to_hstring(value.value("host", std::string())));
         row->model = ComboBox();
         row->model.Header(box_value(text("settings.console_model")));
@@ -374,8 +375,10 @@ void showSettingsDialog(const Window &window, const nlohmann::json &initial,
                 for (const auto &console : values["consoles"])
                     if (console.at("host") == values.at("console_host"))
                         selectedFound = true;
-                if (!selectedFound && !values["consoles"].empty())
-                    values["console_host"] = values["consoles"][0].at("host");
+                if (!selectedFound)
+                    values["console_host"] = values["consoles"].empty()
+                                                 ? nlohmann::json("")
+                                                 : values["consoles"][0].at("host");
                 save(values);
             } catch (const std::exception &e) {
                 args.Cancel(true);

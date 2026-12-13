@@ -14,10 +14,12 @@ std::string utf8(fs::path path) {
     return {text.begin(), text.end()};
 }
 
-void validate_value(const std::string &key, const Json &entry) {
+void validate_value(const std::string &key, const Json &entry, bool allow_empty = false) {
     if (!entry.is_string())
         throw std::runtime_error("Invalid setting: " + key);
     const auto &value = entry.get_ref<const std::string &>();
+    if (value.empty() && allow_empty)
+        return;
     if (value.empty() || value.find_first_of("\r\n") != std::string::npos ||
         value.find('\0') != std::string::npos)
         throw std::runtime_error("Invalid setting: " + key);
@@ -36,7 +38,7 @@ void validate(const Json &settings, bool complete) {
     for (const auto *key : keys) {
         auto entry = settings.find(key);
         if (entry != settings.end())
-            validate_value(key, *entry);
+            validate_value(key, *entry, std::string(key) == "console_host");
         else if (complete)
             throw std::runtime_error(std::string("Missing setting: ") + key);
     }
@@ -72,10 +74,8 @@ Json settings_defaults(const fs::path &user_home, bool windows) {
     return {{"workspace", utf8(base)},
             {"test_sessions", utf8(base / "testing")},
             {"screenshots", utf8(base / "screenshots")},
-            {"console_host", "rgdsplus.local"},
-            {"consoles",
-             Json::array({Json{
-                 {"name", "RG DS Plus"}, {"host", "rgdsplus.local"}, {"model", "rg-ds-plus"}}})},
+            {"console_host", ""},
+            {"consoles", Json::array()},
             {"retroarch", utf8(retroarch)},
             {"retroarch_cores", utf8(cores)}};
 }

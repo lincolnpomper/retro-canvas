@@ -1171,6 +1171,8 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             ComboBox consoleInput;
             consoleInput.Header(box_value(appText("settings.consoles")));
             const auto consoles = settings.at("consoles");
+            if (consoles.empty())
+                panel.Children().Append(label(appText("settings.no_consoles")));
             int selectedConsole = -1;
             for (size_t index = 0; index < consoles.size(); ++index) {
                 const auto &console = consoles[index];
@@ -1290,6 +1292,8 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                                                            : "windows.capture.local_unavailable")));
             auto captureSettings = readAppSettings(settingsFile(), envPath(L"USERPROFILE"));
             auto consoles = captureSettings.at("consoles");
+            if (consoles.empty())
+                content.Children().Append(label(appText("settings.no_consoles")));
             ComboBox consoleInput;
             consoleInput.Header(box_value(appText("settings.consoles")));
             int chosen = -1;
