@@ -30,6 +30,13 @@ foreach ($relative in @(
         throw "Package file is missing: $relative"
     }
 }
+if (Test-Path -LiteralPath (Join-Path $PackageRoot 'console') -PathType Container) {
+    foreach ($name in @('retro-canvas', 'retro-canvas-console-launcher', 'retro-canvas-console-installer', 'retro-canvas-launch.sh')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $PackageRoot "console\$name") -PathType Leaf)) {
+            throw "Package console file is missing: $name"
+        }
+    }
+}
 Expand-Archive -LiteralPath (Join-Path $PackageRoot 'workspace-template.zip') -DestinationPath $workspace
 if (-not (Test-Path -LiteralPath (Join-Path $workspace 'profile\index.json') -PathType Leaf)) { throw 'Package workspace template is invalid.' }
 $contentId = (Get-Content -LiteralPath (Join-Path $PackageRoot 'WorkspaceContentID.txt') -Raw -Encoding UTF8).Trim()

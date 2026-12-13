@@ -39,16 +39,28 @@ struct SettingsView: View {
                     let labels = [
                         L("settings.paths"), L("settings.consoles"), L("workspace.advanced"),
                     ]
-                    Button(labels[index]) { model.settingsTab = index }
-                        .buttonStyle(.plain)
-                        .frame(width: 120, height: 28)
-                        .foregroundStyle(model.settingsTab == index ? Color.white : Color.primary)
-                        .background(model.settingsTab == index ? Color.accentColor : Color.clear)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    Button {
+                        model.settingsTab = index
+                    } label: {
+                        Text(labels[index])
+                            .frame(width: 120, height: 28)
+                            .background {
+                                if model.settingsTab == index {
+                                    RoundedRectangle(cornerRadius: 6).fill(Color.accentColor)
+                                }
+                            }
+                            .foregroundStyle(
+                                model.settingsTab == index ? Color.white : Color.primary
+                            )
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(model.settingsTab == index ? .isSelected : [])
                 }
             }
-            .background(Color(nsColor: .controlBackgroundColor))
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .background(
+                Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6)
+            )
             .frame(maxWidth: .infinity, alignment: .leading)
             Group {
                 if model.settingsTab == 0 {
@@ -137,7 +149,35 @@ struct SettingsView: View {
     }
 }
 
-private enum ConsoleIntegrationStatus { case checking, enabled, disabled, unavailable }
+enum ConsoleIntegrationStatus { case checking, enabled, disabled, unavailable }
+
+enum ConsoleIntegrationChecker {
+    static func check(_ host: String, executable: URL?) -> ConsoleIntegrationStatus {
+        guard !host.isEmpty, let executable else { return .unavailable }
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = ["console-integration", "--host", host, "--status"]
+        process.standardInput = FileHandle.nullDevice
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationReason == .exit, process.terminationStatus == 0 else {
+                return .unavailable
+            }
+            switch String(decoding: data, as: UTF8.self).trimmingCharacters(
+                in: .whitespacesAndNewlines)
+            {
+            case "enabled": return .enabled
+            case "disabled": return .disabled
+            default: return .unavailable
+            }
+        } catch { return .unavailable }
+    }
+}
 
 @MainActor private final class ConsoleIntegrationCheckState: ObservableObject {
     @Published var status = ConsoleIntegrationStatus.checking
@@ -150,36 +190,6 @@ private struct ConsoleIntegrationControl: View {
     let revision: Int
     let setEnabled: (Bool) -> Void
     @StateObject private var state = ConsoleIntegrationCheckState()
-
-    nonisolated private static func check(_ host: String) -> ConsoleIntegrationStatus {
-        guard !host.isEmpty, !host.hasPrefix("-"),
-            host.range(of: "^[A-Za-z0-9_@.:-]+$", options: .regularExpression) != nil
-        else { return .unavailable }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
-        process.arguments = [
-            "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "-o", "StrictHostKeyChecking=yes",
-            host,
-            "f=/storage/.config/emulationstation/es_systems_zz_retro_canvas.cfg; "
-                + "if [ ! -e \"$f\" ] && [ ! -L \"$f\" ]; then exit 1; fi; "
-                + "if [ -f \"$f\" ] && [ ! -L \"$f\" ] && "
-                + "grep -Fqx '<!-- Retro Canvas managed launcher v1 -->' \"$f\" && "
-                + "[ -x /storage/retro-canvas-native/integration/retro-canvas-launch.sh ]; "
-                + "then exit 0; else exit 2; fi",
-        ]
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-            process.waitUntilExit()
-            switch process.terminationStatus {
-            case 0: return .enabled
-            case 1: return .disabled
-            default: return .unavailable
-            }
-        } catch { return .unavailable }
-    }
 
     var body: some View {
         HStack {
@@ -199,9 +209,12 @@ private struct ConsoleIntegrationControl: View {
         .task(id: "\(console.host):\(state.refresh):\(revision)") {
             state.status = .checking
             let host = console.host
+            let executable = SettingsBackend.executable
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
-            let result = await Task.detached { Self.check(host) }.value
+            let result = await Task.detached {
+                ConsoleIntegrationChecker.check(host, executable: executable)
+            }.value
             guard !Task.isCancelled else { return }
             state.status = result
         }

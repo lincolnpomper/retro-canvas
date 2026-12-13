@@ -13,11 +13,6 @@ linking SwiftUI directly to C++.
 | 4. Saved sessions | Reuse the shared read-only session discovery and save detection. Preserve Windows protections against junctions and other reparse points. | Process status, directory identity checks and native Trash or Recycle Bin operations. Recheck before moving. | Implemented; Windows builds and native tests passed; interactive acceptance checks remain. |
 | 5. Workspaces and prerequisites | Share required-resource and workspace-version checks first. Consolidate installation and updates only after defining compatible staging, backup and recovery behavior. | Folder pickers, filesystem operations and change notifications. | Pending. |
 
-## ROCKNIX deployment
-
-Both apps provide console deployment. See [console deployment](../../docs/DEPLOY_CONSOLE.md)
-for the current workflow and requirements.
-
 ## ROM verification on Windows
 
 Rebuild `retro-canvas-cli.exe` and the WinUI app using the

@@ -176,7 +176,9 @@ ARM64 emulation; the CLI alone is insufficient. `-Jobs` controls parallelism
 Use `-Wsl` to call Docker inside the Ubuntu WSL distribution directly, without
 Docker Desktop. `-WslDistribution` selects another WSL distribution. That
 distribution needs Docker Engine, Docker Buildx and ARM64 binfmt emulation.
-This build does not yet integrate console deployment into the Windows app.
+Windows packages include the binaries and integration script when all three
+binaries are present in `build/rocknix`. Packaging rejects a partial set; if none
+are present, the package omits the console files.
 
 Incremental Linux build objects remain in a Docker volume keyed by checkout
 path and image ID; changing the toolchain image selects a new cache. Sources
@@ -295,4 +297,3 @@ inspect the backup before retrying. Failures are recorded as JSON lines in
 `%APPDATA%\Retro Canvas\logs\workspace.log`; the alert also reports log-write
 failures. Interrupted updates created by older versions are still recovered from
 their existing recovery journal before the workspace is opened.
-

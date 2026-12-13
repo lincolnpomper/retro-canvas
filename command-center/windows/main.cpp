@@ -1160,30 +1160,12 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                        installer = binaries / L"retro-canvas-console-installer";
             const bool available = fs::is_regular_file(renderer) && fs::is_regular_file(launcher) &&
                                    fs::is_regular_file(installer) && fs::is_regular_file(cliPath());
-            auto prefFile = envPath(L"APPDATA") / L"Retro Canvas/console-deploy-settings.json";
-            nlohmann::json preferences = nlohmann::json::object();
-            if (fs::exists(prefFile)) {
-                std::ifstream input(prefFile);
-                preferences = nlohmann::json::parse(input);
-                if (!preferences.is_object())
-                    throw std::runtime_error("Invalid console deployment settings.");
-            }
-            if (preferences.contains("_last_host") && preferences["_last_host"].is_string())
-                host = wide(preferences["_last_host"].get<std::string>());
-            const auto hostKey = to_string(hstring(host)), gameKey = to_string(game.id);
-            std::wstring previousRom, previousSave;
-            if (preferences.contains(hostKey) && preferences[hostKey].contains(gameKey)) {
-                const auto &saved = preferences[hostKey][gameKey];
-                previousRom = wide(saved.at("rom").get<std::string>());
-                previousSave = wide(saved.at("save").get<std::string>());
-            }
             ContentDialog dialog;
             dialog.XamlRoot(window.Content().XamlRoot());
             dialog.Title(box_value(appText("ui.deploy_to_console_2")));
             StackPanel panel;
             panel.Spacing(10);
-            panel.Children().Append(
-                label(appText("ui.deploys_a_separate_test_port_for_the_selected_game_the_rom_m")));
+            panel.Children().Append(label(appText("settings.integration_profile_description")));
             if (!available)
                 panel.Children().Append(label(appText("windows.deploy.binaries_missing")));
             ComboBox consoleInput;
@@ -1202,37 +1184,6 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                 selectedConsole = 0;
             consoleInput.SelectedIndex(selectedConsole);
             panel.Children().Append(consoleInput);
-            TextBox romInput;
-            romInput.Header(box_value(appText("ui.rom_path_on_console")));
-            romInput.Text(previousRom);
-            panel.Children().Append(romInput);
-            TextBox saveInput;
-            saveInput.Header(box_value(appText("ui.save_path_on_console_optional")));
-            saveInput.Text(previousSave);
-            panel.Children().Append(saveInput);
-            auto weakConsoleInput = make_weak(consoleInput);
-            consoleInput.SelectionChanged([consoles, preferences, gameKey, romInput, saveInput,
-                                           weakConsoleInput](auto &&, auto &&) {
-                auto control = weakConsoleInput.get();
-                if (!control)
-                    return;
-                auto index = control.SelectedIndex();
-                if (index < 0 || static_cast<size_t>(index) >= consoles.size())
-                    return;
-                auto key = consoles[index].at("host").get<std::string>();
-                std::string rom, save;
-                if (preferences.contains(key) && preferences[key].contains(gameKey)) {
-                    rom = preferences[key][gameKey].value("rom", std::string());
-                    save = preferences[key][gameKey].value("save", std::string());
-                }
-                romInput.Text(to_hstring(rom));
-                saveInput.Text(to_hstring(save));
-            });
-            if (selectedConsole >= 0 &&
-                wide(consoles[selectedConsole].at("host").get<std::string>()) != host) {
-                romInput.Text(L"");
-                saveInput.Text(L"");
-            }
             dialog.Content(panel);
             dialog.PrimaryButtonText(appText("ui.deploy"));
             dialog.CloseButtonText(appText("ui.cancel"));
@@ -1246,45 +1197,22 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
             if (consoleIndex < 0 || static_cast<size_t>(consoleIndex) >= consoles.size())
                 throw std::runtime_error("Select a console.");
             auto hostValue = wide(consoles[consoleIndex].at("host").get<std::string>()),
-                 deviceValue = wide(consoles[consoleIndex].at("model").get<std::string>()),
-                 romValue = std::wstring(romInput.Text()),
-                 saveValue = std::wstring(saveInput.Text());
-            if (hostValue.empty() || romValue.empty())
-                throw std::runtime_error("Console host and ROM path are required.");
-            preferences[to_string(hstring(hostValue))][gameKey] = {
-                {"rom", to_string(hstring(romValue))}, {"save", to_string(hstring(saveValue))}};
-            preferences["_last_host"] = to_string(hstring(hostValue));
-            fs::create_directories(prefFile.parent_path());
-            auto temp = prefFile;
-            temp += L".tmp-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
-                    std::to_wstring(GetTickCount64());
-            {
-                std::ofstream output(temp, std::ios::binary);
-                output << preferences.dump(2) << '\n';
-                if (!output)
-                    throw std::runtime_error("Cannot save console deployment settings.");
-            }
-            if (!MoveFileExW(temp.c_str(), prefFile.c_str(),
-                             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-                DeleteFileW(temp.c_str());
-                throw std::runtime_error("Cannot save console deployment settings.");
-            }
+                 deviceValue = wide(consoles[consoleIndex].at("model").get<std::string>());
+            if (hostValue.empty())
+                throw std::runtime_error("Console host is required.");
             auto cli = self->cliPath(), workspace = self->root;
             auto dispatcher = self->window.DispatcherQueue();
             self->deployingConsole = true;
             if (self->status)
                 self->status.Text(appText("windows.deploy.running"));
-            std::thread([weak, dispatcher, cli, workspace, game, hostValue, deviceValue, romValue,
-                         saveValue, renderer, launcher, installer] {
-                auto command = quoteArg(cli.wstring()) + L" --workspace " +
-                               quoteArg(workspace.wstring()) + L" console-deploy --host " +
-                               quoteArg(hostValue) + L" --device " + quoteArg(deviceValue) +
-                               L" --game " + quoteArg(game.id) + L" --rom " + quoteArg(romValue) +
-                               L" --renderer " + quoteArg(renderer.wstring()) + L" --launcher " +
-                               quoteArg(launcher.wstring()) + L" --installer " +
-                               quoteArg(installer.wstring());
-                if (!saveValue.empty())
-                    command += L" --save " + quoteArg(saveValue);
+            std::thread([weak, dispatcher, cli, workspace, game, hostValue, deviceValue, renderer,
+                         launcher, installer] {
+                auto command =
+                    quoteArg(cli.wstring()) + L" --workspace " + quoteArg(workspace.wstring()) +
+                    L" console-deploy --host " + quoteArg(hostValue) + L" --device " +
+                    quoteArg(deviceValue) + L" --game " + quoteArg(game.id) + L" --profile-only" +
+                    L" --renderer " + quoteArg(renderer.wstring()) + L" --launcher " +
+                    quoteArg(launcher.wstring()) + L" --installer " + quoteArg(installer.wstring());
                 STARTUPINFOW si{};
                 si.cb = sizeof(si);
                 PROCESS_INFORMATION pi{};
@@ -1568,7 +1496,12 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                     if (auto self = weak.get())
                         return self->text(key, wide(key).c_str());
                     return wide(key);
-                });
+                },
+                {cliPath(), root,
+                 (packaged ? toolRoot / L"console" : toolRoot / L"build/rocknix") / L"retro-canvas",
+                 packaged ? toolRoot / L"console/retro-canvas-launch.sh"
+                          : toolRoot / L"scripts/rocknix/retro-canvas-launch.sh",
+                 quoteArg});
         } catch (const std::exception &e) {
             auto message = formatLocalized(appText("windows.settings.open_failed"),
                                            {{L"error", displayError(e)}});

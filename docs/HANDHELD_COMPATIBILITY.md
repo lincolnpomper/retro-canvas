@@ -40,9 +40,9 @@ console launcher and installer also depend on details of the current system:
 - **Hardware and libraries:** the packaged console executables target Linux
   ARM64. A different architecture or system environment may need another build
   or compatible dependencies.
-- **Installation and controls:** deployment currently uses SSH, `/storage` and
-  an EmulationStation Ports workflow. Paths, permissions, inputs and exit behavior
-  can differ between systems.
+- **Installation and controls:** deployment uses SSH and `/storage`; the normal
+  game-launch integration depends on EmulationStation configuration. Paths,
+  permissions, inputs and exit behavior can differ between systems.
 - **RetroArch, core and game:** live data requires a compatible RetroArch build,
   core and supported ROM revision. A working emulator alone does not establish
   that memory reads work for every combination; these need to be tested.

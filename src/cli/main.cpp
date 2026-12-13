@@ -125,7 +125,8 @@ void help() {
            "  memory-import --source DIR [--output-dir NEW_DIR]\n"
            "  mario-placeholders [--output-dir DIR]\n"
            "  console-check --game ID --binary FILE [--json]\n"
-           "  console-integration --host HOST --enable|--disable [--renderer FILE --script FILE]\n"
+           "  console-integration --host HOST --enable|--disable|--status [--renderer FILE "
+           "--script FILE]\n"
            "  console-deploy --game ID --host HOST --rom PATH [--save PATH] [--profile-only] "
            "[--device "
            "rg-ds|rg-ds-plus]\n"
@@ -274,6 +275,8 @@ int main(int argc, char **argv) {
                     action = "enable";
                 else if (option == "--disable" && action.empty())
                     action = "disable";
+                else if (option == "--status" && action.empty())
+                    action = "status";
                 else if (option == "--renderer")
                     renderer = fs::absolute(fs::u8path(next()));
                 else if (option == "--script")
@@ -283,6 +286,14 @@ int main(int argc, char **argv) {
             }
             if (host.empty() || action.empty())
                 throw std::runtime_error("Console host and integration action are required.");
+            if (action == "status") {
+                const auto status = cli::console_integration_status(
+                    host, [](const auto &arguments) { return cli::run_process(arguments); });
+                std::cout << (status == cli::ConsoleIntegrationStatus::enabled ? "enabled"
+                                                                               : "disabled")
+                          << '\n';
+                return 0;
+            }
             std::random_device random;
             std::string version;
             static constexpr char digits[] = "0123456789abcdef";

@@ -41,4 +41,10 @@ Native game sessions and capture paths are available on both platforms. Continue
 
 The native memory-reference downloader uses `curl`; source formatting uses `clang-format`. `console-check` validates the Linux ARM64 executable, live profile and catalog assets only; it does not deploy files or validate the remote ROM. The memory importer writes only to a new output folder when explicitly requested, preserving existing profile fields and leaving workspace files untouched for review. Native import and download were tested with synthetic reference fixtures, not the upstream checkout or a real network download.
 
-Native console deployment is available through the CLI and Command Center on macOS and Windows. It checks the ROM SHA-1 on the console, verifies payload checksums, and activates a versioned Port with rollback on installation failures. The launcher copies the verified ROM and optional console save into an isolated session. Installation, update, Metroid Fusion gameplay and live panel data were observed on an RG DS Plus; an SSH termination restored the frontend and left the original save unchanged. Super Mario World deployment from Windows and gameplay on the console were also confirmed. Input was simulated in the earlier test, so physical controls and the normal exit combination still need verification. Launcher failure handling was also tested with simulated processes. The legacy Python deploy and shell launcher remain available during validation. The native command currently accepts a console save path, not a local save upload.
+Native console deployment verifies payload checksums and supports versioned game
+profiles. On macOS and Windows, the Command Center can enable ROCKNIX integration
+and deploy profiles for normal EmulationStation launches; the ROM is matched
+when the game starts. Earlier RG DS Plus observations of gameplay, live data and
+save isolation used a different workflow and do not by themselves validate this
+integration. See [console deployment](DEPLOY_CONSOLE.md) for the current setup
+and hardware-validation limits.

@@ -125,6 +125,37 @@ int main() {
             });
         if (calls != 1)
             throw std::runtime_error("incorrect integration disable transfer");
+        for (int result : {0, 1, 2, 255}) {
+            bool failed = false;
+            try {
+                auto status =
+                    cli::console_integration_status("rgdsplus.local", [&](const auto &args) {
+                        if (args.front() != "ssh" || args[7] != "rgdsplus.local" ||
+                            args.back().find("Retro Canvas managed launcher v1") ==
+                                std::string::npos)
+                            throw std::runtime_error("incorrect integration status command");
+                        return result;
+                    });
+                if ((result == 0 && status != cli::ConsoleIntegrationStatus::enabled) ||
+                    (result == 1 && status != cli::ConsoleIntegrationStatus::disabled))
+                    throw std::runtime_error("incorrect integration status");
+            } catch (const std::exception &) {
+                failed = true;
+            }
+            if (failed != (result > 1))
+                throw std::runtime_error("incorrect integration status failure");
+        }
+        calls = 0;
+        try {
+            cli::console_integration_status("-unsafe", [&](const auto &) {
+                ++calls;
+                return 0;
+            });
+            throw std::runtime_error("unsafe integration status host accepted");
+        } catch (const std::runtime_error &e) {
+            if (std::string(e.what()) != "Invalid SSH host." || calls)
+                throw;
+        }
         fs::remove_all(root);
         std::cout << "PASS: simulated SSH transfer, failure cleanup, host and payload checks\n";
         return 0;

@@ -9,12 +9,37 @@ namespace fs = std::filesystem;
 using companion::Json;
 
 namespace cli {
-void transfer_console_integration(const std::string &host, const std::string &action,
-                                  const fs::path &renderer, const fs::path &script,
-                                  const std::string &version, const TransferRunner &runner) {
+namespace {
+void validate_host(const std::string &host) {
     if (host.empty() || host.front() == '-' ||
         !std::regex_match(host, std::regex("[A-Za-z0-9_@.:-]+")))
         throw std::runtime_error("Invalid SSH host.");
+}
+} // namespace
+
+ConsoleIntegrationStatus console_integration_status(const std::string &host,
+                                                    const TransferRunner &runner) {
+    validate_host(host);
+    const int result =
+        runner({"ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "-o",
+                "StrictHostKeyChecking=yes", host,
+                "f=/storage/.config/emulationstation/es_systems_zz_retro_canvas.cfg; "
+                "if [ ! -e \"$f\" ] && [ ! -L \"$f\" ]; then exit 1; fi; "
+                "if [ -f \"$f\" ] && [ ! -L \"$f\" ] && "
+                "grep -Fqx '<!-- Retro Canvas managed launcher v1 -->' \"$f\" && "
+                "[ -x /storage/retro-canvas-native/integration/retro-canvas-launch.sh ]; "
+                "then exit 0; else exit 2; fi"});
+    if (result == 0)
+        return ConsoleIntegrationStatus::enabled;
+    if (result == 1)
+        return ConsoleIntegrationStatus::disabled;
+    throw std::runtime_error("Could not verify console integration.");
+}
+
+void transfer_console_integration(const std::string &host, const std::string &action,
+                                  const fs::path &renderer, const fs::path &script,
+                                  const std::string &version, const TransferRunner &runner) {
+    validate_host(host);
     const std::vector<std::string> ssh = {"ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
                                           host};
     auto command = [&](const std::string &remote_command) {
