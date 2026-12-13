@@ -197,7 +197,7 @@ private struct ConsoleIntegrationControl: View {
     @StateObject private var state = ConsoleIntegrationCheckState()
 
     var body: some View {
-        HStack {
+        VStack(alignment: .leading) {
             switch state.status {
             case .checking:
                 Button(L("settings.integration_checking")) {}.disabled(true)
@@ -208,7 +208,13 @@ private struct ConsoleIntegrationControl: View {
             case .unavailable:
                 Button(L("settings.integration_retry")) { state.refresh += 1 }
                     .disabled(busy || console.host.isEmpty)
-                    .help(L("settings.integration_unavailable"))
+            }
+            if state.status == .enabled {
+                Text(L("settings.integration_status_enabled"))
+            } else if state.status == .disabled {
+                Text(L("settings.integration_status_disabled"))
+            } else if state.status == .unavailable && !console.host.isEmpty {
+                Text(L("settings.integration_unavailable"))
             }
         }
         .task(id: "\(console.host):\(state.refresh):\(revision)") {

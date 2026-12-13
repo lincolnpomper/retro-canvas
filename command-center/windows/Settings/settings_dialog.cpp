@@ -59,6 +59,7 @@ void checkIntegration(const std::shared_ptr<ConsoleRow> &row,
     if (host.empty()) {
         row->status = ConsoleRow::Status::unavailable;
         row->integration.Content(box_value(text("settings.integration_retry")));
+        row->integrationMessage.Text(L"");
         return;
     }
     std::weak_ptr<ConsoleRow> weak = row;
@@ -91,10 +92,12 @@ void checkIntegration(const std::shared_ptr<ConsoleRow> &row,
                                                               : "settings.integration_retry";
             row->integration.Content(box_value(text(key)));
             row->integration.IsEnabled(true);
-            ToolTipService::SetToolTip(row->integration,
-                                       box_value(row->status == ConsoleRow::Status::unavailable
-                                                     ? text("settings.integration_unavailable")
-                                                     : std::wstring()));
+            const char *message = row->status == ConsoleRow::Status::enabled
+                                      ? "settings.integration_status_enabled"
+                                  : row->status == ConsoleRow::Status::disabled
+                                      ? "settings.integration_status_disabled"
+                                      : "settings.integration_unavailable";
+            row->integrationMessage.Text(text(message));
         });
     }).detach();
 }
@@ -231,6 +234,8 @@ void showSettingsDialog(const Window &window, const nlohmann::json &initial,
     }
     TabView tabs;
     tabs.IsAddTabButtonVisible(false);
+    // Reserve the same space for every tab, including the paths tab's 460px content area.
+    tabs.Height(508);
     TabViewItem pathsTab;
     pathsTab.Header(box_value(text("settings.paths")));
     pathsTab.IsClosable(false);
@@ -300,9 +305,20 @@ void showSettingsDialog(const Window &window, const nlohmann::json &initial,
                     changeIntegration(row, dispatcher, consoleTools, text);
             }
         });
-        group.Children().Append(row->name);
-        group.Children().Append(row->model);
-        group.Children().Append(row->host);
+        Grid fieldsRow;
+        fieldsRow.ColumnSpacing(8);
+        for (double width : {1.0, 1.0, 1.3}) {
+            ColumnDefinition column;
+            column.Width(GridLengthHelper::FromValueAndType(width, GridUnitType::Star));
+            fieldsRow.ColumnDefinitions().Append(column);
+        }
+        row->model.HorizontalAlignment(HorizontalAlignment::Stretch);
+        Grid::SetColumn(row->model, 1);
+        Grid::SetColumn(row->host, 2);
+        fieldsRow.Children().Append(row->name);
+        fieldsRow.Children().Append(row->model);
+        fieldsRow.Children().Append(row->host);
+        group.Children().Append(fieldsRow);
         group.Children().Append(row->remove);
         group.Children().Append(row->integration);
         group.Children().Append(row->integrationMessage);
@@ -346,7 +362,10 @@ void showSettingsDialog(const Window &window, const nlohmann::json &initial,
     TabViewItem advancedTab;
     advancedTab.Header(box_value(text("workspace.advanced")));
     advancedTab.IsClosable(false);
-    advancedTab.Content(advancedPanel);
+    ScrollViewer advancedScroller;
+    advancedScroller.MaxHeight(460);
+    advancedScroller.Content(advancedPanel);
+    advancedTab.Content(advancedScroller);
     tabs.TabItems().Append(advancedTab);
     tabs.SelectedIndex(0);
     StackPanel dialogContent;

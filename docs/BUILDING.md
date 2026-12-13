@@ -117,8 +117,12 @@ From PowerShell at the repository root, build the core, CLI, panel and WinUI app
 ```
 
 Native C++ and WinUI tests run by default (Python tests are excluded).
-Use `-SkipTests` to skip them; `-Test` remains accepted for existing commands
+Use `-SkipTests` to skip building and running them; `-Test` remains accepted for existing commands
 and cannot be combined with `-SkipTests`.
+The script checks formatting once in the core build and disables the duplicate
+check in its WinUI build directories. A separate WinUI configuration enables the
+check by default; when reusing one of those directories, pass
+`-DRETRO_CANVAS_CHECK_FORMAT=ON` to CMake to enable it again.
 Use `-Jobs 8` to change build parallelism, or `-UcrtBin` for a nonstandard
 MSYS2 UCRT64 installation. The script finds Visual Studio with `vswhere` and
 sets up MSVC separately from UCRT64. Close the app before rebuilding its
