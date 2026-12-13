@@ -254,7 +254,7 @@ void showSettingsDialog(const Window &window, const nlohmann::json &initial,
         row->name.Text(to_hstring(value.value("name", std::string())));
         row->host = TextBox();
         row->host.Header(box_value(text("settings.console_address")));
-        row->host.PlaceholderText(to_hstring(text("settings.console_address_example")));
+        row->host.PlaceholderText(hstring(text("settings.console_address_example").c_str()));
         row->host.Text(to_hstring(value.value("host", std::string())));
         row->model = ComboBox();
         row->model.Header(box_value(text("settings.console_model")));
