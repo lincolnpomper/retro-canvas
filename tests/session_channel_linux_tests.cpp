@@ -1,16 +1,35 @@
 #include "session_channel_linux.hpp"
 #include <arpa/inet.h>
+#include <cerrno>
 #include <csignal>
 #include <iostream>
 #include <net/if.h>
 #include <sched.h>
 #include <stdexcept>
+#include <string>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
-int main() {
+int main(int argc, char **argv) {
+    if (argc > 2 || (argc == 2 && std::string(argv[1]) != "--host-only"))
+        return 1;
+    // Some Linux hosts restrict access to PID 1's namespace to privileged users.
+    // The channel must fail closed in that case; exercise it with privileges in CI.
+    char namespace_link[128];
+    if (readlink("/proc/1/ns/net", namespace_link, sizeof(namespace_link)) < 0 &&
+        (errno == EACCES || errno == EPERM)) {
+        try {
+            companion::LinuxSessionChannel channel(getpid(), 55367, true);
+            std::cerr << "channel accepted a session without namespace verification\n";
+            return 1;
+        } catch (const std::runtime_error &) {
+        }
+        std::cout << "PASS: inaccessible namespace is rejected; "
+                     "SKIP: permission to inspect PID 1 network namespace is unavailable\n";
+        return 77;
+    }
     // Exercise host-network mode without requiring namespace privileges.
     int local = socket(AF_INET, SOCK_DGRAM, 0);
     sockaddr_in local_address{};
@@ -41,6 +60,10 @@ int main() {
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
         return 1;
+    }
+    if (argc == 2) {
+        std::cout << "PASS: host loopback and wildcard rejection\n";
+        return 0;
     }
     if (unshare(CLONE_NEWNET) != 0) {
         std::cout << "PASS: host loopback; SKIP: network namespace unavailable\n";
