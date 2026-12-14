@@ -1,10 +1,13 @@
 cmake_minimum_required(VERSION 3.20)
 project(RetroCanvasCommandCenter LANGUAGES CXX)
+option(RETRO_CANVAS_CHECK_FORMAT "Check source formatting during the build" ON)
+if(RETRO_CANVAS_CHECK_FORMAT)
 add_custom_target(check-format ALL
   COMMAND "${CMAKE_COMMAND}" -DRETRO_CANVAS_ROOT=${CMAKE_CURRENT_LIST_DIR}/../.. -P "${CMAKE_CURRENT_LIST_DIR}/../../scripts/format-cpp.cmake"
   COMMAND "${CMAKE_COMMAND}" -DRETRO_CANVAS_ROOT=${CMAKE_CURRENT_LIST_DIR}/../.. -DFORMAT_LANGUAGE=Swift -P "${CMAKE_CURRENT_LIST_DIR}/../../scripts/format-language.cmake"
   COMMAND "${CMAKE_COMMAND}" -DRETRO_CANVAS_ROOT=${CMAKE_CURRENT_LIST_DIR}/../.. -DFORMAT_LANGUAGE=Lua -P "${CMAKE_CURRENT_LIST_DIR}/../../scripts/format-language.cmake"
   VERBATIM)
+endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(RETRO_CANVAS_VERSION "0.2.0" CACHE STRING "Command Center version")
@@ -41,8 +44,10 @@ if(NOT EXISTS "${WINAPP_SDK_DIR}/include/winrt/Microsoft.UI.Xaml.h")
     message(FATAL_ERROR "WinApp CLI restore failed or did not generate the required headers. Check its output and configure again.")
   endif()
 endif()
-add_executable(RetroCanvasCommandCenter WIN32 main.cpp runtime_diagnostics.cpp Runtime/console_capture.cpp Runtime/workshop_process.cpp Catalog/game_catalog.cpp Catalog/game_files_dialog.cpp Catalog/game_navigation.cpp Catalog/game_detail_view.cpp Catalog/game_attention.cpp Sessions/session_list.cpp Sessions/session_recycle.cpp Sessions/session_dialog.cpp Sessions/session_actions.cpp Workspace/workspace_watch.cpp Workspace/workspace_create.cpp Workspace/workspace_startup.cpp Workspace/workspace_actions.cpp Workspace/workspace_activation.cpp Workspace/layout_validation_actions.cpp GameSession/game_preferences.cpp GameSession/game_file_picker.cpp GameSession/game_session_actions.cpp Settings/app_settings.cpp Settings/settings_dialog.cpp Settings/settings_actions.cpp app.manifest)
-add_dependencies(RetroCanvasCommandCenter check-format)
+add_executable(RetroCanvasCommandCenter WIN32 main.cpp runtime_diagnostics.cpp Runtime/console_capture.cpp Runtime/console_integration.cpp Runtime/workshop_process.cpp Catalog/game_catalog.cpp Catalog/game_files_dialog.cpp Catalog/game_navigation.cpp Catalog/game_detail_view.cpp Catalog/game_attention.cpp Sessions/session_list.cpp Sessions/session_recycle.cpp Sessions/session_dialog.cpp Sessions/session_actions.cpp Workspace/workspace_watch.cpp Workspace/workspace_create.cpp Workspace/workspace_startup.cpp Workspace/workspace_actions.cpp Workspace/workspace_activation.cpp Workspace/layout_validation_actions.cpp GameSession/game_preferences.cpp GameSession/game_file_picker.cpp GameSession/game_session_actions.cpp Settings/app_settings.cpp Settings/settings_dialog.cpp Settings/settings_actions.cpp app.manifest)
+if(TARGET check-format)
+  add_dependencies(RetroCanvasCommandCenter check-format)
+endif()
 target_sources(RetroCanvasCommandCenter PRIVATE
   ../../src/workshop/editor/editor_types.hpp
   Workshop/Editor/workshop_editor_host.hpp
@@ -111,7 +116,7 @@ if(BUILD_TESTING)
   add_executable(localization-tests localization_tests.cpp)
   target_include_directories(localization-tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../third_party")
   add_test(NAME localization-tests COMMAND localization-tests "${CMAKE_CURRENT_LIST_DIR}/../localization/en.json" "${CMAKE_CURRENT_LIST_DIR}")
-  add_executable(runtime-actions-tests runtime_actions_tests.cpp Runtime/console_capture.cpp Runtime/workshop_process.cpp Workspace/layout_validation_actions.cpp)
+  add_executable(runtime-actions-tests runtime_actions_tests.cpp Runtime/console_capture.cpp Runtime/console_integration.cpp Runtime/workshop_process.cpp Workspace/layout_validation_actions.cpp)
   target_include_directories(runtime-actions-tests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../../third_party")
   add_test(NAME runtime-actions-tests COMMAND runtime-actions-tests)
   add_executable(game-catalog-tests game_catalog_tests.cpp Catalog/game_catalog.cpp)

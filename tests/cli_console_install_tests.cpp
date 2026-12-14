@@ -128,7 +128,16 @@ int main() {
         auto retry = request;
         retry["version"] = std::string(32, 'b');
         write(port, "unmanaged user port\n");
-        fail(retry);
+        try {
+            cli::install_console_transaction(payload, retry, storage, validator);
+            throw std::runtime_error("unmanaged Port was accepted");
+        } catch (const std::exception &e) {
+            const std::string message = e.what();
+            if (message.find("unmanaged Port") == std::string::npos ||
+                message.find(port.string()) == std::string::npos ||
+                message.find("left unchanged") == std::string::npos)
+                throw std::runtime_error("unmanaged Port diagnostic lacks context: " + message);
+        }
         if (read(port) != "unmanaged user port\n" || fs::read_symlink(current) != current_before ||
             read(save) != "original save")
             throw std::runtime_error("unmanaged Port was changed");
@@ -139,6 +148,30 @@ int main() {
         fail(retry);
         if (read(temp) != "user data" || fs::read_symlink(current) != current_before)
             throw std::runtime_error("unowned temporary file was changed");
+        auto profile_request = request;
+        profile_request["mode"] = "profile";
+        profile_request["version"] = std::string(32, 'd');
+        write(port, "unmanaged user port\n");
+        cli::install_console_transaction(payload, profile_request, storage, validator);
+        if (read(port) != "unmanaged user port\n" ||
+            fs::read_symlink(current) != base / "versions" / std::string(32, 'd'))
+            throw std::runtime_error("profile deployment changed the Port or failed to activate");
+        profile_request["version"] = std::string(32, 'e');
+        fail(profile_request, [](const std::string &stage) {
+            if (stage == "activated")
+                throw std::runtime_error("simulated profile activation failure");
+        });
+        if (fs::read_symlink(current) != base / "versions" / std::string(32, 'd') ||
+            read(port) != "unmanaged user port\n")
+            throw std::runtime_error("profile rollback did not preserve the previous deployment");
+        auto clean_storage = root / "storage-without-ports";
+        profile_request["rom"] = "";
+        profile_request["core"] = "";
+        profile_request["save"] = nullptr;
+        cli::install_console_transaction(payload, profile_request, clean_storage, validator);
+        if (fs::exists(clean_storage / "roms/ports") ||
+            !fs::is_symlink(clean_storage / "retro-canvas-native/gba-demo/current"))
+            throw std::runtime_error("profile deployment unexpectedly depends on Ports");
         fs::remove_all(root);
         std::cout << "PASS: console transaction checks, SHA-1, rollback, unmanaged Port and save "
                      "protection\n";

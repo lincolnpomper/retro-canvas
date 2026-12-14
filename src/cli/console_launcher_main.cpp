@@ -1,4 +1,5 @@
 #include "console_rom.hpp"
+#include "console_device.hpp"
 #include "sha256.hpp"
 #include "layout.hpp"
 #include <chrono>
@@ -239,7 +240,7 @@ struct Lease {
     }
 };
 
-std::string retroarch_config(const fs::path &session, bool gba) {
+std::string retroarch_config(const fs::path &session, bool gba, bool original) {
     auto d = session.string();
     if (d.find_first_of("\"\r\n") != std::string::npos)
         throw std::runtime_error("Invalid session directory.");
@@ -255,10 +256,14 @@ std::string retroarch_config(const fs::path &session, bool gba) {
            "\"false\"\nsavestate_auto_load = \"false\"\npause_nonactive = \"false\"\n"
            "video_driver = \"gl\"\nvideo_context_driver = \"wayland\"\nvideo_fullscreen = "
            "\"false\"\nvideo_windowed_fullscreen = \"false\"\nvideo_window_save_positions = "
-           "\"false\"\nvideo_windowed_position_width = \"1024\"\nvideo_windowed_position_height = "
-           "\"768\"\naspect_ratio_index = \"" +
+           "\"false\"\nvideo_windowed_position_width = \"" +
+           (original ? std::string("640") : std::string("1024")) +
+           "\"\nvideo_windowed_position_height = \"" +
+           (original ? std::string("480") : std::string("768")) + "\"\naspect_ratio_index = \"" +
            (gba ? std::string("21") : std::string("0")) + "\"\n" +
-           (gba ? std::string("video_scale = \"4\"\n") : std::string()) +
+           (gba ? (original ? std::string("video_scale = \"2\"\n")
+                            : std::string("video_scale = \"4\"\n"))
+                : std::string()) +
            "video_force_aspect = \"true\"\nvideo_scale_integer = \"true\"\nvideo_smooth = "
            "\"false\"\nvideo_shader_enable = \"false\"\nvideo_filter = \"\"\nvideo_gpu_screenshot "
            "= \"false\"\nscreenshots_in_content_dir = "
@@ -278,6 +283,10 @@ void run(const fs::path &config) {
     auto root = fs::canonical(config).parent_path();
     auto j = read_json(config);
     auto game = j.at("game").get<std::string>();
+    const auto device = j.value("device", std::string("rg-ds-plus"));
+    if (device != "rg-ds" && device != "rg-ds-plus")
+        throw std::runtime_error("Unsupported console model.");
+    const bool original = device == "rg-ds";
     auto rom = fs::path(j.at("rom").get<std::string>()),
          core = fs::path(j.at("core").get<std::string>());
     auto layout = companion::resolve_layout(root / "profile", game);
@@ -309,18 +318,7 @@ void run(const fs::path &config) {
             setenv("SWAYSOCK", e.path().c_str(), 1);
             break;
         }
-    auto outputs = sway({"-t", "get_outputs"});
-    for (const auto *name : {"DSI-1", "DSI-2"}) {
-        bool ok = false;
-        for (const auto &o : outputs)
-            if (o.value("name", std::string()) == name && o.value("active", false) &&
-                o.contains("current_mode") && o["current_mode"].value("width", 0) == 1024 &&
-                o["current_mode"].value("height", 0) == 768)
-                ok = true;
-        if (!ok)
-            throw std::runtime_error(
-                "Console display is unavailable or has an unexpected resolution.");
-    }
+    cli::validate_console_displays(sway({"-t", "get_outputs"}), device);
     auto runs = root / "runs";
     fs::create_directories(runs);
     std::string pattern = (runs / "live-XXXXXXXX").string();
@@ -337,7 +335,8 @@ void run(const fs::path &config) {
     cli::copy_console_rom(rom, sha, sessionRom);
     if (!save.empty())
         fs::copy_file(save, session / (game + ".srm"));
-    write_file(session / "retroarch.cfg", retroarch_config(session, game.rfind("gba-", 0) == 0));
+    write_file(session / "retroarch.cfg",
+               retroarch_config(session, game.rfind("gba-", 0) == 0, original));
     write_file(runs / "latest.txt", session.string() + "\n");
     write_file(session / "profile.json", profile.dump(2) + "\n");
     std::cout << "Session: " << session << std::endl;
@@ -393,12 +392,13 @@ void run(const fs::path &config) {
             throw std::runtime_error(
                 "RetroArch command interface did not open in the isolated session.");
 #endif
-        panel.pid = spawn({(root / "bin/retro-canvas").string(), "--port", "55367",
-                           "--initial-profile", game, "--session-rom", sessionRom.string(),
-                           "--session-pid", std::to_string(game_process.pid), "--game-scale", "3",
-                           "--event-log", (session / "session-events.jsonl").string(),
-                           "--capture-dir", (session / "captures").string()},
-                          session / "companion.log", root);
+        panel.pid =
+            spawn({(root / "bin/retro-canvas").string(), "--port", "55367", "--initial-profile",
+                   game, "--session-rom", sessionRom.string(), "--session-pid",
+                   std::to_string(game_process.pid), "--game-scale", original ? "2" : "3",
+                   "--event-log", (session / "session-events.jsonl").string(), "--capture-dir",
+                   (session / "captures").string()},
+                  session / "companion.log", root);
         write_file(lease.path, std::to_string(panel.pid) + "\n");
         write_file(session / "companion.pid", std::to_string(panel.pid) + "\n");
         bool placed = false;

@@ -32,7 +32,7 @@ foreach(directory src tests command-center/windows scripts/internal)
   list(APPEND files ${found})
 endforeach()
 # Generated SDK files and external dependencies are not maintained here.
-list(FILTER files EXCLUDE REGEX "/command-center/windows/\\.winapp/")
+list(FILTER files EXCLUDE REGEX "/command-center/windows/(\\.winapp|validation-build|validation-sessions)/")
 set(unformatted)
 foreach(file IN LISTS files)
   if(FORMAT_APPLY)

@@ -134,6 +134,7 @@ assemble_bundle() {
   cp command-center/localization/en.json "$app/Contents/Resources/Localization/en.json"
   rm -f "$app/Contents/Resources/console/"*
   if [ "${#console_binaries[@]}" -gt 0 ]; then cp "${console_binaries[@]}" "$app/Contents/Resources/console/"; fi
+  cp scripts/rocknix/retro-canvas-launch.sh "$app/Contents/Resources/console/"
   rm -f "$app/Contents/Resources/Artwork/"*.svg
   cp command-center/artwork/*.svg "$app/Contents/Resources/Artwork/"
   while IFS= read -r -d '' file; do

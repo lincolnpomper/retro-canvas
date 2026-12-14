@@ -47,7 +47,7 @@ bool rom_name(const std::string &name) {
 } // namespace
 
 static std::string inspect_rom(const fs::path &path, const std::string &expected_sha1,
-                               std::vector<unsigned char> *contents) {
+                               std::vector<unsigned char> *contents, bool single_rom = false) {
     if (!std::regex_match(expected_sha1, std::regex("[a-fA-F0-9]{40}")))
         throw std::runtime_error("Invalid expected ROM SHA-1.");
     std::string expected = expected_sha1;
@@ -100,6 +100,7 @@ static std::string inspect_rom(const fs::path &path, const std::string &expected
         throw std::runtime_error("Invalid ZIP central directory.");
     const auto central_end = central + central_size;
     std::vector<std::string> matches;
+    unsigned rom_entries = 0;
     for (unsigned index = 0; index < count; ++index) {
         if (central > central_end || central_end - central < 46 ||
             u32(data, central) != 0x02014b50U)
@@ -115,7 +116,11 @@ static std::string inspect_rom(const fs::path &path, const std::string &expected
         std::string name(reinterpret_cast<const char *>(data.data() + central + 46), name_size);
         auto local = static_cast<size_t>(u32(data, central + 42));
         central += record;
-        if (name.empty() || name.back() == '/' || !rom_name(name) || expanded > 16U * 1024 * 1024)
+        if (name.empty() || name.back() == '/' || !rom_name(name))
+            continue;
+        if (++rom_entries > 1 && single_rom)
+            throw std::runtime_error("ZIP contains more than one ROM.");
+        if (expanded > 16U * 1024 * 1024)
             continue;
         if ((flags & 1U) != 0 || (method != 0 && method != 8))
             throw std::runtime_error("Encrypted or unsupported ROM ZIP entry.");
@@ -162,6 +167,10 @@ static std::string inspect_rom(const fs::path &path, const std::string &expected
 
 std::string verify_console_rom(const fs::path &path, const std::string &sha1) {
     return inspect_rom(path, sha1, nullptr);
+}
+
+std::string verify_console_single_rom(const fs::path &path, const std::string &sha1) {
+    return inspect_rom(path, sha1, nullptr, true);
 }
 
 void copy_console_rom(const fs::path &path, const std::string &sha1, const fs::path &destination) {

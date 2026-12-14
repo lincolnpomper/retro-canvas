@@ -1,4 +1,5 @@
 #include "companion.hpp"
+#include "console_device.hpp"
 #include "process.hpp"
 #include <chrono>
 #include <cstdlib>
@@ -29,6 +30,10 @@ int main(int argc, char **argv) {
         fs::path t = std::getenv("RETRO_CONSOLE_TEST_ROOT");
         if (argc >= 3 && std::string(argv[1]) == "-t") {
             if (std::string(argv[2]) == "get_outputs") {
+                if (fs::exists(t / "outputs.json")) {
+                    std::cout << read(t / "outputs.json");
+                    return 0;
+                }
                 std::cout
                     << R"([{"name":"DSI-1","active":true,"current_mode":{"width":1024,"height":768}},{"name":"DSI-2","active":true,"current_mode":{"width":1024,"height":768}}])";
                 return 0;
@@ -53,6 +58,10 @@ int main(int argc, char **argv) {
         fs::path t = std::getenv("RETRO_CONSOLE_TEST_ROOT");
         write(t / (name == "retro-canvas" ? "panel.pid" : "game.pid"), std::to_string(getpid()));
         if (name == "retro-canvas") {
+            std::ofstream args(t / "panel.args");
+            for (int i = 1; i < argc; ++i)
+                args << argv[i] << '\n';
+            args.close();
             while (true)
                 std::this_thread::sleep_for(std::chrono::seconds(1));
         }
@@ -123,6 +132,47 @@ int main(int argc, char **argv) {
             throw std::runtime_error("Displays were not restored");
         fs::remove(root / "panel.pid");
         fs::remove(root / "game.pid");
+        write(deployment / "launch.json", Json{{"game", "gba-demo"},
+                                               {"rom", rom.string()},
+                                               {"save", save.string()},
+                                               {"core", core.string()},
+                                               {"device", "rg-ds"}}
+                                              .dump());
+        if (execute() == 0 || fs::exists(root / "panel.pid"))
+            throw std::runtime_error("Wrong selected console resolution accepted");
+        write(
+            root / "outputs.json",
+            R"([{"name":"DSI-1","active":true,"current_mode":{"width":640,"height":480}},{"name":"DSI-2","active":true,"current_mode":{"width":640,"height":480}}])");
+        const auto displays = Json::parse(read(root / "outputs.json"));
+        cli::validate_console_displays(displays, "rg-ds");
+        bool mismatch = false;
+        try {
+            cli::validate_console_displays(displays, "rg-ds-plus");
+        } catch (const std::exception &) {
+            mismatch = true;
+        }
+        if (!mismatch)
+            throw std::runtime_error("Install preflight accepted a mismatched console");
+        if (execute() != 0 || read(save) != "original save")
+            throw std::runtime_error("RG DS simulated launch failed");
+        latest = read(deployment / "runs/latest.txt");
+        if (!latest.empty() && latest.back() == '\n')
+            latest.pop_back();
+        config = read(fs::path(latest) / "retroarch.cfg");
+        if (config.find("video_windowed_position_width = \"640\"") == std::string::npos ||
+            config.find("video_windowed_position_height = \"480\"") == std::string::npos ||
+            config.find("video_scale = \"2\"") == std::string::npos ||
+            read(root / "panel.args").find("--game-scale\n2\n") == std::string::npos)
+            throw std::runtime_error("RG DS resolution or scale incorrect");
+        fs::remove(root / "outputs.json");
+        write(deployment / "launch.json", Json{{"game", "gba-demo"},
+                                               {"rom", rom.string()},
+                                               {"save", save.string()},
+                                               {"core", core.string()},
+                                               {"device", "rg-ds-plus"}}
+                                              .dump());
+        fs::remove(root / "panel.pid");
+        fs::remove(root / "game.pid");
         write(root / "sway.log", "");
         write(rom, "bad");
         if (execute() == 0 || fs::exists(root / "panel.pid") ||
@@ -159,6 +209,28 @@ int main(int argc, char **argv) {
         if (config.find("aspect_ratio_index = \"0\"") == std::string::npos ||
             config.find("video_scale_integer = \"true\"") == std::string::npos)
             throw std::runtime_error("SNES 4:3 aspect ratio or integer scaling missing");
+        fs::remove(root / "panel.pid");
+        fs::remove(root / "game.pid");
+        write(
+            root / "outputs.json",
+            R"([{"name":"DSI-1","active":true,"current_mode":{"width":640,"height":480}},{"name":"DSI-2","active":true,"current_mode":{"width":640,"height":480}}])");
+        write(deployment / "launch.json", Json{{"game", "snes-demo"},
+                                               {"rom", rom.string()},
+                                               {"save", save.string()},
+                                               {"core", core.string()},
+                                               {"device", "rg-ds"}}
+                                              .dump());
+        if (execute() != 0)
+            throw std::runtime_error("RG DS SNES launch failed");
+        latest = read(deployment / "runs/latest.txt");
+        if (!latest.empty() && latest.back() == '\n')
+            latest.pop_back();
+        config = read(fs::path(latest) / "retroarch.cfg");
+        if (config.find("aspect_ratio_index = \"0\"") == std::string::npos ||
+            config.find("video_windowed_position_width = \"640\"") == std::string::npos ||
+            config.find("video_scale_integer = \"true\"") == std::string::npos ||
+            read(root / "panel.args").find("--game-scale\n2\n") == std::string::npos)
+            throw std::runtime_error("RG DS SNES aspect ratio or scale incorrect");
         fs::remove_all(root);
         std::cout << "PASS: native launcher simulated session, ROM rejection, save isolation and "
                      "screen restoration\n";

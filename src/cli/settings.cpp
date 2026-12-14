@@ -1,6 +1,7 @@
 #include "settings.hpp"
 #include <fstream>
 #include <regex>
+#include <set>
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 
@@ -13,10 +14,12 @@ std::string utf8(fs::path path) {
     return {text.begin(), text.end()};
 }
 
-void validate_value(const std::string &key, const Json &entry) {
+void validate_value(const std::string &key, const Json &entry, bool allow_empty = false) {
     if (!entry.is_string())
         throw std::runtime_error("Invalid setting: " + key);
     const auto &value = entry.get_ref<const std::string &>();
+    if (value.empty() && allow_empty)
+        return;
     if (value.empty() || value.find_first_of("\r\n") != std::string::npos ||
         value.find('\0') != std::string::npos)
         throw std::runtime_error("Invalid setting: " + key);
@@ -35,9 +38,28 @@ void validate(const Json &settings, bool complete) {
     for (const auto *key : keys) {
         auto entry = settings.find(key);
         if (entry != settings.end())
-            validate_value(key, *entry);
+            validate_value(key, *entry, std::string(key) == "console_host");
         else if (complete)
             throw std::runtime_error(std::string("Missing setting: ") + key);
+    }
+    if (settings.contains("consoles")) {
+        const auto &consoles = settings.at("consoles");
+        if (!consoles.is_array() || consoles.size() > 32)
+            throw std::runtime_error("Invalid console list.");
+        std::set<std::string> hosts;
+        for (const auto &console : consoles) {
+            if (!console.is_object() || !console.contains("name") ||
+                !console.at("name").is_string() || console.at("name").get<std::string>().empty() ||
+                console.at("name").get<std::string>().find_first_of("\r\n") != std::string::npos ||
+                !console.contains("host") || !console.contains("model") ||
+                !console.at("model").is_string())
+                throw std::runtime_error("Invalid console entry.");
+            validate_value("console_host", console.at("host"));
+            const auto host = console.at("host").get<std::string>();
+            const auto model = console.at("model").get<std::string>();
+            if (!hosts.insert(host).second || (model != "rg-ds" && model != "rg-ds-plus"))
+                throw std::runtime_error("Duplicate console host or unsupported model.");
+        }
     }
 }
 } // namespace
@@ -52,7 +74,8 @@ Json settings_defaults(const fs::path &user_home, bool windows) {
     return {{"workspace", utf8(base)},
             {"test_sessions", utf8(base / "testing")},
             {"screenshots", utf8(base / "screenshots")},
-            {"console_host", "rgdsplus.local"},
+            {"console_host", ""},
+            {"consoles", Json::array()},
             {"retroarch", utf8(retroarch)},
             {"retroarch_cores", utf8(cores)}};
 }
@@ -76,6 +99,8 @@ Json effective_settings(const Json &defaults, const Json &stored) {
     for (const auto *key : keys)
         if (stored.contains(key))
             result[key] = stored.at(key);
+    if (stored.contains("consoles"))
+        result["consoles"] = stored.at("consoles");
     validate(result, true);
     return result;
 }

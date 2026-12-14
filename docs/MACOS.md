@@ -40,14 +40,15 @@ packaging, and signing details, see [Building and releasing](BUILDING.md).
 
 Open **Retro Canvas Command Center** from Applications. The default workspace
 is `~/Documents/Retro-Canvas`; use Settings to choose another location or
-configure RetroArch, screenshots, and the console host. App settings are stored
+configure RetroArch, screenshots, and registered consoles. App settings are stored
 in `~/Library/Application Support/Retro Canvas/settings.json`.
 
 ## Use the app
 
 Select a game and choose **Edit Layout** to design visually or **Run with
 Sample Data** to preview it. **Test with game** starts RetroArch and the Canvas
-using the selected ROM and an optional save. **Deploy to console** installs a
-separate test Port on a supported console over SSH. See the
+using the selected ROM and an optional save. **Deploy to console** sends the
+game profile to a supported console over SSH. Enable integration under
+**Settings → Consoles** and open the game normally on the console. See the
 [Workshop](WORKSHOP.md), [Mac game sessions](RETROARCH_COMPANION.md), and
 [console deployment](DEPLOY_CONSOLE.md) guides for details.

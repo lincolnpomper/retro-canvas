@@ -99,6 +99,13 @@ void install_console_transaction(
     const std::function<void(const std::string &)> &checkpoint) {
     auto game = request.at("game").get<std::string>(),
          version = request.at("version").get<std::string>();
+    const auto device = request.value("device", std::string("rg-ds-plus"));
+    const auto mode = request.value("mode", std::string("port"));
+    if (mode != "port" && mode != "profile")
+        throw std::runtime_error("Unsupported deployment mode.");
+    const bool profile_only = mode == "profile";
+    if (device != "rg-ds" && device != "rg-ds-plus")
+        throw std::runtime_error("Unsupported console model.");
     if (!std::regex_match(game, std::regex("[a-z0-9]+(-[a-z0-9]+)*")) ||
         !std::regex_match(version, std::regex("[a-f0-9]{32}")))
         throw std::runtime_error("Invalid deployment identifier.");
@@ -107,7 +114,7 @@ void install_console_transaction(
         throw std::runtime_error("Invalid game title.");
     auto rom = fs::path(request.at("rom").get<std::string>()),
          core = fs::path(request.at("core").get<std::string>());
-    if (!rom.is_absolute() || !core.is_absolute())
+    if (!profile_only && (!rom.is_absolute() || !core.is_absolute()))
         throw std::runtime_error("ROM and core paths must be absolute.");
     if (rom.string().find_first_of("\r\n") != std::string::npos ||
         core.string().find_first_of("\r\n") != std::string::npos)
@@ -140,10 +147,12 @@ void install_console_transaction(
         throw std::runtime_error("Game title does not match the profile.");
     auto layout = companion::resolve_layout(payload / "profile", game);
     auto profile = read(layout.parent_path() / "profile.json");
-    verify_console_rom(rom, profile.at("sha1").get<std::string>());
-    if (!fs::is_regular_file(core) ||
-        core.filename() != (gba ? "mgba_libretro.so" : "snes9x_libretro.so"))
-        throw std::runtime_error("Matching console core is missing.");
+    if (!profile_only) {
+        verify_console_rom(rom, profile.at("sha1").get<std::string>());
+        if (!fs::is_regular_file(core) ||
+            core.filename() != (gba ? "mgba_libretro.so" : "snes9x_libretro.so"))
+            throw std::runtime_error("Matching console core is missing.");
+    }
     if (request.contains("save") && !request.at("save").is_null()) {
         auto save = fs::path(request.at("save").get<std::string>());
         if (!save.is_absolute() || !fs::is_regular_file(save) ||
@@ -154,17 +163,19 @@ void install_console_transaction(
          destination = versions / version;
     auto ports = storage / "roms/ports", port = ports / ("Retro Canvas - " + title + ".sh"),
          current = base / "current";
-    if (!fs::is_directory(ports))
+    if (!profile_only && !fs::is_directory(ports))
         throw std::runtime_error("Console ports directory is missing.");
     if (present(current) && !fs::is_symlink(fs::symlink_status(current)))
         throw std::runtime_error("Refusing to replace a non-symlink current directory.");
     constexpr const char *marker = "# retro-canvas managed test Port";
-    const bool had_port = present(port);
+    const bool had_port = !profile_only && present(port);
     std::string previous_port_hash;
     if (had_port) {
         if (fs::is_symlink(fs::symlink_status(port)) || !fs::is_regular_file(port) ||
             read_text(port).find(marker) == std::string::npos)
-            throw std::runtime_error("Refusing to replace an unmanaged Port.");
+            throw std::runtime_error("Refusing to replace an unmanaged Port: " + port.string() +
+                                     ". The existing file was left unchanged. Check it and move or "
+                                     "rename it before retrying if it is no longer needed.");
         previous_port_hash = sha256_file(port);
     }
     if ((present(base) && fs::is_symlink(fs::symlink_status(base))) ||
@@ -205,26 +216,29 @@ void install_console_transaction(
             fs::copy_file(port, backup);
             owned_backup = true;
         }
-        // The launcher must be supplied as a verified native artifact by the future transport.
-        auto launcher = destination / "bin/retro-canvas-console-launcher";
-        if (!fs::is_regular_file(launcher))
-            throw std::runtime_error("Native console launcher is not present in the payload.");
-        verify_console_binary(launcher);
-        fs::permissions(launcher, fs::perms::owner_read | fs::perms::owner_write |
-                                      fs::perms::owner_exec | fs::perms::group_read |
-                                      fs::perms::group_exec | fs::perms::others_read |
-                                      fs::perms::others_exec);
-        auto prepared_port = destination / "port.sh";
-        write(prepared_port, std::string("#!/bin/sh\n") + marker + "\nexec " +
-                                 quote((current / "bin/retro-canvas-console-launcher").string()) +
-                                 " --launch-config " + quote((current / "launch.json").string()) +
-                                 " \"$@\"\n");
-        fs::copy_file(prepared_port, temporary_port, fs::copy_options::none);
-        owned_port = true;
-        fs::permissions(temporary_port, fs::perms::owner_read | fs::perms::owner_write |
-                                            fs::perms::owner_exec | fs::perms::group_read |
-                                            fs::perms::group_exec | fs::perms::others_read |
-                                            fs::perms::others_exec);
+        // Legacy Ports use a separate launcher; profile deployments never modify Ports.
+        if (!profile_only) {
+            auto launcher = destination / "bin/retro-canvas-console-launcher";
+            if (!fs::is_regular_file(launcher))
+                throw std::runtime_error("Native console launcher is not present in the payload.");
+            verify_console_binary(launcher);
+            fs::permissions(launcher, fs::perms::owner_read | fs::perms::owner_write |
+                                          fs::perms::owner_exec | fs::perms::group_read |
+                                          fs::perms::group_exec | fs::perms::others_read |
+                                          fs::perms::others_exec);
+            auto prepared_port = destination / "port.sh";
+            write(prepared_port,
+                  std::string("#!/bin/sh\n") + marker + "\nexec " +
+                      quote((current / "bin/retro-canvas-console-launcher").string()) +
+                      " --launch-config " + quote((current / "launch.json").string()) +
+                      " \"$@\"\n");
+            fs::copy_file(prepared_port, temporary_port, fs::copy_options::none);
+            owned_port = true;
+            fs::permissions(temporary_port, fs::perms::owner_read | fs::perms::owner_write |
+                                                fs::perms::owner_exec | fs::perms::group_read |
+                                                fs::perms::group_exec | fs::perms::others_read |
+                                                fs::perms::others_exec);
+        }
         if (previous.empty() ? present(current)
                              : (!fs::is_symlink(fs::symlink_status(current)) ||
                                 fs::read_symlink(current) != previous))
@@ -236,6 +250,10 @@ void install_console_transaction(
         activated = true;
         if (checkpoint)
             checkpoint("activated");
+        if (profile_only) {
+            committed = true;
+            return;
+        }
         if (had_port ? (!fs::is_regular_file(port) || fs::is_symlink(fs::symlink_status(port)) ||
                         sha256_file(port) != previous_port_hash)
                      : present(port))

@@ -93,6 +93,69 @@ int main() {
         }
         if (!error || calls)
             throw std::runtime_error("modified payload accepted");
+        auto script = root / "integration.sh";
+        write(script, "#!/bin/sh\n");
+        for (int fail = -1; fail < 5; ++fail) {
+            std::vector<std::vector<std::string>> commands;
+            bool failed = false;
+            try {
+                cli::transfer_console_integration(
+                    "rgdsplus.local", "enable", bin, script, std::string(32, 'a'),
+                    [&](const auto &args) {
+                        commands.push_back(args);
+                        return static_cast<int>(commands.size()) - 1 == fail ? 1 : 0;
+                    });
+            } catch (const std::exception &) {
+                failed = true;
+            }
+            if (failed != (fail >= 0))
+                throw std::runtime_error("incorrect integration transfer result");
+            const bool cleaned = commands.back().back().find(
+                                     "rm -rf -- /storage/.cache/retro-canvas-integration-") == 0;
+            if (cleaned != (fail < 0 || fail >= 1))
+                throw std::runtime_error("integration staging cleanup missing");
+        }
+        calls = 0;
+        cli::transfer_console_integration(
+            "rgdsplus.local", "disable", {}, {}, "", [&](const auto &args) {
+                ++calls;
+                if (args.back().find("--disable-rocknix") == std::string::npos)
+                    throw std::runtime_error("incorrect integration disable action");
+                return 0;
+            });
+        if (calls != 1)
+            throw std::runtime_error("incorrect integration disable transfer");
+        for (int result : {0, 1, 2, 255}) {
+            bool failed = false;
+            try {
+                auto status =
+                    cli::console_integration_status("rgdsplus.local", [&](const auto &args) {
+                        if (args.front() != "ssh" || args[7] != "rgdsplus.local" ||
+                            args.back().find("Retro Canvas managed launcher v1") ==
+                                std::string::npos)
+                            throw std::runtime_error("incorrect integration status command");
+                        return result;
+                    });
+                if ((result == 0 && status != cli::ConsoleIntegrationStatus::enabled) ||
+                    (result == 1 && status != cli::ConsoleIntegrationStatus::disabled))
+                    throw std::runtime_error("incorrect integration status");
+            } catch (const std::exception &) {
+                failed = true;
+            }
+            if (failed != (result > 1))
+                throw std::runtime_error("incorrect integration status failure");
+        }
+        calls = 0;
+        try {
+            cli::console_integration_status("-unsafe", [&](const auto &) {
+                ++calls;
+                return 0;
+            });
+            throw std::runtime_error("unsafe integration status host accepted");
+        } catch (const std::runtime_error &e) {
+            if (std::string(e.what()) != "Invalid SSH host." || calls)
+                throw;
+        }
         fs::remove_all(root);
         std::cout << "PASS: simulated SSH transfer, failure cleanup, host and payload checks\n";
         return 0;

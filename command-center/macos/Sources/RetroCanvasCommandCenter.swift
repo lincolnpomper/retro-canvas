@@ -55,7 +55,9 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     @Published var settings = AppSettings.defaults
     @Published var editingSettings = AppSettings.defaults
     @Published var settingsSheet = false
+    @Published var settingsTab = 0
     @Published var settingsError = ""
+    @Published var integrationStatusRevision = 0
     @Published var checks = RuntimeChecks()
     @Published var checkedGame: Game?
     @Published var catalogCheckError: String?
@@ -72,6 +74,8 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     @Published var gameSettingsError = ""
     var testPreferences = GameTestPreferences()
     @Published var remoteROM = ""
+    @Published var selectedConsoleHost = ""
+    @Published var captureConsoleHost = ""
     @Published var remoteSave = ""
     @Published var deploySettingsError = ""
     var consoleDeployPreferences = ConsoleDeployPreferences()
@@ -141,7 +145,7 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     enum TaskKind { case regular, game, capture, workshop }
     func run(
         _ title: String, _ executable: String = "/bin/bash", _ arguments: [String],
-        kind: TaskKind = .regular
+        kind: TaskKind = .regular, completion: ((Bool) -> Void)? = nil
     ) {
         guard let root else { return }
         if kind == .capture {
@@ -233,6 +237,7 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
                         "status.failed",
                         ["title": title, "code": String(process.terminationStatus)])
                 self.output += "\n\(self.status)\n"
+                completion?(process.terminationStatus == 0)
             }
         }
         do { try process.run() } catch {
@@ -253,6 +258,7 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
             status = L(
                 "errors.start_process", ["title": title, "error": error.localizedDescription])
             output += status
+            completion?(false)
         }
     }
 

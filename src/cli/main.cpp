@@ -115,7 +115,7 @@ void help() {
         << "Retro Canvas CLI (early migration)\n"
            "Usage: retro-canvas-cli [--workspace DIR] COMMAND [OPTIONS]\n"
            "  settings [KEY]             Show shared settings\n"
-           "  settings-file read FILE HOME | merge FILE JSON\n"
+           "  settings-file defaults HOME | read FILE HOME | merge FILE JSON\n"
            "  preferences read FILE      Read and validate game test preferences\n"
            "  preferences merge FILE GAME ROM SCALE [SAVE]  Print updated preferences without "
            "writing\n"
@@ -125,7 +125,11 @@ void help() {
            "  memory-import --source DIR [--output-dir NEW_DIR]\n"
            "  mario-placeholders [--output-dir DIR]\n"
            "  console-check --game ID --binary FILE [--json]\n"
-           "  console-deploy --game ID --host HOST --rom PATH [--save PATH]\n"
+           "  console-integration --host HOST --enable|--disable|--status [--renderer FILE "
+           "--script FILE]\n"
+           "  console-deploy --game ID --host HOST --rom PATH [--save PATH] [--profile-only] "
+           "[--device "
+           "rg-ds|rg-ds-plus]\n"
            "                 [--renderer FILE --launcher FILE --installer FILE]\n"
            "  test-keys --pid PID [--hold SECONDS] KEY... (Linux console)\n"
            "  list [--json]              List registered games\n"
@@ -192,7 +196,9 @@ int main(int argc, char **argv) {
         constexpr bool windows = false;
 #endif
         if (args[0] == "settings-file") {
-            if (args.size() == 4 && args[1] == "read") {
+            if (args.size() == 3 && args[1] == "defaults") {
+                std::cout << cli::settings_defaults(fs::u8path(args[2]), windows).dump(2) << '\n';
+            } else if (args.size() == 4 && args[1] == "read") {
                 std::cout
                     << cli::read_settings(fs::u8path(args[2]), fs::u8path(args[3]), windows).dump(2)
                     << '\n';
@@ -201,7 +207,7 @@ int main(int argc, char **argv) {
                           << '\n';
             } else
                 throw std::runtime_error(
-                    "Use settings-file read FILE HOME or settings-file merge FILE JSON.");
+                    "Use settings-file defaults HOME, read FILE HOME or merge FILE JSON.");
             return 0;
         }
         auto config = cli::read_settings(settings_path(), home(), windows);
@@ -259,8 +265,48 @@ int main(int argc, char **argv) {
                     throw std::runtime_error("Use test-keys --pid PID [--hold SECONDS] KEY....");
             }
             cli::send_test_keys(pid, hold, keys);
+        } else if (command == "console-integration") {
+            std::string host, action;
+            fs::path renderer = workspace / "build/rocknix/retro-canvas";
+            fs::path script = workspace / "scripts/rocknix/retro-canvas-launch.sh";
+            while (i < args.size()) {
+                auto option = next();
+                if (option == "--host")
+                    host = next();
+                else if (option == "--enable" && action.empty())
+                    action = "enable";
+                else if (option == "--disable" && action.empty())
+                    action = "disable";
+                else if (option == "--status" && action.empty())
+                    action = "status";
+                else if (option == "--renderer")
+                    renderer = fs::absolute(fs::u8path(next()));
+                else if (option == "--script")
+                    script = fs::absolute(fs::u8path(next()));
+                else
+                    throw std::runtime_error("Unknown console-integration option: " + option);
+            }
+            if (host.empty() || action.empty())
+                throw std::runtime_error("Console host and integration action are required.");
+            if (action == "status") {
+                const auto status = cli::console_integration_status(
+                    host, [](const auto &arguments) { return cli::run_process(arguments); });
+                std::cout << (status == cli::ConsoleIntegrationStatus::enabled ? "enabled"
+                                                                               : "disabled")
+                          << '\n';
+                return 0;
+            }
+            std::random_device random;
+            std::string version;
+            static constexpr char digits[] = "0123456789abcdef";
+            for (int k = 0; k < 32; ++k)
+                version += digits[random() % 16];
+            cli::transfer_console_integration(
+                host, action, renderer, script, version,
+                [](const auto &arguments) { return cli::run_process(arguments); });
         } else if (command == "console-deploy") {
-            std::string game, host, rom, save;
+            std::string game, host, rom, save, device = "rg-ds-plus";
+            bool profile_only = false;
             fs::path renderer = workspace / "build/rocknix/retro-canvas",
                      launcher = workspace / "build/rocknix/retro-canvas-console-launcher",
                      installer = workspace / "build/rocknix/retro-canvas-console-installer";
@@ -274,17 +320,26 @@ int main(int argc, char **argv) {
                     rom = next();
                 else if (option == "--save")
                     save = next();
+                else if (option == "--device")
+                    device = next();
                 else if (option == "--renderer")
                     renderer = fs::absolute(fs::u8path(next()));
                 else if (option == "--launcher")
                     launcher = fs::absolute(fs::u8path(next()));
                 else if (option == "--installer")
                     installer = fs::absolute(fs::u8path(next()));
+                else if (option == "--profile-only")
+                    profile_only = true;
                 else
                     throw std::runtime_error("Unknown console-deploy option: " + option);
             }
-            if (game.empty() || host.empty() || rom.empty())
+            if (game.empty() || host.empty() || (!profile_only && rom.empty()))
                 throw std::runtime_error("Console host, game and ROM are required.");
+            std::cout << "Game: " << game << "\nConsole: " << host << " (" << device << ")\n";
+            if (!profile_only)
+                std::cout << "ROM: " << rom << "\nSave: " << (save.empty() ? "Not specified" : save)
+                          << "\n";
+            std::cout << std::flush;
             const auto core = game.rfind("gba-", 0) == 0 ? "/usr/lib/libretro/mgba_libretro.so"
                                                          : "/usr/lib/libretro/snes9x_libretro.so";
             std::random_device random;
@@ -307,8 +362,14 @@ int main(int argc, char **argv) {
             } cleanup{prepared};
 
             cli::prepare_console(workspace, game, renderer, launcher, prepared, version, rom, core,
-                                 save);
+                                 save, device, profile_only);
             cleanup.owned = true;
+            {
+                std::ifstream request_file(prepared / "request.json");
+                const auto request = companion::Json::parse(request_file);
+                std::cout << "Game title: " << request.at("title").get<std::string>() << "\n"
+                          << std::flush;
+            }
             cli::transfer_console(prepared, installer, host, [](const auto &arguments) {
                 return cli::run_process(arguments);
             });
@@ -527,13 +588,22 @@ int main(int argc, char **argv) {
             fs::path session;
             bool json = false;
             if (platform == "console") {
-                if (i < args.size() && args[i] == "--json") {
-                    ++i;
-                    json = true;
+                std::string host;
+                while (i < args.size()) {
+                    auto option = next();
+                    if (option == "--json")
+                        json = true;
+                    else if (option == "--host") {
+                        host = next();
+                        if (host.empty())
+                            throw std::runtime_error("Console host must not be empty.");
+                    } else
+                        throw std::runtime_error("Use capture console [--host HOST] [--json].");
                 }
-                if (i != args.size())
-                    throw std::runtime_error("Use capture console [--json].");
-                cli::capture_console(config, "ssh", json);
+                auto capture_settings = config;
+                if (!host.empty())
+                    capture_settings["console_host"] = host;
+                cli::capture_console(capture_settings, "ssh", json);
                 return 0;
             }
             if (platform != "mac" && platform != "windows")

@@ -44,6 +44,7 @@ if ($Installer) {
 if (-not $Package -and $PSBoundParameters.ContainsKey('PackageVariant')) { throw '-PackageVariant requires -Package or -Installer.' }
 $packageVariants = if ($PackageVariant -eq 'All') { @('Full', 'Lite') } else { @($PackageVariant) }
 $runTests = -not $SkipTests
+$buildTesting = if ($runTests) { 'ON' } else { 'OFF' }
 $UcrtBin = [IO.Path]::GetFullPath($UcrtBin).TrimEnd('\', '/')
 
 if ($Clean -or $CleanOnly) {
@@ -93,7 +94,7 @@ try {
         & (Join-Path $PSScriptRoot 'check-localization.ps1')
         Write-Host 'Building the core, CLI and panel with MSYS2 UCRT64...'
         $env:PATH = "$UcrtBin;$originalPath"
-        Invoke-Checked 'cmake' @('-S', '.', '-B', 'build/native', '-G', 'Ninja', '-DBUILD_TESTING=ON', '-DCMAKE_BUILD_TYPE=Release')
+        Invoke-Checked 'cmake' @('-S', '.', '-B', 'build/native', '-G', 'Ninja', "-DBUILD_TESTING=$buildTesting", '-DCMAKE_BUILD_TYPE=Release')
         Invoke-Checked 'cmake' @('--build', 'build/native', '-j', "$Jobs")
 
         Write-Host 'Building the WinUI app with MSVC...'
@@ -108,10 +109,10 @@ try {
         $codePageOutput = & chcp.com
         if ($codePageOutput -match '(\d+)') { $originalCodePage = $Matches[1] }
         if (-not $originalCodePage) { throw 'Could not determine the current console code page.' }
-        $uiCommand = 'chcp 65001 >nul && call "' + $vcvars + '" >nul && cmake -S command-center/windows -B build/native/windows-ui -G Ninja -DBUILD_TESTING=ON' + $artworkOption + $versionOption + ' && cmake --build build/native/windows-ui -j ' + $Jobs
+        $uiCommand = 'chcp 65001 >nul && call "' + $vcvars + '" >nul && cmake -S command-center/windows -B build/native/windows-ui -G Ninja -DRETRO_CANVAS_CHECK_FORMAT=OFF -DBUILD_TESTING=' + $buildTesting + $artworkOption + $versionOption + ' && cmake --build build/native/windows-ui -j ' + $Jobs
         if ($runTests) { $uiCommand += ' && ctest --test-dir build/native/windows-ui --output-on-failure' }
         if ($Package) {
-            $uiCommand += ' && cmake -S command-center/windows -B build/native/windows-package-ui -G Ninja -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded' + $artworkOption + $versionOption + ' && cmake --build build/native/windows-package-ui -j ' + $Jobs
+            $uiCommand += ' && cmake -S command-center/windows -B build/native/windows-package-ui -G Ninja -DRETRO_CANVAS_CHECK_FORMAT=OFF -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded' + $artworkOption + $versionOption + ' && cmake --build build/native/windows-package-ui -j ' + $Jobs
         }
         Invoke-Checked 'cmd.exe' @('/d', '/s', '/c', $uiCommand)
         if ($runTests) {

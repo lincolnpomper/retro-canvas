@@ -31,6 +31,8 @@ jobs:
           SDL_VIDEODRIVER: dummy
           SDL_RENDER_DRIVER: software
         run: ctest --test-dir build/native --output-on-failure
+      - name: Test Linux session channel with namespace access
+        run: sudo ctest --test-dir build/native --output-on-failure -R '^session-channel-linux-(tests|host-tests)$'
 
   macos:
     name: macOS - Build and test

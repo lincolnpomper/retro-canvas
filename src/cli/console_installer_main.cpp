@@ -1,12 +1,45 @@
 #include "console_install.hpp"
+#include "console_device.hpp"
 #include "process.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <chrono>
+#if defined(__linux__)
+#include <cstdio>
+#include <cstdlib>
+#include <sys/wait.h>
+#endif
 namespace fs = std::filesystem;
 
+#if defined(__linux__)
+// Logging must never change the result of a deployment.
+static void log_deployment(const companion::Json &request, const std::string &result,
+                           const std::string &error = {}) noexcept {
+    try {
+        const fs::path directory = "/storage/retro-canvas-native";
+        fs::create_directories(directory);
+        companion::Json entry = {
+            {"timestamp_unix", std::chrono::duration_cast<std::chrono::seconds>(
+                                   std::chrono::system_clock::now().time_since_epoch())
+                                   .count()},
+            {"result", result},
+            {"error", error}};
+        for (const auto *key : {"game", "title", "device", "rom", "save", "version"})
+            if (request.contains(key) && (request[key].is_string() || request[key].is_null()))
+                entry[key] = request[key];
+        std::ofstream output(directory / "deploy.log", std::ios::app);
+        output << entry.dump() << '\n';
+    } catch (...) {
+    }
+}
+#endif
+
 int main(int argc, char **argv) {
+#if defined(__linux__)
+    companion::Json request = companion::Json::object();
+#endif
     try {
 #if !defined(__linux__)
         (void)argc;
@@ -22,18 +55,52 @@ int main(int argc, char **argv) {
         std::ifstream input(staging / "request.json");
         if (!input)
             throw std::runtime_error("Cannot read deployment request.");
-        auto request = companion::Json::parse(input);
+        request = companion::Json::parse(input);
+        // Check the selected device before changing its installed Port.
+        const fs::path runtime = "/run/0-runtime-dir";
+        setenv("XDG_RUNTIME_DIR", runtime.c_str(), 1);
+        setenv("WAYLAND_DISPLAY", "wayland-1", 1);
+        for (const auto &entry : fs::directory_iterator(runtime)) {
+            if (entry.path().filename().string().rfind("sway-ipc", 0) == 0 &&
+                fs::is_socket(entry.symlink_status())) {
+                setenv("SWAYSOCK", entry.path().c_str(), 1);
+                break;
+            }
+        }
+        FILE *process = popen("swaymsg -t get_outputs", "r");
+        if (!process)
+            throw std::runtime_error("Cannot inspect console displays.");
+        std::string output;
+        char buffer[4096];
+        bool oversized = false;
+        while (fgets(buffer, sizeof(buffer), process)) {
+            if (!oversized) {
+                output += buffer;
+                oversized = output.size() > 1024 * 1024;
+            }
+        }
+        int status = pclose(process);
+        if (status == -1 || !WIFEXITED(status) || WEXITSTATUS(status) != 0 || oversized)
+            throw std::runtime_error("Cannot inspect console displays.");
+        cli::validate_console_displays(companion::Json::parse(output),
+                                       request.value("device", std::string("rg-ds-plus")));
         cli::install_console_transaction(
             staging / "payload", request, "/storage",
             [](const fs::path &binary, const fs::path &layout) {
                 if (cli::run_process({binary.string(), "--validate-layout", layout.string()}) != 0)
                     throw std::runtime_error("The installed renderer rejected the layout.");
             });
-        std::cout << "Console Port installed for " << request.at("title").get<std::string>()
-                  << ".\n";
+        std::cout << (request.value("mode", std::string("port")) == "profile"
+                          ? "Console profile installed for "
+                          : "Console Port installed for ")
+                  << request.at("title").get<std::string>() << ".\n";
+        log_deployment(request, "success");
         return 0;
 #endif
     } catch (const std::exception &e) {
+#if defined(__linux__)
+        log_deployment(request, "failure", e.what());
+#endif
         std::cerr << "Console installation failed: " << e.what() << '\n';
         return 1;
     }

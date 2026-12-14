@@ -28,6 +28,8 @@ int main() {
             executable << "fixture";
         }
         auto values = readAppSettings(file, root);
+        if (!values.at("consoles").empty() || values.at("console_host") != "")
+            throw std::runtime_error("Fresh settings unexpectedly contain a console.");
         writeAppSettings(file, values);
         if (fs::u8path(values.at("retroarch").get<std::string>()) != retroarch / L"retroarch.exe" ||
             fs::u8path(values.at("retroarch_cores").get<std::string>()) != retroarch / L"cores")

@@ -65,6 +65,7 @@ try {
         $consoleDestination = Join-Path $Output 'console'
         New-Item -ItemType Directory -Path $consoleDestination | Out-Null
         foreach ($name in $consoleBinaries) { Copy-Item -LiteralPath (Join-Path $consoleBuild $name) -Destination $consoleDestination }
+        Copy-Item -LiteralPath (Join-Path $repo 'scripts\rocknix\retro-canvas-launch.sh') -Destination $consoleDestination
     }
     # Follow PE imports for the UCRT binaries. SDL2-compat loads SDL3 dynamically.
     $pending = [Collections.Generic.Queue[string]]::new()

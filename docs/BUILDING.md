@@ -117,8 +117,12 @@ From PowerShell at the repository root, build the core, CLI, panel and WinUI app
 ```
 
 Native C++ and WinUI tests run by default (Python tests are excluded).
-Use `-SkipTests` to skip them; `-Test` remains accepted for existing commands
+Use `-SkipTests` to skip building and running them; `-Test` remains accepted for existing commands
 and cannot be combined with `-SkipTests`.
+The script checks formatting once in the core build and disables the duplicate
+check in its WinUI build directories. A separate WinUI configuration enables the
+check by default; when reusing one of those directories, pass
+`-DRETRO_CANVAS_CHECK_FORMAT=ON` to CMake to enable it again.
 Use `-Jobs 8` to change build parallelism, or `-UcrtBin` for a nonstandard
 MSYS2 UCRT64 installation. The script finds Visual Studio with `vswhere` and
 sets up MSVC separately from UCRT64. Close the app before rebuilding its
@@ -176,7 +180,9 @@ ARM64 emulation; the CLI alone is insufficient. `-Jobs` controls parallelism
 Use `-Wsl` to call Docker inside the Ubuntu WSL distribution directly, without
 Docker Desktop. `-WslDistribution` selects another WSL distribution. That
 distribution needs Docker Engine, Docker Buildx and ARM64 binfmt emulation.
-This build does not yet integrate console deployment into the Windows app.
+Windows packages include the binaries and integration script when all three
+binaries are present in `build/rocknix`. Packaging rejects a partial set; if none
+are present, the package omits the console files.
 
 Incremental Linux build objects remain in a Docker volume keyed by checkout
 path and image ID; changing the toolchain image selects a new cache. Sources
@@ -295,4 +301,3 @@ inspect the backup before retrying. Failures are recorded as JSON lines in
 `%APPDATA%\Retro Canvas\logs\workspace.log`; the alert also reports log-write
 failures. Interrupted updates created by older versions are still recovered from
 their existing recovery journal before the workspace is opened.
-

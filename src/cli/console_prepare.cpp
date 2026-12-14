@@ -34,18 +34,25 @@ void write(const fs::path &path, const std::string &value) {
 
 Json prepare_console(const fs::path &workspace, const std::string &game, const fs::path &renderer,
                      const fs::path &launcher, const fs::path &output, const std::string &version,
-                     const std::string &rom, const std::string &core, const std::string &save) {
+                     const std::string &rom, const std::string &core, const std::string &save,
+                     const std::string &device, bool profile_only) {
+    if (device != "rg-ds" && device != "rg-ds-plus")
+        throw std::runtime_error("Unsupported console model.");
     if (!std::regex_match(version, std::regex("[a-f0-9]{32}")))
         throw std::runtime_error("Invalid deployment version.");
-    remote_path(rom, "ROM");
-    remote_path(core, "Core");
+    if (!profile_only) {
+        remote_path(rom, "ROM");
+        remote_path(core, "Core");
+    }
     if (!save.empty())
         remote_path(save, "Save");
     auto info = console_check(workspace, game, renderer);
-    verify_console_binary(launcher);
+    if (!profile_only)
+        verify_console_binary(launcher);
     auto system = info.at("system").get<std::string>(),
          game_folder = game.substr(system.size() + 1);
-    if (fs::path(core).filename() != (system == "gba" ? "mgba_libretro.so" : "snes9x_libretro.so"))
+    if (!profile_only &&
+        fs::path(core).filename() != (system == "gba" ? "mgba_libretro.so" : "snes9x_libretro.so"))
         throw std::runtime_error("Core does not match the game system.");
     auto layout = companion::resolve_layout(workspace / "profile", game),
          package = layout.parent_path();
@@ -77,7 +84,8 @@ Json prepare_console(const fs::path &workspace, const std::string &game, const f
             files[relative.generic_string()] = sha256_file(target);
         };
         copy(renderer, "bin/retro-canvas");
-        copy(launcher, "bin/retro-canvas-console-launcher");
+        if (!profile_only)
+            copy(launcher, "bin/retro-canvas-console-launcher");
         for (const auto &entry : fs::recursive_directory_iterator(package)) {
             if (entry.is_symlink())
                 throw std::runtime_error("Game package symlinks are not supported.");
@@ -111,9 +119,9 @@ Json prepare_console(const fs::path &workspace, const std::string &game, const f
         written.push_back(index_path);
         files["profile/index.json"] = sha256_file(index_path);
         Json request = {
-            {"game", game},  {"version", version}, {"title", info.at("title")},
-            {"rom", rom},    {"core", core},       {"save", save.empty() ? Json() : Json(save)},
-            {"files", files}};
+            {"game", game},   {"version", version}, {"title", info.at("title")},
+            {"rom", rom},     {"core", core},       {"save", save.empty() ? Json() : Json(save)},
+            {"files", files}, {"device", device},   {"mode", profile_only ? "profile" : "port"}};
         auto request_file = destination / "request.json";
         write(request_file, request.dump(2) + "\n");
         written.push_back(request_file);

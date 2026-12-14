@@ -48,9 +48,9 @@ Select a game and use **Edit Layout** to edit its components, texts and images.
 Use **Run with Sample Data** to open the Canvas preview without RetroArch, or
 **Open Files** to edit the game's files directly.
 **Test with game** starts RetroArch and the Canvas using a compatible ROM and an
-optional save. See the [Workshop guide](WORKSHOP.md) for details. To deploy to a
-console, choose **Deploy to console**, enter its SSH
-host and the absolute console paths to the ROM and optional save. The Windows
-computer must already trust the console's SSH host key and authenticate without
-a password. Development builds require the three `build/rocknix` executables;
-release packages include them. See [console deployment](DEPLOY_CONSOLE.md).
+optional save. See the [Workshop guide](WORKSHOP.md) for details.
+
+To use a console, add it under **Settings → Consoles** and enable integration.
+After restarting EmulationStation, choose a game and use **Deploy to console**
+to send its profile. Start the compatible game normally on the console. See
+[console deployment](DEPLOY_CONSOLE.md) for SSH setup and limitations.

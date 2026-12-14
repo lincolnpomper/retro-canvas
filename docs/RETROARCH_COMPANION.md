@@ -94,7 +94,7 @@ Direct connection without launcher-bound evidence does not publish game values:
 
 `--record NEW.jsonl` records samples and refuses an existing file; `--capture-dir`
 saves PNG captures. See [Workshop](WORKSHOP.md) for simulated layouts and
-[console deployment](DEPLOY_CONSOLE.md) for the isolated test Port.
+[console deployment](DEPLOY_CONSOLE.md) for the ROCKNIX integration.
 
 For live-game evidence and limitations, see each game's `validation.md` in
 [`profile/`](../profile/).

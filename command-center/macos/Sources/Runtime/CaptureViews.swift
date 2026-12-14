@@ -19,7 +19,14 @@ struct CaptureView: View {
                 Label(model.checks.captureMac[0].message, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
-            Text(L("ui.console_host", ["host": model.settings.console_host]))
+            if model.settings.consoles.isEmpty {
+                Text(L("settings.no_consoles")).foregroundStyle(.secondary)
+            }
+            Picker(L("settings.consoles"), selection: $model.captureConsoleHost) {
+                ForEach(model.settings.consoles, id: \.host) { console in
+                    Text("\(console.name) (\(console.host))").tag(console.host)
+                }
+            }
             Text(L("ui.save_to", ["path": model.settings.screenshots])).font(.caption)
                 .textSelection(.enabled)
             HStack {
@@ -31,14 +38,27 @@ struct CaptureView: View {
                     ).path, let root = model.root {
                         model.run(
                             L("message.capture_console_screens"), executable,
-                            ["--workspace", root.path, "capture", "console", "--json"],
+                            [
+                                "--workspace", root.path, "capture", "console", "--host",
+                                model.captureConsoleHost, "--json",
+                            ],
                             kind: .capture)
                     }
-                }.disabled(!model.canCapture || !model.checks.captureConsole.isEmpty)
+                }.disabled(
+                    model.captureConsoleHost.isEmpty || !model.canCapture
+                        || !model.checks.captureConsole.isEmpty
+                )
                 Spacer()
                 Button(L("ui.cancel")) { model.captureSheet = false }
             }
         }.padding(24).frame(width: 540)
+            .onAppear {
+                model.captureConsoleHost =
+                    model.settings.consoles.contains(where: {
+                        $0.host == model.settings.console_host
+                    })
+                    ? model.settings.console_host : (model.settings.consoles.first?.host ?? "")
+            }
     }
 }
 

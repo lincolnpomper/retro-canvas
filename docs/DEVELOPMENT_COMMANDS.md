@@ -59,15 +59,16 @@ and ROM compatibility.
 | Build the Mac app and test executables | `./scripts/build-macos.sh` |
 | Build only the Mac app | `./scripts/build-macos.sh --app-only` |
 | Build the Linux ARM64 console executable | `./scripts/build-rocknix-local.sh` |
-| Deploy using the existing console build | `./build/native/retro-canvas-cli --workspace "$PWD" console-deploy --host rgdsplus.local --game snes-super-metroid --rom "/storage/roms/snes/Super Metroid (Japan, USA) (En,Ja).sfc"` |
+| Enable normal game launch integration | `./build/native/retro-canvas-cli --workspace "$PWD" console-integration --host rgdsplus.local --enable` |
+| Deploy a game profile using the existing console build | `./build/native/retro-canvas-cli --workspace "$PWD" console-deploy --host rgdsplus.local --game snes-super-metroid --profile-only` |
 | Show native CLI commands | `./build/native/retro-canvas-cli --help` |
 
 On this Mac, `rgdsplus.local` uses the existing SSH configuration to connect as
 root. Check the connection with `ssh rgdsplus.local`; no `CONSOLE_IP` variable
-is needed. Adjust the SSH destination and ROM path if using another console or
-if the ROM has moved. Deployment installs a separate game-specific test Port;
-it does not change the normal game launch flow. The first console
-build creates a Docker image. Native deployment uses the executables in
+is needed. Adjust the SSH destination for another console and pass
+`--device rg-ds` when deploying to an original RG DS. Restart EmulationStation
+after enabling integration, then launch a matching game normally. The first
+console build creates a Docker image. Native deployment uses the executables in
 `build/rocknix` and packages the current game files. Building the test executables does not run them;
 use the test command under [Screenshots and checks](#screenshots-and-checks).
 

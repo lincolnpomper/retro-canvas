@@ -90,6 +90,27 @@ int main(int argc, char **) {
             !fs::is_regular_file(fs::u8path(event.at("top").get<std::string>())) ||
             !fs::is_regular_file(fs::u8path(event.at("bottom").get<std::string>())))
             throw std::runtime_error("Capture event or pair missing");
+        std::vector<unsigned char> small(640 * 480 * 3, 0x42);
+        if (!stbi_write_png(image.string().c_str(), 640, 480, 3, small.data(), 640 * 3))
+            throw std::runtime_error("640x480 PNG fixture failed");
+        makeArchive(archive, image, false);
+        std::ostringstream small_events;
+        old = std::cout.rdbuf(small_events.rdbuf());
+        try {
+            cli::capture_console(settings, exe, true);
+        } catch (...) {
+            std::cout.rdbuf(old);
+            throw;
+        }
+        std::cout.rdbuf(old);
+        auto small_event = companion::Json::parse(small_events.str());
+        auto read_file = [](const fs::path &path) {
+            std::ifstream f(path, std::ios::binary);
+            return std::vector<char>((std::istreambuf_iterator<char>(f)), {});
+        };
+        if (read_file(fs::u8path(small_event.at("top").get<std::string>())) != read_file(image) ||
+            read_file(fs::u8path(small_event.at("bottom").get<std::string>())) != read_file(image))
+            throw std::runtime_error("640x480 screenshots changed during capture");
         makeArchive(archive, image, true);
         bool rejected = false;
         try {

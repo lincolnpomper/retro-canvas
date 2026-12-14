@@ -11,6 +11,7 @@ CLI callers normally receive human-readable output. Machine consumers explicitly
 - `game mac ROM ... --events-json` and `game windows ROM ... --events-json` emit `{"version":1,"event":"session_started","path":"/absolute/session"}` once the child processes have started. The process keeps running until the session finishes. A started event is not proof of a successful session.
 - `capture mac --json [--session DIR]`, `capture windows --session DIR --json` and `capture console --json` emit `{"version":1,"event":"capture_complete","top":"/absolute/top.png","bottom":"/absolute/bottom.png"}` only after both images are written. Human mode keeps its two path lines. Windows captures use the running session's existing panel and serialize the screenshot command with its RetroArch reads; they do not start a second reader.
 - Structured game and capture errors emit `{"version":1,"event":"error","code":"command.failed","detail":"..."}` on standard error and return a nonzero exit code. `detail` is diagnostic text, not an identifier. The generic code intentionally does not promise a more specific classification yet.
+- `console-integration --host HOST --status` writes the stable token `enabled` or `disabled` on standard output and returns exit 0. An unavailable or invalid status returns a nonzero exit code; diagnostics are not status tokens.
 - `sessions list --game GAME --directory DIR --json` returns an object with `version`, `directory`, `game` and `sessions`. The absolute `--directory` is optional; without it the configured session directory is used. Each entry has `name`, absolute `path` and Boolean `has_save`. A valid session directory must have a regular `profile-id.txt` of at most 4096 bytes containing the exact game ID, with trailing whitespace allowed. `has_save` requires a regular `GAME.srm`. Discovery excludes symlinks for the directory, marker and save, and excludes all Windows reparse points in those positions. The Mac app consumes this read-only report; WinUI calls the same C++ discovery directly. Each GUI independently rechecks game ownership, directory identity and activity before invoking the platform's Trash/Recycle Bin. `sessions clean --apply` is a separate, permanent-delete command and must not be used as the GUI's Trash action.
 - `validate GAME --json` and `rom identify FILE --expected GAME --json` retain their documented JSON objects and process exit codes. `list --json` retains its existing game-to-layout mapping. These existing JSON outputs predate the versioned event format.
 - With `--expected GAME`, ROM identification checks only the selected indexed
@@ -24,7 +25,7 @@ CLI callers normally receive human-readable output. Machine consumers explicitly
   These entries return exit code 2 and skip geometry checks for that layout.
   Reports for unreadable or unparseable layouts can still have a single `error`.
 
-Localized text must never be used as a protocol identifier. Only the generic structured error code is defined for game and capture; other CLI commands must use exit codes and show diagnostics without interpreting their English wording.
+Localized text must never be used as a protocol identifier. Only the generic structured error code is defined for game and capture; other CLI commands must use exit codes and show diagnostics without interpreting their English wording. The documented integration status tokens are machine-readable identifiers, not localized diagnostics.
 
 ## Profiles and game capability
 
@@ -111,10 +112,17 @@ requires a new version.
 
 ## Settings and sessions
 
-`settings.json` is a JSON object of absolute, platform-native paths and `console_host`; see `AppSettings` and `src/cli/settings.cpp`. `game-test-settings.json` is currently an object keyed by composite game ID, each value containing absolute `rom`, optional `save` (string or null), and integer `scale` from 1 to 6. Paths are machine-local; they are not portable project assets. Readers reject invalid files and writers preserve entries for other games. Do not silently rewrite a malformed file. The formats are currently unversioned: adding a version requires an explicit migration rather than changing this structure in place.
+`settings.json` is a JSON object of absolute, platform-native paths and `console_host`; see `AppSettings` and `src/cli/settings.cpp`. Fresh settings have an empty console list and an empty default console host. Existing saved console settings are preserved. `game-test-settings.json` is currently an object keyed by composite game ID, each value containing absolute `rom`, optional `save` (string or null), and integer `scale` from 1 to 6. Paths are machine-local; they are not portable project assets. Readers reject invalid files and writers preserve entries for other games. Do not silently rewrite a malformed file. The formats are currently unversioned: adding a version requires an explicit migration rather than changing this structure in place.
+
+The `consoles` array contains objects with `name`, unique SSH `host`, and
+`model` (`rg-ds` or `rg-ds-plus`). The scalar `console_host` remains the default
+host for existing command-line capture workflows; the GUIs allow an explicit
+console selection for deploy and capture. `console-deploy --device` records the
+model in its request and defaults to `rg-ds-plus` when omitted.
 
 The Windows app links the shared C++ settings and preference stores directly.
-On macOS, `settings-file read FILE HOME` returns effective general settings,
+On macOS, `settings-file defaults HOME` returns the shared defaults,
+`settings-file read FILE HOME` returns effective general settings,
 and `settings-file merge FILE JSON` preserves unrecognized keys for saving.
 `preferences read FILE` reads per-game preferences, and
 `preferences merge FILE GAME ROM SCALE [SAVE]` changes only the ROM, save

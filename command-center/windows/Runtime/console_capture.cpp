@@ -8,7 +8,8 @@ namespace fs = std::filesystem;
 static ConsoleCaptureResult
 captureScreens(const fs::path &cli, const fs::path &workspace, const fs::path &session,
                std::wstring (*quoteArg)(const std::wstring &), const LocalizedText &text,
-               const std::function<std::wstring(const std::string &)> &wide) {
+               const std::function<std::wstring(const std::string &)> &wide,
+               const std::wstring &host = {}) {
     std::error_code fileError;
     if (!fs::is_regular_file(cli, fileError))
         return {{}, text("windows.capture.cli_unavailable")};
@@ -18,10 +19,11 @@ captureScreens(const fs::path &cli, const fs::path &workspace, const fs::path &s
     HANDLE reader = nullptr, writer = nullptr;
     if (CreatePipe(&reader, &writer, &security, 0)) {
         SetHandleInformation(reader, HANDLE_FLAG_INHERIT, 0);
-        auto command = quoteArg(cli.wstring()) + L" --workspace " + quoteArg(workspace.wstring()) +
-                       (session.empty() ? L" capture console --json"
-                                        : L" capture windows --session " +
-                                              quoteArg(session.wstring()) + L" --json");
+        auto command =
+            quoteArg(cli.wstring()) + L" --workspace " + quoteArg(workspace.wstring()) +
+            (session.empty()
+                 ? L" capture console --json" + (host.empty() ? L"" : L" --host " + quoteArg(host))
+                 : L" capture windows --session " + quoteArg(session.wstring()) + L" --json");
         STARTUPINFOW si{};
         si.cb = sizeof(si);
         si.dwFlags = STARTF_USESTDHANDLES;
@@ -82,8 +84,9 @@ captureScreens(const fs::path &cli, const fs::path &workspace, const fs::path &s
 ConsoleCaptureResult
 captureConsoleScreens(const fs::path &cli, const fs::path &workspace,
                       std::wstring (*quoteArg)(const std::wstring &), const LocalizedText &text,
-                      const std::function<std::wstring(const std::string &)> &wide) {
-    return captureScreens(cli, workspace, {}, quoteArg, text, wide);
+                      const std::function<std::wstring(const std::string &)> &wide,
+                      const std::wstring &host) {
+    return captureScreens(cli, workspace, {}, quoteArg, text, wide, host);
 }
 
 ConsoleCaptureResult

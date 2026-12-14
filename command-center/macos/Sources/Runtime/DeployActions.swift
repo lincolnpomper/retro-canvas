@@ -37,18 +37,24 @@ struct ConsoleDeployPreferences {
 extension Center {
     func openDeploySheet() {
         guard let selected else { return }
+        selectedConsoleHost =
+            settings.consoles.contains(where: { $0.host == settings.console_host })
+            ? settings.console_host : (settings.consoles.first?.host ?? "")
+        loadConsoleDeployPreference(game: selected.id)
+        deploySheet = true
+    }
+    func loadConsoleDeployPreference(game: String) {
         remoteROM = ""
         remoteSave = ""
         deploySettingsError = ""
         do {
             if let saved = try consoleDeployPreferences.preference(
-                host: settings.console_host, game: selected.id)
+                host: selectedConsoleHost, game: game)
             {
                 remoteROM = saved.rom
                 remoteSave = saved.save
             }
         } catch { deploySettingsError = error.localizedDescription }
-        deploySheet = true
     }
     /// Development builds made with `build.sh --skip-console` omit the Linux console executables.
     var consoleBinariesBundled: Bool {
@@ -63,27 +69,19 @@ extension Center {
     }
     func deploy() {
         guard consoleBinariesBundled, let selected, let root,
-            let resources = Bundle.main.resourceURL, !settings.console_host.isEmpty,
-            !remoteROM.isEmpty
+            let resources = Bundle.main.resourceURL,
+            let device = settings.consoles.first(where: { $0.host == selectedConsoleHost })
         else { return }
-        do {
-            try consoleDeployPreferences.save(
-                ConsoleDeployPreference(rom: remoteROM, save: remoteSave),
-                host: settings.console_host, game: selected.id)
-        } catch {
-            deploySettingsError = error.localizedDescription
-            return
-        }
         let executable = resources.appendingPathComponent("bin/retro-canvas-cli").path
         let console = resources.appendingPathComponent("console")
-        var args = [
-            "--workspace", root.path, "console-deploy", "--host", settings.console_host, "--game",
-            selected.id, "--rom", remoteROM,
+        let args = [
+            "--workspace", root.path, "console-deploy", "--host", device.host, "--device",
+            device.model,
+            "--game", selected.id, "--profile-only",
             "--renderer", console.appendingPathComponent("retro-canvas").path,
             "--launcher", console.appendingPathComponent("retro-canvas-console-launcher").path,
             "--installer", console.appendingPathComponent("retro-canvas-console-installer").path,
         ]
-        if !remoteSave.isEmpty { args += ["--save", remoteSave] }
         deploySheet = false
         run(L("ui.deploy_to_console_2"), executable, args)
     }

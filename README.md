@@ -15,8 +15,7 @@ executable. Different themes created by designers and developers are planned.
 
 | Platform | What you can do |
 | --- | --- |
-| macOS | Design layouts visually, preview them, test games, and deploy to the console. |
-| Windows | Design layouts visually, preview them, test games, and deploy to the console. |
+| macOS and Windows | Design layouts, test games, and deploy profiles for normal console game launches. |
 | RG DS Plus with Rocknix| Play supported games with live Canvas data on the second screen. |
 | Android handhelds | Planned. |
 
@@ -34,18 +33,16 @@ Then choose how you'd like to use Retro Canvas:
 
 ### I just want to play!
 
-Pick a game, send it to your console, and give that second screen something to do!
+Set up the console integration and give that second screen something to do!
 
-1. Open the Command Center and choose a supported game.
-2. Hit **Deploy to console**, enter your console's SSH host and the absolute
-   path to your compatible ROM on the console. Have a save you'd like to use?
-   Add its path too.
-3. Refresh your EmulationStation game list, find the game under **Ports**, and
-   jump in!
+1. Add your console in **Settings → Consoles** and enable integration.
+   Restart EmulationStation when prompted.
+2. Choose a supported game and use **Deploy to console** to send its profile.
+3. Open your compatible game normally from EmulationStation.
 
 Your console needs the matching RetroArch core, and your computer needs SSH key
-access to it. See [console deployment](docs/DEPLOY_CONSOLE.md) for setup, save
-behavior, and current limitations.
+access to it. See [console deployment](docs/DEPLOY_CONSOLE.md) for setup and
+current limitations.
 
 ### Designers and artists
 
@@ -116,9 +113,9 @@ artwork and possible future local extraction.
 ## Command Center
 
 The native [macOS](docs/MACOS.md) and [Windows](docs/WINDOWS.md) Command Center
-apps provide the same core workflows for Workshop editing and previews, layout
-validation, game testing, console deployment, and development tools, using
-controls suited to each platform.
+apps provide Workshop editing and previews, layout validation, game testing,
+and development tools using controls suited to each platform. Both apps support
+the normal-game-launch console integration.
 
 ## Designing layouts
 

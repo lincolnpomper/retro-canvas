@@ -1,5 +1,6 @@
 #define NOMINMAX
 #include "Runtime/console_capture.hpp"
+#include "Runtime/console_integration.hpp"
 #include "Runtime/workshop_process.hpp"
 #include "Workspace/layout_validation_actions.hpp"
 #include <chrono>
@@ -55,6 +56,28 @@ static int fakeCli(int argc, wchar_t **argv) {
         !fs::equivalent(fs::current_path(), fs::path(argv[2])))
         return 13;
     const std::wstring command = argv[3];
+    if (command == L"console-integration") {
+        if (argc < 7 || std::wstring(argv[4]) != L"--host" ||
+            std::wstring(argv[5]) != L"demo.local")
+            return 13;
+        const std::wstring action = argv[6];
+        if (action == L"--status" && argc == 7) {
+            std::cout << "enabled\n";
+            return 0;
+        }
+        if (action == L"--disable" && argc == 7) {
+            std::cout << "Integration disabled.\n";
+            return 0;
+        }
+        if (action == L"--enable" && argc == 11 && std::wstring(argv[7]) == L"--renderer" &&
+            fs::path(argv[8]) == fs::path(argv[2]) / L"renderer" &&
+            std::wstring(argv[9]) == L"--script" &&
+            fs::path(argv[10]) == fs::path(argv[2]) / L"launcher.sh") {
+            std::cerr << "fixture integration failure";
+            return 7;
+        }
+        return 13;
+    }
     if (command == L"validate") {
         if (argc != 6 || std::wstring(argv[4]) != L"gba-demo" || std::wstring(argv[5]) != L"--json")
             return 13;
@@ -132,6 +155,18 @@ int wmain(int argc, wchar_t **argv) {
         };
         const auto report =
             runLayoutValidation(executable, workspace, L"gba-demo", quoteArg, text, wide);
+        const ConsoleIntegrationTools tools{executable, workspace, workspace / L"renderer",
+                                            workspace / L"launcher.sh", quoteArg};
+        const auto integrationStatus = runConsoleIntegration(tools, L"demo.local", L"status");
+        check(integrationStatus.exitCode == 0 && (integrationStatus.output == "enabled\n" ||
+                                                  integrationStatus.output == "enabled\r\n"),
+              "Integration status command differs");
+        const auto integrationDisable = runConsoleIntegration(tools, L"demo.local", L"disable");
+        check(integrationDisable.exitCode == 0, "Integration disable command differs");
+        const auto integrationEnable = runConsoleIntegration(tools, L"demo.local", L"enable");
+        check(integrationEnable.exitCode == 7 &&
+                  integrationEnable.output == "fixture integration failure",
+              "Integration enable command or error differs");
         check(report.state == ValidationResult::issues && report.details == L"\nOutside: health",
               "Validation result or arguments differ");
         check(runLayoutValidation(workspace / L"missing.exe", workspace, L"gba-demo", quoteArg,
