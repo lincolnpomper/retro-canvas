@@ -33,7 +33,8 @@ fi
 
 assets=$(mktemp -d)
 notes=$(mktemp)
-trap 'rm -rf "$assets"; rm -f "$notes"' EXIT
+candidate_notes=$(mktemp)
+trap 'rm -rf "$assets"; rm -f "$notes" "$candidate_notes"' EXIT
 gh release download "$CANDIDATE_TAG" --dir "$assets" \
   --pattern 'RetroCanvas-macOS-arm64.pkg' \
   --pattern "RetroCanvas-$version-Lite-x64.exe" \
@@ -49,13 +50,8 @@ gh release download "$CANDIDATE_TAG" --dir "$assets" \
   cmp SHA256SUMS.txt actual-checksums.txt
   rm actual-checksums.txt
 )
-cat > "$notes" <<EOF
-Stable release promoted from $CANDIDATE_TAG. These are the same installers that
-were published with that candidate.
-
-- macOS: Apple Silicon; the installer is unsigned and not notarized.
-- Windows: x64 Full installer includes the Windows App SDK runtime; Lite requires it to be installed separately.
-EOF
+gh release view "$CANDIDATE_TAG" --json body --jq '.body // ""' > "$candidate_notes"
+./scripts/release-notes.sh stable "$CANDIDATE_TAG" "$candidate_notes" > "$notes"
 gh release create "$stable_tag" --target "$candidate_sha" \
   --title "Retro Canvas $stable_tag" --notes-file "$notes" \
   "$assets/RetroCanvas-macOS-arm64.pkg" \

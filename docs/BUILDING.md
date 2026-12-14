@@ -18,10 +18,19 @@ The About screen shows the Actions workflow run number and attempt as the build
 number (for example, `3.1`). Both installers from the same run show the same
 number, which remains unchanged when promoted. Local builds show `Local`.
 
+Candidate release notes include the subjects and descriptions of commits on
+`main` since the most recent published stable release on its first-parent
+history. If there is no previous stable release on that history, they include
+the full first-parent history. Review and edit the changes in the candidate's
+notes before promotion. Leave the candidate metadata comment markers intact;
+the enclosed candidate-only notice and build number are removed on promotion.
+
 After testing a candidate, run **Promote release candidate** from `main` and
 enter its tag, such as `v0.2.0-rc.1`. The workflow verifies its checksums and
 creates the stable `v0.2.0` release at the same commit, using the same files
 without rebuilding. Choose a new candidate if the files need changes.
+The stable release retains the reviewed candidate notes outside the metadata
+markers and adds the stable release and installer information.
 Candidates built before the Full installer was included cannot be promoted by
 the updated workflow; build a new candidate containing all three installers.
 
