@@ -269,6 +269,8 @@ int main(int argc, char **argv) {
             std::string host, action;
             fs::path renderer = workspace / "build/rocknix/retro-canvas";
             fs::path script = workspace / "scripts/rocknix/retro-canvas-launch.sh";
+            fs::path stock_launcher = workspace / "scripts/stock/retro-canvas-launch.sh";
+            fs::path stock_manager = workspace / "scripts/stock/manage-integration.sh";
             while (i < args.size()) {
                 auto option = next();
                 if (option == "--host")
@@ -283,16 +285,26 @@ int main(int argc, char **argv) {
                     renderer = fs::absolute(fs::u8path(next()));
                 else if (option == "--script")
                     script = fs::absolute(fs::u8path(next()));
+                else if (option == "--stock-launcher")
+                    stock_launcher = fs::absolute(fs::u8path(next()));
+                else if (option == "--stock-manager")
+                    stock_manager = fs::absolute(fs::u8path(next()));
                 else
                     throw std::runtime_error("Unknown console-integration option: " + option);
             }
             if (host.empty() || action.empty())
                 throw std::runtime_error("Console host and integration action are required.");
+            const auto status = cli::console_integration_status(
+                host, [](const auto &arguments) { return cli::run_process(arguments); });
+            const bool stock = status == cli::ConsoleIntegrationStatus::stock_enabled ||
+                               status == cli::ConsoleIntegrationStatus::stock_disabled;
             if (action == "status") {
-                const auto status = cli::console_integration_status(
-                    host, [](const auto &arguments) { return cli::run_process(arguments); });
                 std::cout << (status == cli::ConsoleIntegrationStatus::enabled ? "enabled"
-                                                                               : "disabled")
+                              : status == cli::ConsoleIntegrationStatus::stock_enabled
+                                  ? "stock-enabled"
+                              : status == cli::ConsoleIntegrationStatus::stock_disabled
+                                  ? "stock-disabled"
+                                  : "disabled")
                           << '\n';
                 return 0;
             }
@@ -303,7 +315,8 @@ int main(int argc, char **argv) {
                 version += digits[random() % 16];
             cli::transfer_console_integration(
                 host, action, renderer, script, version,
-                [](const auto &arguments) { return cli::run_process(arguments); });
+                [](const auto &arguments) { return cli::run_process(arguments); }, stock,
+                stock_launcher, stock_manager);
         } else if (command == "console-deploy") {
             std::string game, host, rom, save, device = "rg-ds-plus";
             bool profile_only = false;
@@ -335,6 +348,10 @@ int main(int argc, char **argv) {
             }
             if (game.empty() || host.empty() || (!profile_only && rom.empty()))
                 throw std::runtime_error("Console host, game and ROM are required.");
+            const auto console_status = cli::console_integration_status(
+                host, [](const auto &arguments) { return cli::run_process(arguments); });
+            const bool stock = console_status == cli::ConsoleIntegrationStatus::stock_enabled ||
+                               console_status == cli::ConsoleIntegrationStatus::stock_disabled;
             std::cout << "Game: " << game << "\nConsole: " << host << " (" << device << ")\n";
             if (!profile_only)
                 std::cout << "ROM: " << rom << "\nSave: " << (save.empty() ? "Not specified" : save)
@@ -370,9 +387,9 @@ int main(int argc, char **argv) {
                 std::cout << "Game title: " << request.at("title").get<std::string>() << "\n"
                           << std::flush;
             }
-            cli::transfer_console(prepared, installer, host, [](const auto &arguments) {
-                return cli::run_process(arguments);
-            });
+            cli::transfer_console(
+                prepared, installer, host,
+                [](const auto &arguments) { return cli::run_process(arguments); }, stock);
             std::cout << "Console deployment completed.\n";
         } else if (command == "console-check") {
             std::string game;

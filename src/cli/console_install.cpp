@@ -96,7 +96,7 @@ void verify_console_payload(const fs::path &payload, const Json &files) {
 void install_console_transaction(
     const fs::path &payload, const Json &request, const fs::path &storage,
     const std::function<void(const fs::path &, const fs::path &)> &validate,
-    const std::function<void(const std::string &)> &checkpoint) {
+    const std::function<void(const std::string &)> &checkpoint, bool stock) {
     auto game = request.at("game").get<std::string>(),
          version = request.at("version").get<std::string>();
     const auto device = request.value("device", std::string("rg-ds-plus"));
@@ -104,6 +104,8 @@ void install_console_transaction(
     if (mode != "port" && mode != "profile")
         throw std::runtime_error("Unsupported deployment mode.");
     const bool profile_only = mode == "profile";
+    if (stock && !profile_only)
+        throw std::runtime_error("Stock OS supports profile deployment only.");
     if (device != "rg-ds" && device != "rg-ds-plus")
         throw std::runtime_error("Unsupported console model.");
     if (!std::regex_match(game, std::regex("[a-z0-9]+(-[a-z0-9]+)*")) ||
@@ -159,8 +161,8 @@ void install_console_transaction(
             save.string().find_first_of("\r\n") != std::string::npos)
             throw std::runtime_error("Save source is invalid.");
     }
-    auto base = storage / "retro-canvas-native" / game, versions = base / "versions",
-         destination = versions / version;
+    auto base = storage / (stock ? "profiles" : "retro-canvas-native") / game,
+         versions = base / "versions", destination = versions / version;
     auto ports = storage / "roms/ports", port = ports / ("Retro Canvas - " + title + ".sh"),
          current = base / "current";
     if (!profile_only && !fs::is_directory(ports))

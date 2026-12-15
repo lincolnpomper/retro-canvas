@@ -50,6 +50,21 @@ int main() {
               Json{{"components", {{"icon", {{"file", "images/icon.png"}}}}}}.dump());
         cli::prepare_console(ws, "gba-demo", bin, bin, out, std::string(32, 'a'), "/roms/demo.gba",
                              "/usr/lib/libretro/mgba_libretro.so");
+        auto stock_out = root / "stock-prepared";
+        cli::prepare_console(ws, "gba-demo", bin, bin, stock_out, std::string(32, 'b'), "", "", "",
+                             "rg-ds-plus", true);
+        std::vector<std::vector<std::string>> stock_calls;
+        cli::transfer_console(
+            stock_out, bin, "anbernic.local",
+            [&](const auto &args) {
+                stock_calls.push_back(args);
+                return 0;
+            },
+            true);
+        if (stock_calls.size() != 7 ||
+            stock_calls[1].back().find("/userdata/.retro-canvas-deploy-") == std::string::npos ||
+            stock_calls[5].back().find(" --stock") == std::string::npos)
+            throw std::runtime_error("stock profile transfer did not use the stock installer");
         for (int fail = -1; fail < 7; ++fail) {
             std::vector<std::vector<std::string>> calls;
             bool error = false;
@@ -95,6 +110,34 @@ int main() {
             throw std::runtime_error("modified payload accepted");
         auto script = root / "integration.sh";
         write(script, "#!/bin/sh\n");
+        auto stock_launcher = root / "stock-launcher.sh", stock_manager = root / "stock-manager.sh";
+        write(stock_launcher, "#!/bin/sh\n");
+        write(stock_manager, "#!/bin/sh\n");
+        stock_calls.clear();
+        cli::transfer_console_integration(
+            "anbernic.local", "enable", bin, script, std::string(32, 'c'),
+            [&](const auto &args) {
+                stock_calls.push_back(args);
+                return 0;
+            },
+            true, stock_launcher, stock_manager);
+        if (stock_calls.size() != 6 ||
+            stock_calls[4].back().find("manage-integration.sh --install") == std::string::npos ||
+            stock_calls[5].back().find("/userdata/.retro-canvas-integration-") == std::string::npos)
+            throw std::runtime_error("stock integration did not transfer and install its payload");
+        stock_calls.clear();
+        cli::transfer_console_integration(
+            "anbernic.local", "disable", bin, script, "",
+            [&](const auto &args) {
+                stock_calls.push_back(args);
+                return 0;
+            },
+            true);
+        if (stock_calls.size() != 1 ||
+            stock_calls[0].back().find(
+                "/userdata/retro-canvas-stock/manage-integration.sh --disable") ==
+                std::string::npos)
+            throw std::runtime_error("stock integration did not invoke its disable operation");
         for (int fail = -1; fail < 5; ++fail) {
             std::vector<std::vector<std::string>> commands;
             bool failed = false;
@@ -125,7 +168,7 @@ int main() {
             });
         if (calls != 1)
             throw std::runtime_error("incorrect integration disable transfer");
-        for (int result : {0, 1, 2, 255}) {
+        for (int result : {0, 1, 2, 3, 4, 255}) {
             bool failed = false;
             try {
                 auto status =
@@ -137,12 +180,14 @@ int main() {
                         return result;
                     });
                 if ((result == 0 && status != cli::ConsoleIntegrationStatus::enabled) ||
-                    (result == 1 && status != cli::ConsoleIntegrationStatus::disabled))
+                    (result == 1 && status != cli::ConsoleIntegrationStatus::disabled) ||
+                    (result == 3 && status != cli::ConsoleIntegrationStatus::stock_disabled) ||
+                    (result == 4 && status != cli::ConsoleIntegrationStatus::stock_enabled))
                     throw std::runtime_error("incorrect integration status");
             } catch (const std::exception &) {
                 failed = true;
             }
-            if (failed != (result > 1))
+            if (failed != (result == 2 || result == 255))
                 throw std::runtime_error("incorrect integration status failure");
         }
         calls = 0;

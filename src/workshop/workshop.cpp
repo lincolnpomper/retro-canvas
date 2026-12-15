@@ -55,7 +55,8 @@ int run_workshop(const WorkshopOptions &options, const std::function<bool()> &in
     auto sample = prepare(options, path);
     std::unique_ptr<Panel> panel;
     if (!options.headless) {
-        panel = std::make_unique<Panel>(options.assets, path, options.scale);
+        panel = std::make_unique<Panel>(options.assets, path, options.scale, "", false,
+                                        options.fullscreen_display);
         panel->workshop_status("watching");
     } else
         check_images(options, path);

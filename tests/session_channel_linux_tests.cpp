@@ -56,13 +56,16 @@ int main(int argc, char **argv) {
             return 1;
         if (channel.alive())
             throw std::runtime_error("wildcard UDP socket was accepted");
+        companion::LinuxSessionChannel stock_channel(getpid(), local_port, true, true);
+        if (!stock_channel.alive())
+            throw std::runtime_error("stock host UDP socket was not detected");
         close(wildcard);
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
         return 1;
     }
     if (argc == 2) {
-        std::cout << "PASS: host loopback and wildcard rejection\n";
+        std::cout << "PASS: host loopback, wildcard rejection and explicit stock policy\n";
         return 0;
     }
     if (unshare(CLONE_NEWNET) != 0) {

@@ -42,7 +42,14 @@ struct ConsoleRow {
     Button integration{nullptr}, remove{nullptr};
     TextBlock integrationMessage{nullptr};
     Microsoft::UI::Dispatching::DispatcherQueueTimer timer{nullptr};
-    enum class Status { checking, enabled, disabled, unavailable } status = Status::checking;
+    enum class Status {
+        checking,
+        enabled,
+        disabled,
+        stock_enabled,
+        stock_disabled,
+        unavailable
+    } status = Status::checking;
     std::size_t revision = 0;
     bool busy = false;
     bool removed = false;
@@ -84,18 +91,29 @@ void checkIntegration(const std::shared_ptr<ConsoleRow> &row,
                 row->status = ConsoleRow::Status::enabled;
             else if (result.exitCode == 0 && status == "disabled")
                 row->status = ConsoleRow::Status::disabled;
+            else if (result.exitCode == 0 && status == "stock-enabled")
+                row->status = ConsoleRow::Status::stock_enabled;
+            else if (result.exitCode == 0 && status == "stock-disabled")
+                row->status = ConsoleRow::Status::stock_disabled;
             else
                 row->status = ConsoleRow::Status::unavailable;
-            const char *key =
-                row->status == ConsoleRow::Status::enabled    ? "settings.integration_disable"
-                : row->status == ConsoleRow::Status::disabled ? "settings.integration_enable"
-                                                              : "settings.integration_retry";
+            const char *key = row->status == ConsoleRow::Status::enabled ||
+                                      row->status == ConsoleRow::Status::stock_enabled
+                                  ? "settings.integration_disable"
+                              : row->status == ConsoleRow::Status::disabled ||
+                                      row->status == ConsoleRow::Status::stock_disabled
+                                  ? "settings.integration_enable"
+                                  : "settings.integration_retry";
             row->integration.Content(box_value(text(key)));
             row->integration.IsEnabled(true);
             const char *message = row->status == ConsoleRow::Status::enabled
                                       ? "settings.integration_status_enabled"
                                   : row->status == ConsoleRow::Status::disabled
                                       ? "settings.integration_status_disabled"
+                                  : row->status == ConsoleRow::Status::stock_enabled
+                                      ? "settings.integration_status_stock_enabled"
+                                  : row->status == ConsoleRow::Status::stock_disabled
+                                      ? "settings.integration_status_stock_disabled"
                                       : "settings.integration_unavailable";
             row->integrationMessage.Text(text(message));
         });
@@ -105,7 +123,10 @@ void checkIntegration(const std::shared_ptr<ConsoleRow> &row,
 void changeIntegration(const std::shared_ptr<ConsoleRow> &row,
                        const Microsoft::UI::Dispatching::DispatcherQueue &dispatcher,
                        const ConsoleIntegrationTools &tools, const LocalizedText &text) {
-    const auto action = row->status == ConsoleRow::Status::enabled ? L"disable" : L"enable";
+    const auto action = row->status == ConsoleRow::Status::enabled ||
+                                row->status == ConsoleRow::Status::stock_enabled
+                            ? L"disable"
+                            : L"enable";
     const auto host = std::wstring(row->host.Text());
     row->busy = true;
     ++row->revision;
