@@ -19,9 +19,12 @@ ConsoleIntegrationResult runConsoleIntegration(const ConsoleIntegrationTools &to
     auto command = tools.quoteArg(tools.cli.wstring()) + L" --workspace " +
                    tools.quoteArg(tools.workspace.wstring()) + L" console-integration --host " +
                    tools.quoteArg(host) + L" --" + action;
-    if (action == L"enable")
+    if (action == L"enable") {
         command += L" --renderer " + tools.quoteArg(tools.renderer.wstring()) + L" --script " +
                    tools.quoteArg(tools.script.wstring());
+        command += L" --stock-launcher " + tools.quoteArg(tools.stockLauncher.wstring()) +
+                   L" --stock-manager " + tools.quoteArg(tools.stockManager.wstring());
+    }
 
     SECURITY_ATTRIBUTES security{sizeof(security), nullptr, TRUE};
     HANDLE reader = nullptr, writer = nullptr;

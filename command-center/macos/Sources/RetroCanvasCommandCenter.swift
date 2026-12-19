@@ -58,6 +58,7 @@ private final class ProcessOutputBuffer: @unchecked Sendable {
     @Published var settingsTab = 0
     @Published var settingsError = ""
     @Published var integrationStatusRevision = 0
+    @Published var integrationStatusHost = ""
     @Published var checks = RuntimeChecks()
     @Published var checkedGame: Game?
     @Published var catalogCheckError: String?

@@ -1,6 +1,6 @@
-# Console deployment and ROCKNIX integration
+# Console deployment and game launch integration
 
-## Normal game launches
+## ROCKNIX normal game launches
 
 On macOS and Windows, the Command Center can enable ROCKNIX integration and send
 a game profile to the console. When console deployment files are included, the
@@ -37,6 +37,30 @@ performance, exit behavior, and the ROCKNIX environment still need real-device
 validation on the original. The Windows Command Center integration also needs
 end-to-end validation on Windows and a console.
 
+## Anbernic stock OS (experimental)
+
+On RG DS Plus with the tested Anbernic stock firmware, the Command Center can
+enable integration and deploy individual game profiles using the same controls.
+Open a compatible game from the system's normal game menu. The integration
+temporarily replaces the lower-screen image with the Canvas and restores the
+original launcher when disabled. The game and its saves are not transferred.
+
+The RG DS original and Windows workflow have not yet been tested with stock OS.
+The console must already have a compatible ROM and RetroArch core. Games without
+a matching profile continue through the original launcher. Existing modified
+launchers are protected: activation and deactivation refuse to replace files
+when the expected managed files or backup do not match.
+
+The tested stock RetroArch exposes its network command interface on UDP port
+55355 on all network interfaces. This firmware does not provide the localhost
+binding option used on ROCKNIX; while the interface is enabled, devices on the
+same network can send it commands. Network isolation is not yet implemented.
+The stock firmware may also enable this interface for its own features.
+
+The current installer refuses to overwrite a different existing integration
+binary or script. Updating an earlier stock integration requires a supported
+upgrade path that has not yet been implemented.
+
 ## Set up SSH access
 
 Do this once on each computer that will deploy to the console. Enable SSH on
@@ -45,6 +69,11 @@ IP address. The examples below use `root@CONSOLE_IP`: replace `CONSOLE_IP` with
 that address in every command and use the same host in Command Center. If you
 use a different SSH user or a configured SSH alias, use it instead. You need the
 console's SSH password for the initial setup.
+
+For Anbernic stock OS, you may need to include the SSH user in the Command
+Center's **SSH host** field, for example `root@anbernic.local` instead of
+`anbernic.local`. The hostname depends on the console and network; you can also
+use `root@CONSOLE_IP`.
 
 1. Open Terminal on macOS or PowerShell on Windows. Connect once:
 

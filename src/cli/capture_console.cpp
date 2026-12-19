@@ -31,12 +31,44 @@ namespace cli {
 #if defined(__APPLE__) || defined(__linux__) || defined(_WIN32)
 namespace {
 constexpr const char *remote = R"REMOTE(set -eu
-export XDG_RUNTIME_DIR=/run/0-runtime-dir WAYLAND_DISPLAY=wayland-1
-if [ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]; then echo 'The console Wayland session is unavailable.' >&2; exit 1; fi
 work=$(mktemp -d /tmp/retro-canvas-screens.XXXXXX)
 trap 'rm -rf -- "$work"' EXIT
-grim -s 1 -o DSI-2 "$work/top.png"
-grim -s 1 -o DSI-1 "$work/bottom.png"
+if [ -S /run/0-runtime-dir/wayland-1 ] && command -v grim >/dev/null 2>&1; then
+    export XDG_RUNTIME_DIR=/run/0-runtime-dir WAYLAND_DISPLAY=wayland-1
+    grim -s 1 -o DSI-2 "$work/top.png"
+    grim -s 1 -o DSI-1 "$work/bottom.png"
+elif [ -f /etc/os-release ] && grep -q '^ID=buildroot$' /etc/os-release &&
+     command -v kmsgrab >/dev/null 2>&1 && command -v modetest >/dev/null 2>&1 &&
+     command -v ffmpeg >/dev/null 2>&1; then
+    capture_screen() {
+        screen=$1
+        name=$2
+        connector=$(modetest -c | awk -v screen="$screen" '$3 == "connected" && $4 == screen {print $1}')
+        case "$connector" in ''|*[!0-9]*) echo "Cannot identify $screen connector." >&2; return 1;; esac
+        kmsgrab --connector "$connector" > "$work/$name.raw" 2> "$work/$name.log" || {
+            cat "$work/$name.log" >&2; return 1;
+        }
+        dimensions=$(sed -n 's/.*size=\([0-9][0-9]*x[0-9][0-9]*\)(\([0-9][0-9]*\)).*/\1 \2/p' "$work/$name.log")
+        set -- $dimensions
+        [ "$#" -eq 2 ] || { echo "Cannot determine $screen capture dimensions." >&2; return 1; }
+        size=$1
+        stride=$2
+        width=${size%x*}
+        height=${size#*x}
+        [ "$width" -gt 0 ] && [ "$height" -gt 0 ] && [ "$width" -le 8192 ] &&
+            [ "$height" -le 8192 ] && [ "$stride" -eq $((width * 4)) ] &&
+            [ "$(wc -c < "$work/$name.raw")" -eq $((stride * height)) ] || {
+                echo "Unsupported $screen capture format." >&2; return 1;
+            }
+        ffmpeg -nostdin -v error -f rawvideo -pixel_format bgra -video_size "$size" \
+            -i "$work/$name.raw" -frames:v 1 -pix_fmt rgb24 "$work/$name.png"
+    }
+    capture_screen DSI-1 top
+    capture_screen DSI-2 bottom
+else
+    echo 'No supported console screen capture method is available.' >&2
+    exit 1
+fi
 tar -C "$work" -cf - top.png bottom.png
 )REMOTE";
 

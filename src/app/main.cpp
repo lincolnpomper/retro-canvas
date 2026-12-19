@@ -69,8 +69,9 @@ int main(int argc, char **argv) {
 #endif
         int port = 55357, seconds = 0, samples = 0;
         bool workshop_mode = false, headless = false, hidden = false,
-             explicit_workshop_scale = false, rocknix_session = false;
-        int game_scale = 1, game_pid = 0, game_width = 256, game_height = 224, session_pid = 0;
+             explicit_workshop_scale = false, rocknix_session = false, stock_session = false;
+        int game_scale = 1, game_pid = 0, game_width = 256, game_height = 224, session_pid = 0,
+            fullscreen_display = -1;
         std::filesystem::path profiles = "profile", record, captures, assets = "profile",
                               fixed_layout, validate_path, game_log, sample_file, event_log,
                               sample_data, session_rom;
@@ -101,7 +102,11 @@ int main(int argc, char **argv) {
                 game_height = integer(next());
             else if (arg == "--port")
                 port = integer(next());
-            else if (arg == "--seconds")
+            else if (arg == "--fullscreen-display") {
+                fullscreen_display = integer(next());
+                if (fullscreen_display < 0 || fullscreen_display > 15)
+                    throw std::invalid_argument("invalid fullscreen display index");
+            } else if (arg == "--seconds")
                 seconds = integer(next());
             else if (arg == "--samples")
                 samples = integer(next());
@@ -113,6 +118,8 @@ int main(int argc, char **argv) {
                 session_pid = integer(next());
             else if (arg == "--rocknix-session")
                 rocknix_session = true;
+            else if (arg == "--stock-session")
+                stock_session = true;
             else if (arg == "--profile-dir")
                 profiles = std::filesystem::u8path(next());
             else if (arg == "--record")
@@ -150,6 +157,7 @@ int main(int argc, char **argv) {
                              "  [--scale 1..6] (Workshop; default 1x; automatic reload)\n"
                              "  [--game-scale 1..16] [--game-pid PID --game-log FILE --game-width "
                              "W --game-height H]\n"
+                             "  [--fullscreen-display INDEX]\n"
                              "  --validate-layout FILE (checks layout and production assets "
                              "without SDL/ROM)\n";
                 return 0;
@@ -159,11 +167,12 @@ int main(int argc, char **argv) {
         if (explicit_workshop_scale && (game_scale < 1 || game_scale > 6))
             throw std::invalid_argument("workshop scale must be 1..6");
 #if !defined(__linux__)
-        if (rocknix_session)
-            throw std::invalid_argument("ROCKNIX sessions require Linux");
+        if (rocknix_session || stock_session)
+            throw std::invalid_argument("Console sessions require Linux");
 #endif
-        if (rocknix_session && (session_rom.empty() || session_pid <= 0))
-            throw std::invalid_argument("ROCKNIX session requires ROM and process");
+        if ((rocknix_session && stock_session) ||
+            ((rocknix_session || stock_session) && (session_rom.empty() || session_pid <= 0)))
+            throw std::invalid_argument("Console session requires a ROM and process");
         if (game_scale < 1 || game_scale > 16 || game_pid < 0 || game_width < 1 ||
             game_height < 1 || game_width > 4096 || game_height > 4096)
             throw std::invalid_argument("invalid game scale/dimensions");
@@ -189,6 +198,7 @@ int main(int argc, char **argv) {
             options.seconds = seconds;
             options.samples = samples;
             options.headless = headless;
+            options.fullscreen_display = fullscreen_display;
             options.record = record;
             options.captures = captures;
             options.sample_file = sample_file;
@@ -208,7 +218,8 @@ int main(int argc, char **argv) {
             auto rom_extension = session_rom.extension().string();
             std::transform(rom_extension.begin(), rom_extension.end(), rom_extension.begin(),
                            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            const bool archive_session = rocknix_session && rom_extension == ".zip";
+            const bool console_session = rocknix_session || stock_session;
+            const bool archive_session = console_session && rom_extension == ".zip";
             const auto size = std::filesystem::file_size(session_rom);
             if (!size || size > (archive_session ? 256U : 32U) * 1024 * 1024)
                 throw std::invalid_argument("invalid verified ROM size");
@@ -229,7 +240,7 @@ int main(int argc, char **argv) {
                     if (extension.empty() || extension.front() != '.' ||
                         extension.find_first_not_of(".abcdefghijklmnopqrstuvwxyz0123456789") !=
                             std::string::npos ||
-                        (!rocknix_session && session_rom.filename() != initial_profile + extension))
+                        (!console_session && session_rom.filename() != initial_profile + extension))
                         throw std::invalid_argument("invalid session ROM filename");
                     if (archive_session) {
 #ifdef __linux__
@@ -241,7 +252,7 @@ int main(int argc, char **argv) {
                         throw std::runtime_error("session ROM hash does not match profile");
                     evidence.profile = initial_profile;
                     evidence.basename =
-                        rocknix_session ? session_rom.stem().string() : initial_profile;
+                        console_session ? session_rom.stem().string() : initial_profile;
                     evidence.core_ids = system == "snes"
                                             ? std::vector<std::string>{"super_nes", "Snes9x"}
                                             : std::vector<std::string>{"game_boy_advance", "mGBA"};
@@ -265,7 +276,7 @@ int main(int argc, char **argv) {
                        current.pbi_start_tvusec == start_usec && current.pbi_status != SZOMB;
             };
 #else
-            if (rocknix_session) {
+            if (console_session) {
                 const auto proc = std::filesystem::path("/proc") / std::to_string(session_pid);
                 std::error_code ec;
                 const auto executable = std::filesystem::read_symlink(proc / "exe", ec);
@@ -275,14 +286,15 @@ int main(int argc, char **argv) {
                 while (std::getline(args, arg, '\0'))
                     if (arg == session_rom.string())
                         found_rom = true;
-                if (ec || executable != "/usr/bin/retroarch" || !found_rom)
-                    throw std::runtime_error("ROCKNIX session does not match the running game");
+                const auto expected = stock_session ? "/oem/retro/retroarch" : "/usr/bin/retroarch";
+                if (ec || executable != expected || !found_rom)
+                    throw std::runtime_error("Console session does not match the running game");
             }
-            auto channel =
-                std::make_shared<LinuxSessionChannel>(session_pid, port, rocknix_session);
-            if (rocknix_session && !channel->alive())
+            auto channel = std::make_shared<LinuxSessionChannel>(session_pid, port, console_session,
+                                                                 stock_session);
+            if (console_session && !channel->alive())
                 throw std::runtime_error(
-                    "ROCKNIX session requires a RetroArch localhost UDP socket");
+                    "Console session requires a matching RetroArch UDP socket");
             evidence.channel_alive = [channel] { return channel->alive(); };
 #endif
         }
@@ -330,8 +342,8 @@ int main(int argc, char **argv) {
             std::filesystem::create_directories(captures);
         std::unique_ptr<Panel> panel;
         if (!headless)
-            panel =
-                std::make_unique<Panel>(assets, fixed_layout, game_scale, initial_profile, hidden);
+            panel = std::make_unique<Panel>(assets, fixed_layout, game_scale, initial_profile,
+                                            hidden, fullscreen_display);
         std::atomic<int> render_scale{game_scale};
         auto scale_polled = std::chrono::steady_clock::now() - std::chrono::seconds(1);
         std::atomic<bool> running{true}, done{false};

@@ -12,7 +12,7 @@ namespace companion {
 static const char *const alphabet = FontAlphabet;
 
 Panel::Panel(const std::filesystem::path &assets, const std::filesystem::path &fixed_layout,
-             int scale, const std::string &initial_profile, bool hidden)
+             int scale, const std::string &initial_profile, bool hidden, int fullscreen_display)
     : assets_(assets), fixed_layout_(fixed_layout), scale_(scale), profile_(initial_profile) {
     auto path = fixed_layout_.empty() ? resolve_layout(assets_, initial_profile) : fixed_layout_;
     SDL_SetMainReady();
@@ -22,9 +22,18 @@ Panel::Panel(const std::filesystem::path &assets, const std::filesystem::path &f
 #endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0)
         throw std::runtime_error(SDL_GetError());
+    if (fullscreen_display >= SDL_GetNumVideoDisplays()) {
+        SDL_Quit();
+        throw std::runtime_error("Requested fullscreen display is unavailable");
+    }
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
-    window_ = SDL_CreateWindow("Retro Canvas", 980, 80, ScreenWidth * scale_, ScreenHeight * scale_,
-                               SDL_WINDOW_ALLOW_HIGHDPI | (hidden ? SDL_WINDOW_HIDDEN : 0));
+    const int x =
+        fullscreen_display >= 0 ? SDL_WINDOWPOS_CENTERED_DISPLAY(fullscreen_display) : 980;
+    const int y = fullscreen_display >= 0 ? SDL_WINDOWPOS_CENTERED_DISPLAY(fullscreen_display) : 80;
+    const Uint32 flags = SDL_WINDOW_ALLOW_HIGHDPI | (hidden ? SDL_WINDOW_HIDDEN : 0) |
+                         (fullscreen_display >= 0 ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    window_ =
+        SDL_CreateWindow("Retro Canvas", x, y, ScreenWidth * scale_, ScreenHeight * scale_, flags);
     renderer_ = window_ ? SDL_CreateRenderer(window_, -1,
                                              SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC)
                         : nullptr;

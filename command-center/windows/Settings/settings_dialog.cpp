@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <shobjidl.h>
 #undef GetCurrentTime
+#include <algorithm>
 #include <filesystem>
 #include <chrono>
 #include <string>
@@ -39,14 +40,63 @@ constexpr Field fields[] = {{"workspace", "ui.workspace", true, true},
 struct ConsoleRow {
     TextBox name{nullptr}, host{nullptr};
     ComboBox model{nullptr};
-    Button integration{nullptr}, remove{nullptr};
+    Button connection{nullptr}, remove{nullptr};
+    Microsoft::UI::Xaml::Controls::Primitives::ToggleButton integration{nullptr};
     TextBlock integrationMessage{nullptr};
     Microsoft::UI::Dispatching::DispatcherQueueTimer timer{nullptr};
-    enum class Status { checking, enabled, disabled, unavailable } status = Status::checking;
+    enum class Status {
+        checking,
+        enabled,
+        disabled,
+        stock_enabled,
+        stock_disabled,
+        unavailable
+    } status = Status::checking;
     std::size_t revision = 0;
     bool busy = false;
     bool removed = false;
 };
+
+void updateConnectionButton(const std::shared_ptr<ConsoleRow> &row, const LocalizedText &text) {
+    const bool checking = row->status == ConsoleRow::Status::checking;
+    const bool unavailable = row->status == ConsoleRow::Status::unavailable;
+    const char *message =
+        checking                                      ? "settings.integration_checking"
+        : unavailable                                 ? "settings.integration_unavailable"
+        : row->status == ConsoleRow::Status::enabled  ? "settings.integration_status_enabled"
+        : row->status == ConsoleRow::Status::disabled ? "settings.integration_status_disabled"
+        : row->status == ConsoleRow::Status::stock_enabled
+            ? "settings.integration_status_stock_enabled"
+            : "settings.integration_status_stock_disabled";
+    if (checking) {
+        ProgressRing progress;
+        progress.Width(16);
+        progress.Height(16);
+        progress.IsActive(true);
+        row->connection.Content(progress);
+    } else {
+        row->connection.Content(SymbolIcon(unavailable ? Symbol::Important : Symbol::Link));
+    }
+    row->connection.IsEnabled(!checking && !row->busy && !row->host.Text().empty());
+    ToolTipService::SetToolTip(row->connection, box_value(text(message)));
+    Automation::AutomationProperties::SetName(row->connection,
+                                              hstring(text("settings.integration_retry")));
+    Automation::AutomationProperties::SetHelpText(row->connection, hstring(text(message)));
+}
+
+void updateIntegrationButton(const std::shared_ptr<ConsoleRow> &row, const LocalizedText &text) {
+    const bool enabled = row->status == ConsoleRow::Status::enabled ||
+                         row->status == ConsoleRow::Status::stock_enabled;
+    const bool available = enabled || row->status == ConsoleRow::Status::disabled ||
+                           row->status == ConsoleRow::Status::stock_disabled;
+    if (row->status != ConsoleRow::Status::checking)
+        row->integration.IsChecked(box_value(enabled).as<Windows::Foundation::IReference<bool>>());
+    const auto label =
+        text(enabled ? "settings.integration_disable" : "settings.integration_enable");
+    row->integration.IsEnabled(available && !row->busy);
+    ToolTipService::SetToolTip(row->integration, box_value(label));
+    Automation::AutomationProperties::SetName(row->integration, hstring(label));
+}
 
 void checkIntegration(const std::shared_ptr<ConsoleRow> &row,
                       const Microsoft::UI::Dispatching::DispatcherQueue &dispatcher,
@@ -54,11 +104,11 @@ void checkIntegration(const std::shared_ptr<ConsoleRow> &row,
     const auto host = std::wstring(row->host.Text());
     const auto revision = ++row->revision;
     row->status = ConsoleRow::Status::checking;
-    row->integration.Content(box_value(text("settings.integration_checking")));
-    row->integration.IsEnabled(false);
+    updateConnectionButton(row, text);
+    updateIntegrationButton(row, text);
     if (host.empty()) {
         row->status = ConsoleRow::Status::unavailable;
-        row->integration.Content(box_value(text("settings.integration_retry")));
+        updateConnectionButton(row, text);
         row->integrationMessage.Text(L"");
         return;
     }
@@ -84,18 +134,22 @@ void checkIntegration(const std::shared_ptr<ConsoleRow> &row,
                 row->status = ConsoleRow::Status::enabled;
             else if (result.exitCode == 0 && status == "disabled")
                 row->status = ConsoleRow::Status::disabled;
+            else if (result.exitCode == 0 && status == "stock-enabled")
+                row->status = ConsoleRow::Status::stock_enabled;
+            else if (result.exitCode == 0 && status == "stock-disabled")
+                row->status = ConsoleRow::Status::stock_disabled;
             else
                 row->status = ConsoleRow::Status::unavailable;
-            const char *key =
-                row->status == ConsoleRow::Status::enabled    ? "settings.integration_disable"
-                : row->status == ConsoleRow::Status::disabled ? "settings.integration_enable"
-                                                              : "settings.integration_retry";
-            row->integration.Content(box_value(text(key)));
-            row->integration.IsEnabled(true);
+            updateConnectionButton(row, text);
+            updateIntegrationButton(row, text);
             const char *message = row->status == ConsoleRow::Status::enabled
                                       ? "settings.integration_status_enabled"
                                   : row->status == ConsoleRow::Status::disabled
                                       ? "settings.integration_status_disabled"
+                                  : row->status == ConsoleRow::Status::stock_enabled
+                                      ? "settings.integration_status_stock_enabled"
+                                  : row->status == ConsoleRow::Status::stock_disabled
+                                      ? "settings.integration_status_stock_disabled"
                                       : "settings.integration_unavailable";
             row->integrationMessage.Text(text(message));
         });
@@ -105,7 +159,13 @@ void checkIntegration(const std::shared_ptr<ConsoleRow> &row,
 void changeIntegration(const std::shared_ptr<ConsoleRow> &row,
                        const Microsoft::UI::Dispatching::DispatcherQueue &dispatcher,
                        const ConsoleIntegrationTools &tools, const LocalizedText &text) {
-    const auto action = row->status == ConsoleRow::Status::enabled ? L"disable" : L"enable";
+    const auto action = row->status == ConsoleRow::Status::enabled ||
+                                row->status == ConsoleRow::Status::stock_enabled
+                            ? L"disable"
+                            : L"enable";
+    const auto previousStatus = row->status;
+    // Keep the last verified state visible until the remote operation succeeds.
+    updateIntegrationButton(row, text);
     const auto host = std::wstring(row->host.Text());
     row->busy = true;
     ++row->revision;
@@ -114,32 +174,41 @@ void changeIntegration(const std::shared_ptr<ConsoleRow> &row,
     row->remove.IsEnabled(false);
     row->integration.IsEnabled(false);
     row->integrationMessage.Text(L"");
+    row->status = ConsoleRow::Status::checking;
+    updateConnectionButton(row, text);
     std::weak_ptr<ConsoleRow> weak = row;
-    std::thread([weak, dispatcher, tools, text, host, action] {
+    std::thread([weak, dispatcher, tools, text, host, action, previousStatus] {
         ConsoleIntegrationResult result{1, {}};
         try {
             result = runConsoleIntegration(tools, host, action);
         } catch (const std::exception &error) {
             result.output = error.what();
         }
-        dispatcher.TryEnqueue([weak, dispatcher, tools, text, result = std::move(result)] {
-            auto row = weak.lock();
-            if (!row || row->removed)
-                return;
-            row->busy = false;
-            row->host.IsEnabled(true);
-            row->remove.IsEnabled(true);
-            if (!result.output.empty()) {
-                try {
-                    row->integrationMessage.Text(to_hstring(result.output));
-                } catch (const hresult_error &) {
+        dispatcher.TryEnqueue(
+            [weak, dispatcher, tools, text, previousStatus, result = std::move(result)] {
+                auto row = weak.lock();
+                if (!row || row->removed)
+                    return;
+                row->busy = false;
+                row->host.IsEnabled(true);
+                row->remove.IsEnabled(true);
+                if (result.exitCode == 0) {
+                    checkIntegration(row, dispatcher, tools, text);
+                    return;
+                }
+                row->status = previousStatus;
+                updateConnectionButton(row, text);
+                updateIntegrationButton(row, text);
+                if (!result.output.empty()) {
+                    try {
+                        row->integrationMessage.Text(to_hstring(result.output));
+                    } catch (const hresult_error &) {
+                        row->integrationMessage.Text(text("settings.integration_unavailable"));
+                    }
+                } else if (result.exitCode != 0) {
                     row->integrationMessage.Text(text("settings.integration_unavailable"));
                 }
-            } else if (result.exitCode != 0) {
-                row->integrationMessage.Text(text("settings.integration_unavailable"));
-            }
-            checkIntegration(row, dispatcher, tools, text);
-        });
+            });
     }).detach();
 }
 
@@ -181,6 +250,11 @@ void showSettingsDialog(const Window &window, const nlohmann::json &initial,
                         const ConsoleIntegrationTools &consoleTools) {
     ContentDialog dialog;
     dialog.XamlRoot(window.Content().XamlRoot());
+    dialog.HorizontalAlignment(HorizontalAlignment::Center);
+    dialog.MaxWidth(680);
+    dialog.Resources().Insert(box_value(L"ContentDialogMaxWidth"), box_value(680.0));
+    const auto availableWidth = static_cast<double>(window.Content().XamlRoot().Size().Width);
+    const auto contentWidth = std::max(0.0, std::min(600.0, availableWidth - 96.0));
     dialog.Title(box_value(text("ui.settings_2")));
     dialog.PrimaryButtonText(text("ui.save"));
     dialog.CloseButtonText(text("ui.cancel"));
@@ -189,7 +263,7 @@ void showSettingsDialog(const Window &window, const nlohmann::json &initial,
     // and the length of the paths displayed in each field.
     StackPanel content;
     content.Spacing(14);
-    content.Width(480);
+    content.Width(std::min(480.0, contentWidth));
     TextBlock description;
     description.Text(text("windows.settings.description"));
     description.TextWrapping(TextWrapping::Wrap);
@@ -255,20 +329,32 @@ void showSettingsDialog(const Window &window, const nlohmann::json &initial,
         StackPanel group;
         group.Spacing(4);
         row->name = TextBox();
+        row->name.MinWidth(0);
         row->name.Header(box_value(text("settings.console_name")));
         row->name.Text(to_hstring(value.value("name", std::string())));
         row->host = TextBox();
+        row->host.MinWidth(0);
         row->host.Header(box_value(text("settings.console_address")));
         row->host.PlaceholderText(hstring(text("settings.console_address_example").c_str()));
         row->host.Text(to_hstring(value.value("host", std::string())));
         row->model = ComboBox();
+        row->model.MinWidth(0);
         row->model.Header(box_value(text("settings.console_model")));
         row->model.Items().Append(box_value(L"RG DS Plus"));
         row->model.Items().Append(box_value(L"RG DS"));
         row->model.SelectedIndex(value.value("model", std::string("rg-ds-plus")) == "rg-ds" ? 1
                                                                                             : 0);
         row->remove = Button();
-        row->remove.Content(box_value(text("settings.remove_console")));
+        row->remove.Content(SymbolIcon(Symbol::Cancel));
+        row->remove.Width(40);
+        row->remove.Height(32);
+        row->remove.Padding(Thickness{0, 0, 0, 0});
+        row->remove.HorizontalContentAlignment(HorizontalAlignment::Center);
+        row->remove.VerticalContentAlignment(VerticalAlignment::Center);
+        row->remove.VerticalAlignment(VerticalAlignment::Bottom);
+        ToolTipService::SetToolTip(row->remove, box_value(text("settings.remove_console")));
+        Automation::AutomationProperties::SetName(row->remove,
+                                                  hstring(text("settings.remove_console")));
         std::weak_ptr<ConsoleRow> weak = row;
         row->remove.Click([weak, group](auto &&, auto &&) {
             if (auto row = weak.lock()) {
@@ -277,7 +363,25 @@ void showSettingsDialog(const Window &window, const nlohmann::json &initial,
             }
             group.Visibility(Visibility::Collapsed);
         });
-        row->integration = Button();
+        row->integration = Microsoft::UI::Xaml::Controls::Primitives::ToggleButton();
+        row->integration.Content(SymbolIcon(Symbol::Switch));
+        row->integration.Width(40);
+        row->integration.Height(32);
+        row->integration.Padding(Thickness{0, 0, 0, 0});
+        row->integration.HorizontalContentAlignment(HorizontalAlignment::Center);
+        row->integration.VerticalContentAlignment(VerticalAlignment::Center);
+        row->integration.VerticalAlignment(VerticalAlignment::Bottom);
+        row->connection = Button();
+        row->connection.Width(40);
+        row->connection.Height(32);
+        row->connection.Padding(Thickness{0, 0, 0, 0});
+        row->connection.HorizontalContentAlignment(HorizontalAlignment::Center);
+        row->connection.VerticalContentAlignment(VerticalAlignment::Center);
+        row->connection.VerticalAlignment(VerticalAlignment::Bottom);
+        row->connection.Click([weak, dispatcher, consoleTools, text](auto &&, auto &&) {
+            if (auto row = weak.lock(); row && !row->removed && !row->busy)
+                checkIntegration(row, dispatcher, consoleTools, text);
+        });
         row->integrationMessage = TextBlock();
         row->integrationMessage.TextWrapping(TextWrapping::Wrap);
         row->timer = dispatcher.CreateTimer();
@@ -291,36 +395,48 @@ void showSettingsDialog(const Window &window, const nlohmann::json &initial,
             if (auto row = weak.lock(); row && !row->busy) {
                 ++row->revision;
                 row->timer.Stop();
-                row->integration.Content(box_value(text("settings.integration_checking")));
-                row->integration.IsEnabled(false);
+                row->status = ConsoleRow::Status::checking;
+                updateConnectionButton(row, text);
+                updateIntegrationButton(row, text);
                 row->integrationMessage.Text(L"");
                 row->timer.Start();
             }
         });
         row->integration.Click([weak, dispatcher, consoleTools, text](auto &&, auto &&) {
             if (auto row = weak.lock(); row && !row->busy) {
-                if (row->status == ConsoleRow::Status::unavailable)
-                    checkIntegration(row, dispatcher, consoleTools, text);
-                else if (row->status != ConsoleRow::Status::checking)
+                if (row->status != ConsoleRow::Status::checking &&
+                    row->status != ConsoleRow::Status::unavailable)
                     changeIntegration(row, dispatcher, consoleTools, text);
             }
         });
         Grid fieldsRow;
         fieldsRow.ColumnSpacing(8);
-        for (double width : {1.0, 1.0, 1.3}) {
+        ColumnDefinition connectionColumn;
+        connectionColumn.Width(GridLengthHelper::Auto());
+        fieldsRow.ColumnDefinitions().Append(connectionColumn);
+        for (double width : {0.8, 1.1, 1.6}) {
             ColumnDefinition column;
             column.Width(GridLengthHelper::FromValueAndType(width, GridUnitType::Star));
             fieldsRow.ColumnDefinitions().Append(column);
         }
+        for (int i = 0; i < 2; ++i) {
+            ColumnDefinition buttonColumn;
+            buttonColumn.Width(GridLengthHelper::Auto());
+            fieldsRow.ColumnDefinitions().Append(buttonColumn);
+        }
         row->model.HorizontalAlignment(HorizontalAlignment::Stretch);
-        Grid::SetColumn(row->model, 1);
-        Grid::SetColumn(row->host, 2);
+        Grid::SetColumn(row->name, 1);
+        Grid::SetColumn(row->model, 2);
+        Grid::SetColumn(row->host, 3);
+        Grid::SetColumn(row->integration, 4);
+        Grid::SetColumn(row->remove, 5);
+        fieldsRow.Children().Append(row->connection);
         fieldsRow.Children().Append(row->name);
         fieldsRow.Children().Append(row->model);
         fieldsRow.Children().Append(row->host);
+        fieldsRow.Children().Append(row->integration);
+        fieldsRow.Children().Append(row->remove);
         group.Children().Append(fieldsRow);
-        group.Children().Append(row->remove);
-        group.Children().Append(row->integration);
         group.Children().Append(row->integrationMessage);
         consoles.Children().Append(group);
         rows->push_back(row);
@@ -332,17 +448,24 @@ void showSettingsDialog(const Window &window, const nlohmann::json &initial,
     add.Content(box_value(text("settings.add_console")));
     add.Click(
         [appendConsole](auto &&, auto &&) { appendConsole(nlohmann::json{{"model", "rg-ds"}}); });
-    StackPanel consoleContent;
-    consoleContent.Spacing(10);
-    consoleContent.Children().Append(add);
-    consoleContent.Children().Append(consoles);
     ScrollViewer consoleScroller;
-    consoleScroller.MaxHeight(460);
-    consoleScroller.Content(consoleContent);
+    consoleScroller.Content(consoles);
+    Grid consoleContent;
+    consoleContent.Height(460);
+    consoleContent.RowSpacing(10);
+    RowDefinition listRow;
+    listRow.Height(GridLengthHelper::FromValueAndType(1, GridUnitType::Star));
+    consoleContent.RowDefinitions().Append(listRow);
+    RowDefinition addRow;
+    addRow.Height(GridLengthHelper::Auto());
+    consoleContent.RowDefinitions().Append(addRow);
+    Grid::SetRow(add, 1);
+    consoleContent.Children().Append(consoleScroller);
+    consoleContent.Children().Append(add);
     TabViewItem consolesTab;
     consolesTab.Header(box_value(text("settings.consoles")));
     consolesTab.IsClosable(false);
-    consolesTab.Content(consoleScroller);
+    consolesTab.Content(consoleContent);
     tabs.TabItems().Append(consolesTab);
 
     StackPanel advancedPanel;
@@ -369,7 +492,7 @@ void showSettingsDialog(const Window &window, const nlohmann::json &initial,
     tabs.TabItems().Append(advancedTab);
     tabs.SelectedIndex(0);
     StackPanel dialogContent;
-    dialogContent.Width(480);
+    dialogContent.Width(contentWidth);
     dialogContent.Spacing(8);
     dialogContent.Children().Append(tabs);
     dialogContent.Children().Append(error);

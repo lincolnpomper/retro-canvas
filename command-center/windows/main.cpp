@@ -1258,9 +1258,10 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                         }
                         if (app->status)
                             app->status.Text(message);
-                        MessageBoxW(GetActiveWindow(), message.c_str(),
-                                    appText("ui.deploy_to_console_2").c_str(),
-                                    MB_OK | (code == 0 ? MB_ICONINFORMATION : MB_ICONERROR));
+                        if (code != 0)
+                            MessageBoxW(GetActiveWindow(), message.c_str(),
+                                        appText("ui.deploy_to_console_2").c_str(),
+                                        MB_OK | MB_ICONERROR);
                     }
                 });
             }).detach();
@@ -1505,6 +1506,10 @@ struct App : ApplicationT<App, Microsoft::UI::Xaml::Markup::IXamlMetadataProvide
                  (packaged ? toolRoot / L"console" : toolRoot / L"build/rocknix") / L"retro-canvas",
                  packaged ? toolRoot / L"console/retro-canvas-launch.sh"
                           : toolRoot / L"scripts/rocknix/retro-canvas-launch.sh",
+                 packaged ? toolRoot / L"console/stock-retro-canvas-launch.sh"
+                          : toolRoot / L"scripts/stock/retro-canvas-launch.sh",
+                 packaged ? toolRoot / L"console/stock-manage-integration.sh"
+                          : toolRoot / L"scripts/stock/manage-integration.sh",
                  quoteArg});
         } catch (const std::exception &e) {
             auto message = formatLocalized(appText("windows.settings.open_failed"),

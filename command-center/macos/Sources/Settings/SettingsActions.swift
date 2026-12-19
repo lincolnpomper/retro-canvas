@@ -25,8 +25,14 @@ import SwiftUI
         }
         activateWorkspace()
     }
-    func setConsoleIntegration(_ console: ConsoleDevice, enabled: Bool) {
-        guard !console.host.isEmpty, let resources = Bundle.main.resourceURL else { return }
+    func setConsoleIntegration(
+        _ console: ConsoleDevice, enabled: Bool, completion: ((Bool) -> Void)? = nil
+    ) {
+        guard !console.host.isEmpty, root != nil, !busy, let resources = Bundle.main.resourceURL
+        else {
+            completion?(false)
+            return
+        }
         let consoleResources = resources.appendingPathComponent("console")
         let executable = resources.appendingPathComponent("bin/retro-canvas-cli").path
         let args = [
@@ -34,6 +40,10 @@ import SwiftUI
             enabled ? "--enable" : "--disable", "--renderer",
             consoleResources.appendingPathComponent("retro-canvas").path, "--script",
             consoleResources.appendingPathComponent("retro-canvas-launch.sh").path,
+            "--stock-launcher",
+            consoleResources.appendingPathComponent("stock-retro-canvas-launch.sh").path,
+            "--stock-manager",
+            consoleResources.appendingPathComponent("stock-manage-integration.sh").path,
         ]
         settingsError = ""
         run(
@@ -41,8 +51,10 @@ import SwiftUI
             executable, args
         ) { [weak self] success in
             guard let self else { return }
+            self.integrationStatusHost = console.host
             self.integrationStatusRevision += 1
             if !success { self.settingsError = self.status }
+            completion?(success)
         }
     }
 }

@@ -7,6 +7,8 @@ struct ConsoleIntegrationTools {
     std::filesystem::path workspace;
     std::filesystem::path renderer;
     std::filesystem::path script;
+    std::filesystem::path stockLauncher;
+    std::filesystem::path stockManager;
     std::wstring (*quoteArg)(const std::wstring &);
 };
 
