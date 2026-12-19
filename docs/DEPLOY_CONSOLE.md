@@ -70,6 +70,11 @@ that address in every command and use the same host in Command Center. If you
 use a different SSH user or a configured SSH alias, use it instead. You need the
 console's SSH password for the initial setup.
 
+For Anbernic stock OS, you may need to include the SSH user in the Command
+Center's **SSH host** field, for example `root@anbernic.local` instead of
+`anbernic.local`. The hostname depends on the console and network; you can also
+use `root@CONSOLE_IP`.
+
 1. Open Terminal on macOS or PowerShell on Windows. Connect once:
 
    ```sh

@@ -74,9 +74,9 @@ static int fakeCli(int argc, wchar_t **argv) {
             std::wstring(argv[9]) == L"--script" &&
             fs::path(argv[10]) == fs::path(argv[2]) / L"launcher.sh" &&
             std::wstring(argv[11]) == L"--stock-launcher" &&
-            fs::path(argv[12]) == fs::path(argv[2]) / L"stock-retro-canvas-launch.sh" &&
+            fs::path(argv[12]) == fs::path(argv[2]) / L"stock" / L"retro-canvas-launch.sh" &&
             std::wstring(argv[13]) == L"--stock-manager" &&
-            fs::path(argv[14]) == fs::path(argv[2]) / L"stock-manage-integration.sh") {
+            fs::path(argv[14]) == fs::path(argv[2]) / L"stock" / L"manage-integration.sh") {
             std::cerr << "fixture integration failure";
             return 7;
         }
@@ -159,8 +159,13 @@ int wmain(int argc, wchar_t **argv) {
         };
         const auto report =
             runLayoutValidation(executable, workspace, L"gba-demo", quoteArg, text, wide);
-        const ConsoleIntegrationTools tools{executable, workspace, workspace / L"renderer",
-                                            workspace / L"launcher.sh", quoteArg};
+        const ConsoleIntegrationTools tools{executable,
+                                            workspace,
+                                            workspace / L"renderer",
+                                            workspace / L"launcher.sh",
+                                            workspace / L"stock/retro-canvas-launch.sh",
+                                            workspace / L"stock/manage-integration.sh",
+                                            quoteArg};
         const auto integrationStatus = runConsoleIntegration(tools, L"demo.local", L"status");
         check(integrationStatus.exitCode == 0 && (integrationStatus.output == "enabled\n" ||
                                                   integrationStatus.output == "enabled\r\n"),

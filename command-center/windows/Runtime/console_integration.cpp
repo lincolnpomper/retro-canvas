@@ -22,12 +22,8 @@ ConsoleIntegrationResult runConsoleIntegration(const ConsoleIntegrationTools &to
     if (action == L"enable") {
         command += L" --renderer " + tools.quoteArg(tools.renderer.wstring()) + L" --script " +
                    tools.quoteArg(tools.script.wstring());
-        command +=
-            L" --stock-launcher " +
-            tools.quoteArg(
-                (tools.script.parent_path() / L"stock-retro-canvas-launch.sh").wstring()) +
-            L" --stock-manager " +
-            tools.quoteArg((tools.script.parent_path() / L"stock-manage-integration.sh").wstring());
+        command += L" --stock-launcher " + tools.quoteArg(tools.stockLauncher.wstring()) +
+                   L" --stock-manager " + tools.quoteArg(tools.stockManager.wstring());
     }
 
     SECURITY_ATTRIBUTES security{sizeof(security), nullptr, TRUE};

@@ -59,7 +59,7 @@
   "windows.deploy.binaries_missing": "The console executables are missing. Build the ROCKNIX tools or install a package that includes them.",
   "windows.deploy.running": "Installing on the console…",
   "windows.deploy.busy": "A console installation is already running.",
-  "windows.deploy.success": "The game profile was installed. Open the game normally on the console.",
+  "windows.deploy.success": "Deploy to console finished.",
   "windows.deploy.failed": "Profile installation failed. Check the SSH connection and console requirements.",
   "windows.capture.saved_prompt": "Console screenshots saved:\n\n{top}\n{bottom}\n\nOpen the screenshots folder?",
   "windows.capture.error": "Console capture failed: {error}",
