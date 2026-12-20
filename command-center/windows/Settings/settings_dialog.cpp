@@ -194,6 +194,13 @@ void changeIntegration(const std::shared_ptr<ConsoleRow> &row,
                 row->remove.IsEnabled(true);
                 if (result.exitCode == 0) {
                     checkIntegration(row, dispatcher, tools, text);
+                    if (previousStatus == ConsoleRow::Status::enabled ||
+                        previousStatus == ConsoleRow::Status::disabled) {
+                        const auto message = text("settings.integration_restart_notice");
+                        const auto title = text("ui.settings_2");
+                        MessageBoxW(GetActiveWindow(), message.c_str(), title.c_str(),
+                                    MB_OK | MB_ICONINFORMATION);
+                    }
                     return;
                 }
                 row->status = previousStatus;

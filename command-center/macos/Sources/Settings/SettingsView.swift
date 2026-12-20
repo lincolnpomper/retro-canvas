@@ -29,6 +29,7 @@ struct SettingsView: View {
     @ObservedObject var model: Center
     @StateObject private var integrationChecks = ConsoleIntegrationChecks()
     @StateObject private var integrationAlert = SettingsIntegrationAlert()
+    @FocusState private var focusedConsoleHost: Int?
     func settingsRow(
         _ label: String, _ key: WritableKeyPath<AppSettings, String>, file: Bool = false
     ) -> some View {
@@ -144,6 +145,7 @@ struct SettingsView: View {
                                             text: consoleField(index, \.host)
                                         )
                                         .accessibilityLabel(L("settings.console_address"))
+                                        .focused($focusedConsoleHost, equals: index)
                                         ConsoleIntegrationButton(
                                             console: model.editingSettings.consoles[index],
                                             busy: model.busy, checks: integrationChecks
@@ -237,6 +239,16 @@ struct SettingsView: View {
             .onChange(of: model.integrationStatusRevision) { _, _ in
                 integrationChecks.check(model.integrationStatusHost)
             }
+            .onChange(of: focusedConsoleHost) { previous, current in
+                if let previous, model.editingSettings.consoles.indices.contains(previous) {
+                    let host = model.editingSettings.consoles[previous].host
+                    if host != integrationChecks.hostBeforeEditing { integrationChecks.check(host) }
+                }
+                if let current, model.editingSettings.consoles.indices.contains(current) {
+                    integrationChecks.hostBeforeEditing =
+                        model.editingSettings.consoles[current].host
+                }
+            }
             .alert(integrationAlert.title, isPresented: $integrationAlert.isPresented) {
                 Button(L("ui.ok"), role: .cancel) {}
             } message: {
@@ -281,6 +293,7 @@ enum ConsoleIntegrationChecker {
 
 @MainActor private final class ConsoleIntegrationChecks: ObservableObject {
     @Published private(set) var statuses: [String: ConsoleIntegrationStatus] = [:]
+    var hostBeforeEditing = ""
     private var didCheckInitial = false
 
     func checkInitial(_ hosts: [String]) {
