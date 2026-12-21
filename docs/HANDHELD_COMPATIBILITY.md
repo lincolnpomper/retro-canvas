@@ -8,6 +8,7 @@ tested workflow and its limitations.
 
 ## What about other handhelds?
 
+Stock OS integration has also been tested experimentally on the RG DS Plus.
 Other combinations have not been validated and are not currently supported.
 The following is an assessment of potential adaptation, not a compatibility
 list or a promise of future support. Retro Canvas focuses on dual-screen
@@ -15,6 +16,7 @@ handhelds.
 
 | Device and operating system | Outlook | Work likely needed |
 | --- | --- | --- |
+| RG DS Plus with Anbernic stock OS | Experimental; game launches and live data tested | Network command isolation and broader game and device validation remain. |
 | RG DS Plus with another Linux distribution | Promising | Adapt installation, display management, RetroArch paths and controls to the distribution. |
 | Original RG DS with ROCKNIX | Experimental; not yet tested on the device | A 640×480 launcher configuration is available; display names, controls and the RetroArch setup still need verification on the device. |
 | Another dual-screen handheld with ROCKNIX | Potentially feasible | Adapt display detection, resolution, controls and device-specific integration. |

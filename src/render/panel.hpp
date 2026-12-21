@@ -8,7 +8,8 @@ class Panel {
   public:
     Panel(const std::filesystem::path &assets = "profile",
           const std::filesystem::path &fixed_layout = {}, int scale = 1,
-          const std::string &initial_profile = {}, bool hidden = false);
+          const std::string &initial_profile = {}, bool hidden = false,
+          int fullscreen_display = -1);
     ~Panel();
     bool events(bool reload_immediately = true);
     bool take_reload_request();

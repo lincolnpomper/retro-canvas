@@ -172,6 +172,19 @@ int main() {
         if (fs::exists(clean_storage / "roms/ports") ||
             !fs::is_symlink(clean_storage / "retro-canvas-native/gba-demo/current"))
             throw std::runtime_error("profile deployment unexpectedly depends on Ports");
+        auto stock_storage = root / "stock-storage";
+        cli::install_console_transaction(payload, profile_request, stock_storage, validator, {},
+                                         true);
+        if (!fs::is_symlink(stock_storage / "profiles/gba-demo/current") ||
+            fs::exists(stock_storage / "roms/ports"))
+            throw std::runtime_error("stock profile deployment did not use its profile directory");
+        try {
+            cli::install_console_transaction(payload, request, stock_storage, validator, {}, true);
+            throw std::runtime_error("stock OS accepted a Port deployment");
+        } catch (const std::runtime_error &error) {
+            if (std::string(error.what()) != "Stock OS supports profile deployment only.")
+                throw;
+        }
         fs::remove_all(root);
         std::cout << "PASS: console transaction checks, SHA-1, rollback, unmanaged Port and save "
                      "protection\n";

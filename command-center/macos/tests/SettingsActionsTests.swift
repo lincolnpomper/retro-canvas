@@ -15,6 +15,8 @@ import Foundation
                 FileHandle.standardError.write(Data("diagnostic\n".utf8))
                 print("enabled")
             case "disabled": print("disabled")
+            case "stock-enabled": print("stock-enabled")
+            case "stock-disabled": print("stock-disabled")
             case "bad-output": print("unknown")
             case "failed":
                 print("enabled")
@@ -27,6 +29,12 @@ import Foundation
         precondition(ConsoleIntegrationChecker.check("enabled", executable: executable) == .enabled)
         precondition(
             ConsoleIntegrationChecker.check("disabled", executable: executable) == .disabled)
+        precondition(
+            ConsoleIntegrationChecker.check("stock-enabled", executable: executable)
+                == .stockEnabled)
+        precondition(
+            ConsoleIntegrationChecker.check("stock-disabled", executable: executable)
+                == .stockDisabled)
         precondition(
             ConsoleIntegrationChecker.check("bad-output", executable: executable) == .unavailable)
         precondition(

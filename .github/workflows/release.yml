@@ -140,6 +140,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           pattern: '*-installer'
@@ -163,12 +165,5 @@ jobs:
             exit 1
           fi
           (cd release-assets && sha256sum RetroCanvas-macOS-arm64.pkg "RetroCanvas-$APP_VERSION-Lite-x64.exe" "RetroCanvas-$APP_VERSION-Full-x64.exe" > SHA256SUMS.txt)
-          cat > release-notes.md <<EOF
-          Release candidate for testing. This is not a stable release.
-
-          Build: ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}
-
-          - macOS: Apple Silicon; the installer is unsigned and not notarized.
-          - Windows: x64 Full installer includes the Windows App SDK runtime; Lite requires it to be installed separately.
-          EOF
+          ./scripts/release-notes.sh candidate "$RELEASE_SHA" "${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" > release-notes.md
           gh release create "$tag" --target "$RELEASE_SHA" --title "Retro Canvas $tag" --prerelease --notes-file release-notes.md release-assets/*

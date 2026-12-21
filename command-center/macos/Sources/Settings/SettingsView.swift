@@ -1,7 +1,35 @@
 import SwiftUI
 
+@MainActor private final class SettingsIntegrationAlert: ObservableObject {
+    @Published var isPresented = false
+    var title = ""
+    var message = ""
+}
+
+private struct SettingsInitialFocus: NSViewRepresentable {
+    final class FocusView: NSView {
+        private var didClearFocus = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, !didClearFocus else { return }
+            didClearFocus = true
+            DispatchQueue.main.async { [weak self, weak window] in
+                guard let self, let window, self.window === window else { return }
+                window.makeFirstResponder(nil)
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> FocusView { FocusView() }
+    func updateNSView(_ view: FocusView, context: Context) {}
+}
+
 struct SettingsView: View {
     @ObservedObject var model: Center
+    @StateObject private var integrationChecks = ConsoleIntegrationChecks()
+    @StateObject private var integrationAlert = SettingsIntegrationAlert()
+    @FocusState private var focusedConsoleHost: Int?
     func settingsRow(
         _ label: String, _ key: WritableKeyPath<AppSettings, String>, file: Bool = false
     ) -> some View {
@@ -46,20 +74,28 @@ struct SettingsView: View {
                             .frame(width: 120, height: 28)
                             .background {
                                 if model.settingsTab == index {
-                                    RoundedRectangle(cornerRadius: 6).fill(Color.accentColor)
+                                    RoundedRectangle(cornerRadius: 5)
+                                        .fill(Color(nsColor: .controlBackgroundColor))
+                                        .shadow(color: .black.opacity(0.08), radius: 1, y: 1)
                                 }
                             }
-                            .foregroundStyle(
-                                model.settingsTab == index ? Color.white : Color.primary
-                            )
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 5)
+                                    .strokeBorder(
+                                        Color(nsColor: .separatorColor)
+                                            .opacity(model.settingsTab == index ? 1 : 0.6))
+                            }
+                            .foregroundStyle(Color.primary)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(model.settingsTab == index ? .isSelected : [])
                 }
             }
+            .padding(2)
             .background(
-                Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6)
+                Color(nsColor: .quaternaryLabelColor).opacity(0.15),
+                in: RoundedRectangle(cornerRadius: 7)
             )
             .frame(maxWidth: .infinity, alignment: .leading)
             Group {
@@ -85,11 +121,15 @@ struct SettingsView: View {
                         if model.editingSettings.consoles.isEmpty {
                             Text(L("settings.no_consoles")).foregroundStyle(.secondary)
                         }
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 12) {
+                        ScrollView(.vertical) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 ForEach(model.editingSettings.consoles.indices, id: \.self) {
                                     index in
                                     HStack {
+                                        ConsoleIntegrationControl(
+                                            console: model.editingSettings.consoles[index],
+                                            busy: model.busy, checks: integrationChecks
+                                        ).frame(width: 36)
                                         TextField(
                                             L("settings.console_name"),
                                             text: consoleField(index, \.name))
@@ -105,6 +145,42 @@ struct SettingsView: View {
                                             text: consoleField(index, \.host)
                                         )
                                         .accessibilityLabel(L("settings.console_address"))
+                                        .focused($focusedConsoleHost, equals: index)
+                                        ConsoleIntegrationButton(
+                                            console: model.editingSettings.consoles[index],
+                                            busy: model.busy, checks: integrationChecks
+                                        ) { enabled, isStock in
+                                            let console = model.editingSettings.consoles[index]
+                                            let name = console.name.trimmingCharacters(
+                                                in: .whitespacesAndNewlines)
+                                            let displayName = name.isEmpty ? console.host : name
+                                            model.setConsoleIntegration(console, enabled: enabled) {
+                                                success in
+                                                integrationAlert.title = L(
+                                                    enabled
+                                                        ? "settings.integration_enable"
+                                                        : "settings.integration_disable")
+                                                if success {
+                                                    integrationAlert.message = L(
+                                                        enabled
+                                                            ? "settings.integration_enabled_notice"
+                                                            : "settings.integration_disabled_notice",
+                                                        ["console": displayName])
+                                                    if !isStock {
+                                                        integrationAlert.message +=
+                                                            "\n\n"
+                                                            + L(
+                                                                "settings.integration_restart_notice"
+                                                            )
+                                                    }
+                                                } else {
+                                                    integrationAlert.message = L(
+                                                        "settings.integration_failure_notice",
+                                                        ["console": displayName])
+                                                }
+                                                integrationAlert.isPresented = true
+                                            }
+                                        }.frame(width: 36)
                                         Button(role: .destructive) {
                                             if model.editingSettings.consoles.indices.contains(
                                                 index)
@@ -115,17 +191,22 @@ struct SettingsView: View {
                                             Image(systemName: "minus.circle")
                                         }.help(L("settings.remove_console"))
                                     }
-                                    ConsoleIntegrationControl(
-                                        console: model.editingSettings.consoles[index],
-                                        busy: model.busy, revision: model.integrationStatusRevision
-                                    ) { enabled in
-                                        model.setConsoleIntegration(
-                                            model.editingSettings.consoles[index], enabled: enabled)
-                                    }
+                                    .padding(10)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(
+                                        Color(
+                                            nsColor: NSColor.alternatingContentBackgroundColors[
+                                                index % 2])
+                                    )
                                 }
                             }
-                            // Keep native focus rings inside the scroll view's clipped area.
-                            .padding(4)
+                        }
+                        .scrollIndicators(.visible)
+                        .background(Color(nsColor: .textBackgroundColor))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8)
+                                .strokeBorder(Color(nsColor: .separatorColor))
                         }
                         Button(L("settings.add_console")) {
                             model.editingSettings.consoles.append(
@@ -141,7 +222,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 240, maxHeight: 240, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 310, maxHeight: 310, alignment: .topLeading)
             if !model.settingsError.isEmpty {
                 Text(model.settingsError).foregroundStyle(.red).font(.caption)
             }
@@ -151,10 +232,34 @@ struct SettingsView: View {
                 Button(L("ui.save")) { model.saveSettings() }.keyboardShortcut(.defaultAction)
             }
         }.padding(24).frame(width: 720)
+            .background(SettingsInitialFocus())
+            .onAppear {
+                integrationChecks.checkInitial(model.editingSettings.consoles.map(\.host))
+            }
+            .onChange(of: model.integrationStatusRevision) { _, _ in
+                integrationChecks.check(model.integrationStatusHost)
+            }
+            .onChange(of: focusedConsoleHost) { previous, current in
+                if let previous, model.editingSettings.consoles.indices.contains(previous) {
+                    let host = model.editingSettings.consoles[previous].host
+                    if host != integrationChecks.hostBeforeEditing { integrationChecks.check(host) }
+                }
+                if let current, model.editingSettings.consoles.indices.contains(current) {
+                    integrationChecks.hostBeforeEditing =
+                        model.editingSettings.consoles[current].host
+                }
+            }
+            .alert(integrationAlert.title, isPresented: $integrationAlert.isPresented) {
+                Button(L("ui.ok"), role: .cancel) {}
+            } message: {
+                Text(integrationAlert.message)
+            }
     }
 }
 
-enum ConsoleIntegrationStatus { case checking, enabled, disabled, unavailable }
+enum ConsoleIntegrationStatus {
+    case unchecked, checking, enabled, disabled, stockEnabled, stockDisabled, unavailable
+}
 
 enum ConsoleIntegrationChecker {
     static func check(_ host: String, executable: URL?) -> ConsoleIntegrationStatus {
@@ -178,56 +283,135 @@ enum ConsoleIntegrationChecker {
             {
             case "enabled": return .enabled
             case "disabled": return .disabled
+            case "stock-enabled": return .stockEnabled
+            case "stock-disabled": return .stockDisabled
             default: return .unavailable
             }
         } catch { return .unavailable }
     }
 }
 
+@MainActor private final class ConsoleIntegrationChecks: ObservableObject {
+    @Published private(set) var statuses: [String: ConsoleIntegrationStatus] = [:]
+    var hostBeforeEditing = ""
+    private var didCheckInitial = false
+
+    func checkInitial(_ hosts: [String]) {
+        guard !didCheckInitial else { return }
+        didCheckInitial = true
+        for host in Set(hosts) where !host.isEmpty { check(host) }
+    }
+
+    func check(_ host: String, completion: (() -> Void)? = nil) {
+        guard !host.isEmpty, statuses[host] != .checking else { return }
+        statuses[host] = .checking
+        let executable = SettingsBackend.executable
+        Task {
+            let result = await Task.detached {
+                ConsoleIntegrationChecker.check(host, executable: executable)
+            }.value
+            statuses[host] = result
+            completion?()
+        }
+    }
+}
+
 @MainActor private final class ConsoleIntegrationCheckState: ObservableObject {
-    @Published var status = ConsoleIntegrationStatus.checking
-    @Published var refresh = 0
+    @Published var showResult = false
 }
 
 private struct ConsoleIntegrationControl: View {
     let console: ConsoleDevice
     let busy: Bool
-    let revision: Int
-    let setEnabled: (Bool) -> Void
+    @ObservedObject var checks: ConsoleIntegrationChecks
     @StateObject private var state = ConsoleIntegrationCheckState()
 
+    private var status: ConsoleIntegrationStatus { checks.statuses[console.host] ?? .unchecked }
+
+    private var statusMessage: String {
+        switch status {
+        case .unchecked: return L("settings.integration_not_checked")
+        case .checking: return L("settings.integration_checking")
+        case .enabled: return L("settings.integration_status_enabled")
+        case .disabled: return L("settings.integration_status_disabled")
+        case .stockEnabled: return L("settings.integration_status_stock_enabled")
+        case .stockDisabled: return L("settings.integration_status_stock_disabled")
+        case .unavailable: return L("settings.integration_unavailable")
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading) {
-            switch state.status {
-            case .checking:
-                Button(L("settings.integration_checking")) {}.disabled(true)
-            case .enabled:
-                Button(L("settings.integration_disable")) { setEnabled(false) }.disabled(busy)
-            case .disabled:
-                Button(L("settings.integration_enable")) { setEnabled(true) }.disabled(busy)
-            case .unavailable:
-                Button(L("settings.integration_retry")) { state.refresh += 1 }
-                    .disabled(busy || console.host.isEmpty)
+        HStack(spacing: 4) {
+            Button {
+                checks.check(console.host) { state.showResult = true }
+            } label: {
+                if status == .checking {
+                    ProgressView().controlSize(.small).frame(width: 16, height: 16)
+                } else {
+                    Image(systemName: "link")
+                        .frame(width: 16, height: 16)
+                        .overlay(alignment: .bottomTrailing) {
+                            if status == .unavailable || status == .unchecked {
+                                Image(
+                                    systemName: status == .unavailable
+                                        ? "xmark.circle.fill" : "questionmark.circle.fill"
+                                )
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(
+                                    status == .unavailable ? Color.red : Color.secondary
+                                )
+                                .background(Circle().fill(.background))
+                                .offset(x: 4, y: 3)
+                            }
+                        }
+                }
             }
-            if state.status == .enabled {
-                Text(L("settings.integration_status_enabled"))
-            } else if state.status == .disabled {
-                Text(L("settings.integration_status_disabled"))
-            } else if state.status == .unavailable && !console.host.isEmpty {
-                Text(L("settings.integration_unavailable"))
-            }
+            .disabled(busy || console.host.isEmpty || status == .checking)
+            .help(statusMessage)
+            .accessibilityLabel(L("settings.integration_retry"))
+            .accessibilityValue(statusMessage)
+
         }
-        .task(id: "\(console.host):\(state.refresh):\(revision)") {
-            state.status = .checking
-            let host = console.host
-            let executable = SettingsBackend.executable
-            try? await Task.sleep(for: .milliseconds(350))
-            guard !Task.isCancelled else { return }
-            let result = await Task.detached {
-                ConsoleIntegrationChecker.check(host, executable: executable)
-            }.value
-            guard !Task.isCancelled else { return }
-            state.status = result
+        .alert(L("settings.integration_retry"), isPresented: $state.showResult) {
+            Button(L("ui.ok"), role: .cancel) {}
+        } message: {
+            Text(statusMessage)
         }
+    }
+}
+
+private struct ConsoleIntegrationButton: View {
+    let console: ConsoleDevice
+    let busy: Bool
+    @ObservedObject var checks: ConsoleIntegrationChecks
+    let setEnabled: (Bool, Bool) -> Void
+
+    var body: some View {
+        let status = checks.statuses[console.host] ?? .unchecked
+        let available =
+            status == .enabled || status == .disabled || status == .stockEnabled
+            || status == .stockDisabled
+        let enabled = status == .enabled || status == .stockEnabled
+        let isStock = status == .stockEnabled || status == .stockDisabled
+        Button {
+            setEnabled(!enabled, isStock)
+        } label: {
+            Image(systemName: enabled ? "power.circle.fill" : "power.circle")
+        }
+        .disabled(busy || !available)
+        .help(
+            L(
+                available
+                    ? (enabled ? "settings.integration_disable" : "settings.integration_enable")
+                    : status == .checking
+                        ? "settings.integration_checking"
+                        : status == .unchecked
+                            ? "settings.integration_not_checked"
+                            : "settings.integration_unavailable")
+        )
+        .accessibilityLabel(
+            L(enabled ? "settings.integration_disable" : "settings.integration_enable")
+        )
+        .frame(width: 36)
     }
 }
